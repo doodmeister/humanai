@@ -1,0 +1,62 @@
+# Architecture
+
+Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: no containers, WSL or VMs (SPEC 1). Each packet that builds a component refines its section here.
+
+## Processes
+
+```
+ Claude Code / Codex ──stdio──> humanai mcp (bridge, WP-08) ──┐
+ humanai CLI (WP-07) ─────────────────────────────────────────┼─ loopback HTTP/SSE + token ─> humanai daemon (WP-07)
+ inspection UI (WP-18, served by daemon) ─────────────────────┘        │ owns: worker loop, scheduler,
+                                                                        │ vector handles, embedding model
+                                     ┌──────────────────────────────────┼────────────────────────┐
+                              Neo4j Community (Bolt, loopback)    LanceDB dir (embedded)    SQLite ledger
+                              canonical memory/graph (WP-03)      derived vectors (WP-04)   ops only (WP-10)
+                                                                        │
+                                               provider adapters (WP-13/14) ─> Claude / Codex (egress door)
+```
+
+- Exactly one daemon owns the runtime; CLI, MCP bridges and UI are clients and never schedule work themselves (SPEC 3).
+- Neo4j and every child process the app starts are recorded in the ownership registry (PID + start time) inside a Job Object / process group, so `off` and `stop` can terminate only what the app owns (SPEC 3.3, WP-01).
+- All ports bind to loopback; the daemon endpoint is token-authenticated (SPEC 3, WP-07).
+- Persistent user data lives in a per-user app data directory outside the source tree (SPEC intro, WP-01 settings).
+
+## Single doors (SPEC 3.2)
+
+| Door | Owner | Rule |
+| --- | --- | --- |
+| Canonical memory writes + outbox events | `humanai.capture` (WP-05) | No other module writes canonical memory; a test enforces it |
+| External egress (any provider send) | `humanai.cognition` egress (WP-10) | Budget reservation, send audit, `no_egress`; a test enforces it |
+| Focus / working-set changes | `humanai.selfstate` (WP-09) | A test enforces it |
+
+## Components
+
+| Module (`src/humanai/...`) | Packet | Responsibility | Verified by |
+| --- | --- | --- | --- |
+| `settings`, `doctor`, `lifecycle` | WP-01 | Named-constants settings file, storage layout, single-owner lock, Neo4j/Java provisioning, ownership registry, `start/stop/off/on`, `doctor --live` framework | WP-01 exit; S19, S20, S22 |
+| `contracts` | WP-02 | Versioned Pydantic models (MemoryRecord, Goal, plans, provider events, MCP tool I/O, error envelope); generates `docs/contracts.md` | contract tests, no-diff regen |
+| `graph` | WP-03 | Neo4j migrations, parameterized repositories, write+outbox in one transaction, optimistic versions, idempotency keys, namespaces | integration tests on isolated Neo4j; S14 |
+| `embedding`, `vector`, `projector` | WP-04 | ONNX CPU `EmbeddingProvider`, LanceDB `VectorIndex`, idempotent version-guarded outbox projector, reindex with validate-then-switch | S12, S13 |
+| `capture` | WP-05 | Capture, remember/correct, attribution, belief revision, supersession, deletion with tombstones (canonical-write door) | S1, S2, S5, S14, S15 |
+| `retrieval`, `eval/fixtures` | WP-06 | Hybrid retrieval, fusion/rerank, token-budgeted context packet, scope enforcement, fixtures | S1–S4, S17; M1 exit |
+| `daemon`, `api`, `cli`, `auth` | WP-07 | Daemon, HTTP/SSE API, thin CLI, client profiles/tokens, idle tracking and auto-shutdown | S1, S14, S20 |
+| `mcp` | WP-08 | stdio MCP bridge, client registration, on-demand start, off-state behavior | S14, S20, S21; M2 exit |
+| `selfstate` | WP-09 | Identity, working self, drives/appraisal/attention, focus-change door | S18 |
+| `ledger`, `scheduler`, `cognition` | WP-10 | SQLite ledger, scheduler, controller, handlers, critic, egress door, local tool executor, claim-vs-receipt check | S12, S16 |
+| `goals` | WP-11 | Goals, dependencies, commitments, replanning | S6, S25 |
+| `retention`, `backup` | WP-12 | Decay/archive/purge, reconsolidation, backup/restore | S12, S15, S24 |
+| `providers/base`, `providers/claude` | WP-13 | Adapter protocol, Claude Agent SDK adapter, approvals | S8, S11, S21 |
+| `providers/codex` | WP-14 | Codex SDK adapter | S8, S10, S11, S21 |
+| `learning` | WP-15 | Outcome verification, procedures, patterns, capability estimates, narrative | S9, S10, S23 |
+| `reflection` | WP-16 | Idle reflection, initiative, dream hypotheses | S5, S7, S16 |
+| `eval` | WP-17 | Scorecard and regression gate | S26–S30, re-runs S1–S25 |
+| `ui`, `importexport` | WP-18 | Server-rendered inspection UI, JSON export/import, demo | — |
+| `README.md`, `docs/perf.md` | WP-19 | Performance report, final audit | S19, S22 replay |
+
+## Data stores
+
+| Store | Role | Authority |
+| --- | --- | --- |
+| Neo4j Community 2026.10.x | Memory, beliefs, goals, identity, procedures, outbox | Authoritative |
+| LanceDB (embedded dir) | Vectors projected from the outbox | Derived; rebuildable via `reindex` |
+| SQLite | Tasks, leases, budgets, receipts, provider sessions | Operational only; never a belief store |

@@ -44,7 +44,7 @@ M1 and M2 (WP-00..08) and WP-09, WP-10 are strictly serial. Parallel lanes begin
 ## Packets
 
 ### WP-00 Control files and environment probe
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: none
 Flags: serial

@@ -72,7 +72,7 @@ Exit commands (all from the workspace root, Windows PowerShell):
 Non-goals: schemas, embeddings, daemon HTTP.
 
 ### WP-02 Contracts
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-01
 Owns: `src/humanai/contracts`, `tests/contracts`, `docs/contracts.md` (generated)

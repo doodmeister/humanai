@@ -88,7 +88,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: storage, behavior.
 
 ### WP-03 Canonical graph store
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-02
 Owns: `src/humanai/graph`, `tests/graph`

@@ -24,14 +24,16 @@ Every probed gap, classified per SPEC 2.1, with the command that closes it. `che
 
 | Item | Class | Affects | Closing command |
 | --- | --- | --- | --- |
-| Neo4j Community 2026.10.2 | missing binary | WP-01 exit, WP-03 onward | `powershell -ExecutionPolicy Bypass -File scripts\bootstrap.ps1` (built by WP-01: downloads the zip above, verifies the SHA-256, unpacks under the app data dir). Interim manual equivalent: `$z="$env:TEMP\neo4j-community-2026.10.2-windows.zip"; Invoke-WebRequest https://dist.neo4j.org/neo4j-community-2026.10.2-windows.zip -OutFile $z -TimeoutSec 600; if((Get-FileHash $z -Algorithm SHA256).Hash -ne 'F12F4B32E3DB816FAAE8E833E2D53A7F23393B286E3170C8EE5CFAB6893D1D9C'){throw 'checksum'}; Expand-Archive $z "$env:LOCALAPPDATA\humanai\neo4j"` |
 | Embedding model files (all-MiniLM-L6-v2 ONNX + tokenizer) | missing binary | WP-04 onward | `humanai models provision` (built by WP-04; downloads pinned revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` with bounded timeout and hash check) |
+
+Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\bootstrap.ps1` into `%LOCALAPPDATA%\HumanAILocal\neo4j\` (SHA-256 verified); static doctor `9 pass, 0 fail, 0 warn`.
 
 ## Risks (not gaps; must be settled by the named packet)
 
 | ID | Risk | Owner | How to settle |
 | --- | --- | --- | --- |
-| R1 | Neo4j's official Windows 11 JDK list is Oracle JDK / Zulu 21 or 25; installed JDK is Temurin 21 (listed for Linux, not Windows). | WP-01 | Run the pinned Neo4j on Temurin 21 under `doctor`; if it fails, provision a pinned, checksummed user-level Zulu 21 under the app data dir (no admin). Record the outcome in `decisions.md`. |
+| R1 | RESOLVED 2026-11-27 (WP-01): Neo4j's Windows 11 JDK list names Oracle/Zulu, but Neo4j 2026.10.2 starts, authenticates and stops cleanly on the installed Temurin 21.0.12 (integration test + real install). Vendor caveat stays; re-verify on Java or Neo4j upgrades. | WP-01 | done |
+| R4 | Neo4j's own Windows wrapper and bootloader fail on non-ASCII paths; the workaround depends on 8.3 short names (decisions.md #10, #11). The ASCII-fallback branch is unit-tested only, because 8.3 names are enabled here. | WP-01 | On a volume with 8.3 disabled: `uv run pytest tests/lifecycle -q` exercises the fallback end to end. |
 | R2 | `openai-codex` 0.172.0 depends on `openai-codex-cli-bin==0.172.0` (bundled CLI), while the user's authenticated CLI is 0.167.0. | WP-14 | Decide whether the adapter drives the bundled binary or the user's CLI, and verify auth is shared; record in `decisions.md`. |
 | R3 | `lancedb` 0.41 deprecates `create_index(metric=..., num_partitions=...)`. | WP-04 | Use the `config=IvfPq(...)` API. |
 
@@ -39,4 +41,5 @@ Every probed gap, classified per SPEC 2.1, with the command that closes it. `che
 
 | Item | Why | Command that would verify |
 | --- | --- | --- |
-| Native Linux compatibility | No Linux workstation in this environment (VMs/WSL forbidden). | On a native Linux host: `uv sync --python 3.13 && uv run pytest -m "not live"` (after WP-01). |
+| Native Linux compatibility (WP-01: `bin/neo4j console` launch, SIGTERM-to-group stop, fcntl lock, 0600 secrets, XDG autostart) | No Linux workstation in this environment (VMs/WSL forbidden). Code paths exist, untested. | On a native Linux host with CPython 3.13 and Java 21: `sh scripts/bootstrap.sh && uv run pytest tests/lifecycle -q` (the integration test calls `bootstrap.ps1` and needs a Linux branch first). |
+| Reuse of a user-managed Neo4j (`neo4j.mode = "external"`) | Implemented minimally (no launch, never stopped, auth check), not exercised; identity/namespace validation is WP-03. | Set `[neo4j] mode="external"`, `external_uri=...` and the password in `config/secrets.json`, then `uv run humanai start` and `uv run humanai doctor --live`. |

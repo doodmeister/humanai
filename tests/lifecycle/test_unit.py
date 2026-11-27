@@ -1,0 +1,167 @@
+"""Unit tests for WP-01 building blocks (no Neo4j)."""
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+import psutil
+import pydantic
+import pytest
+
+from humanai.lifecycle import autostart, neo4j, procs, registry, secrets
+from humanai.lifecycle.state import Mode, Refused, StartKind, guard, read_state, update_state
+from humanai.settings import load
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    r = tmp_path / "root ü 漢"
+    r.mkdir()
+    return r
+
+
+def write_settings(root: Path, text: str) -> None:
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "config" / "settings.toml").write_text(text, encoding="utf-8")
+
+
+def test_settings_defaults_and_override(root):
+    s, layout = load(root)
+    assert s.lifecycle.off_timeout_seconds == 30 and s.lifecycle.on_demand_wait_seconds == 45
+    assert s.lifecycle.idle_hold_horizon_minutes == 15 and s.lifecycle.idle_shutdown_minutes == 0
+    write_settings(root, "[neo4j]\nbolt_port = 12345\n")
+    s2, _ = load(root)
+    assert s2.neo4j.bolt_port == 12345 and s2.neo4j.version == s.neo4j.version
+    assert layout.secrets_file == root / "config" / "secrets.json"
+
+
+def test_settings_reject_unknown_key_and_version(root):
+    write_settings(root, "[neo4j]\nbolt_prot = 1\n")
+    with pytest.raises(pydantic.ValidationError):
+        load(root)
+    write_settings(root, "settings_version = 99\n")
+    with pytest.raises(ValueError, match="settings_version"):
+        load(root)
+
+
+@pytest.mark.parametrize("mode,kind,allowed", [
+    (Mode.ON, StartKind.EXPLICIT, True), (Mode.ON, StartKind.LOGIN, True), (Mode.ON, StartKind.ON_DEMAND, True),
+    (Mode.STOPPED, StartKind.EXPLICIT, True), (Mode.STOPPED, StartKind.SERVE, True),
+    (Mode.STOPPED, StartKind.LOGIN, False), (Mode.STOPPED, StartKind.ON_DEMAND, False),
+    (Mode.STOPPED, StartKind.SCHEDULED, False),
+    (Mode.OFF, StartKind.EXPLICIT, False), (Mode.OFF, StartKind.SERVE, False), (Mode.OFF, StartKind.LOGIN, False),
+    (Mode.OFF, StartKind.ON_DEMAND, False), (Mode.OFF, StartKind.SCHEDULED, False),
+])
+def test_guard_matrix(root, mode, kind, allowed):
+    _, layout = load(root)
+    update_state(layout, mode=mode.value)
+    if allowed:
+        guard(layout, kind)
+    else:
+        with pytest.raises(Refused) as e:
+            guard(layout, kind)
+        assert e.value.code == "disabled"
+        assert e.value.command == ("humanai on" if mode is Mode.OFF else "humanai start")
+
+
+@pytest.mark.parametrize("before", [Mode.ON, Mode.STOPPED])
+def test_on_restores_mode_before_off(root, before):
+    from humanai.lifecycle import control
+    s, layout = load(root)
+    update_state(layout, mode=before.value)
+    assert control.off(s, layout, say=lambda *_: None) == 0
+    assert control.on(s, layout, say=lambda *_: None) == 0
+    assert read_state(layout)["mode"] == before.value
+    assert control.on(s, layout, say=lambda *_: None) == 0  # `on` when not off changes nothing
+    assert read_state(layout)["mode"] == before.value
+
+
+def test_registry_requires_matching_start_time(root):
+    _, layout = load(root)
+    me = psutil.Process()
+    good = registry.owned_from(me, "child")
+    reused = registry.Owned(role="child", pid=me.pid, create_time=me.create_time() - 100)
+    registry.save(layout, [good, reused])
+    assert good.process() is not None and reused.process() is None
+    assert [e.create_time for e in registry.prune(layout)] == [good.create_time]
+
+
+def test_lock_is_exclusive_across_processes(root):
+    _, layout = load(root)
+    code = ("import sys; from pathlib import Path; from humanai.settings import load; from humanai.lifecycle import registry\n"
+            "_, l = load(Path(sys.argv[1]))\n"
+            "try:\n    with registry.lifecycle_lock(l): print('got')\n"
+            "except registry.LockBusy: print('busy')\n")
+    with registry.lifecycle_lock(layout):
+        out = subprocess.run([sys.executable, "-c", code, str(root)], capture_output=True, text=True, timeout=60).stdout
+    assert out.strip() == "busy"
+    out = subprocess.run([sys.executable, "-c", code, str(root)], capture_output=True, text=True, timeout=60).stdout
+    assert out.strip() == "got"  # released (also released by the OS if a holder dies)
+
+
+def test_java_safe_path(tmp_path):
+    assert procs.java_safe_path(tmp_path) == tmp_path if str(tmp_path).isascii() else True
+    uni = tmp_path / "ü 漢"
+    uni.mkdir()
+    safe = procs.java_safe_path(uni)
+    assert safe is None or (str(safe).isascii() and os.path.samefile(safe, uni))
+
+
+def test_neo4j_paths_fall_back_to_ascii_root(root, tmp_path):
+    fb = tmp_path / "ascii-fallback"
+    write_settings(root, f"[paths]\nascii_fallback_root = '{fb.as_posix()}'\n")
+    s, layout = load(root)
+    p = neo4j.resolve_paths(s, layout, safe=lambda q: q if str(q).isascii() else None)
+    assert p.fallback and all(str(x).isascii() and str(x).startswith(str(fb)) for x in (p.home, p.conf, p.data, p.logs, p.run))
+    assert "decisions.md" in p.note
+    ok, detail = secrets.user_only(next(fb.iterdir()))
+    assert ok, detail
+
+
+def test_hardening_is_local_only(root):
+    s, layout = load(root)
+    h = neo4j.hardening(s, neo4j.resolve_paths(s, layout))
+    assert h["server.default_listen_address"] == "127.0.0.1"
+    assert h["server.bolt.listen_address"] == f"127.0.0.1:{s.neo4j.bolt_port}"
+    for k in ("server.http.enabled", "server.https.enabled", "dbms.routing.enabled", "dbms.usage_report.enabled",
+              "dbms.fleet_manager.enabled", "server.fleet_discovery.enabled"):
+        assert h[k] == "false", k
+
+
+def test_loopback_classification():
+    assert neo4j._loopback("127.0.0.1") and neo4j._loopback("::1") and neo4j._loopback("::ffff:127.0.0.1")
+    assert not neo4j._loopback("192.168.1.5") and not neo4j._loopback("0.0.0.0")
+
+
+def test_secrets_user_only(root):
+    f = root / "config" / "secrets.json"
+    secrets.write(f, {"k": "v"})
+    ok, detail = secrets.user_only(f)
+    assert ok, detail
+    assert secrets.read(f) == {"k": "v"}
+
+
+def test_autostart_disable_keeps_entry(root):
+    name = f"HumanAILocal-test-{uuid.uuid4().hex[:8]}"
+    try:
+        assert autostart.status(name) == "absent"
+        autostart.install(name, [sys.executable, "-m", "humanai", "--root", str(root), "start", "--login"])
+        assert autostart.status(name) == "enabled"
+        autostart.disable(name)
+        assert autostart.status(name) == "disabled"
+        autostart.enable(name)
+        assert autostart.status(name) == "enabled"
+    finally:
+        autostart.remove(name)
+    assert autostart.status(name) == "absent"
+
+
+def test_rotate_log_bounded(tmp_path):
+    log = tmp_path / "x.log"
+    for i in range(6):
+        log.write_text(str(i))
+        procs.rotate_log(log, keep=3)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.log.1", "x.log.2", "x.log.3"]

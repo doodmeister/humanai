@@ -1,0 +1,52 @@
+# HumanAI named constants (SPEC 3.2). Every default the SPEC states is a key here.
+# User overrides go in <root>/config/settings.toml (same structure, only changed keys).
+# Packets add keys under their own section. Bump settings_version on incompatible changes.
+settings_version = 1
+
+[paths]
+app_dir_windows = "HumanAILocal"          # %LOCALAPPDATA%\<this>
+app_dir_linux = "humanai"                 # $XDG_DATA_HOME/<this>
+ascii_fallback_root = ""                  # "" = %SystemDrive%\HumanAILocal-ascii (only used if 8.3 short names are unavailable)
+log_keep_files = 3                        # rotated console logs kept per process
+
+[lifecycle]
+off_timeout_seconds = 30                  # SPEC 3.3: graceful window before forced termination in `off`
+stop_timeout_seconds = 60                 # graceful window for `stop` before forced termination
+lock_wait_seconds = 5                     # `off` waits this long for the lifecycle lock, then proceeds anyway
+ctrl_event_timeout_seconds = 15           # helper that delivers the console control event
+on_demand_start = true                    # SPEC 3.3
+on_demand_wait_seconds = 45               # SPEC 3.3
+idle_shutdown_minutes = 0                 # SPEC 3.3, 0 = disabled
+idle_hold_horizon_minutes = 15            # SPEC 3.3
+
+[autostart]
+entry_name = "HumanAILocal"               # HKCU Run value / XDG autostart file stem (suffixed for non-default roots)
+
+[java]
+home = ""                                 # "" = JAVA_HOME, then PATH
+supported_majors = [21, 25]               # Neo4j 2026.10 operations manual
+probe_timeout_seconds = 20
+
+[neo4j]
+mode = "owned"                            # owned = app-owned instance; external = reuse a user-managed one, never stop it
+version = "2026.10.2"
+verified_launch_release = "2026.10.2"     # direct-JVM launch verified for this release only (decisions.md #10)
+url_windows = "https://dist.neo4j.org/neo4j-community-2026.10.2-windows.zip"
+sha256_windows = "f12f4b32e3db816faae8e833e2d53a7f23393b286e3170c8ee5cfab6893d1d9c"
+url_linux = "https://dist.neo4j.org/neo4j-community-2026.10.2-unix.tar.gz"
+sha256_linux = "fcbccee832175fd8b873ca7d8228dbde4cb5cce43f9053833cc7517dc4dd6f31"
+download_timeout_seconds = 900
+download_attempts = 2                     # SPEC 2.1: at most two bounded attempts
+download_cache = ""                       # "" = <root>/cache
+home = ""                                 # "" = <root>/neo4j/neo4j-community-<version>
+data_dir = ""                             # "" = <root>/data/neo4j
+host = "127.0.0.1"
+bolt_port = 7697                          # not 7687, so a user-managed Neo4j keeps its default
+external_uri = ""                         # mode = external only
+user = "neo4j"
+database = "neo4j"
+ready_timeout_seconds = 120
+ready_poll_seconds = 1
+heap_initial = "512m"
+heap_max = "512m"
+pagecache = "512m"

@@ -88,14 +88,18 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: storage, behavior.
 
 ### WP-03 Canonical graph store
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-02
 Owns: `src/humanai/graph`, `tests/graph`
 Spec: 4 (Neo4j model, outbox, versions, idempotency, deletion tombstones), 3 (Neo4j)
 Scenarios: S14 (idempotency/versions)
 Deliver: migrations and constraints for the labels/relations in SPEC 4; repositories using parameterized Cypher; canonical write plus outbox event in one transaction; optimistic versioning; idempotency keys; namespace/scope filtering; Neo4j-unavailable returns an error, never an acknowledgement.
 Exit: integration tests on an isolated native Neo4j instance: migration is idempotent; write+outbox atomic; stale `expected_version` conflicts; replayed idempotency key returns the original result; writes fail loudly with Neo4j stopped.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/graph -q` -> 0 failed. Integration tests against an isolated app-owned native Neo4j started through `humanai --root <tmp root with a space> start` on a free port: `migrate` twice -> second run applies nothing and the constraint/index set is unchanged; write+outbox atomic (an outbox write forced to violate its uniqueness constraint leaves neither record nor outbox event); stale `expected_version` -> `VersionConflict` carrying the current version; concurrent updates with the same expected version -> exactly one wins; replayed idempotency key (sequential and concurrent) returns the original result with no second record or outbox event; reads outside namespace/scope return nothing; a deleted record leaves a content-free tombstone and cannot be recreated; with Neo4j stopped a write raises `GraphUnavailable` (no acknowledgement).
+2. `uv run pytest tests/lifecycle tests/contracts -q` -> 0 failed (settings model gains a `[graph]` section).
+3. `uv run humanai start; uv run humanai doctor --live; uv run humanai off; uv run humanai on` -> doctor `N pass, 0 fail, N warn` including a passing graph schema check.
 Non-goals: vectors, extraction, retrieval.
 
 ### WP-04 Embeddings and vector index

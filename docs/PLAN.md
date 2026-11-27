@@ -1,0 +1,269 @@
+# Work plan
+
+Status values: `todo` `claimed` `in_progress` `blocked` `verified` `unverified-external`. Rules are in `AGENTS.md`. Requirements are in `SPEC.md`; section numbers below refer to it. `Scenarios: Sn` are the numbered end-to-end scenarios in SPEC section 11.1.
+
+When you claim a packet, replace its *Exit* prose with the exact runnable command(s) and expected result, and commit that before coding. Packet format is machine-read by `scripts/check_plan.py`: keep the `### WP-xx` heading and the `Field:` lines.
+
+Milestones (SPEC section 12): M1 = WP-00..06, M2 = WP-07..08, M3 = WP-09..12, M4 = WP-13..14, M5 = WP-15..16, M6 = WP-17..19. Do not start M3 packets until M1 and M2 exit criteria in SPEC section 12 pass.
+
+Preflight: `doctor --live` (SPEC 3.2) is built by WP-01; every later packet adds the live checks for what it owns as part of its exit. Single doors (SPEC 3.2): canonical writes = WP-05, external egress = WP-10, focus changes = WP-09; later packets must call these, never bypass them.
+
+Package name: `humanai` (`src/humanai/...`), unless recorded otherwise in `docs/decisions.md` by WP-00. Test layout mirrors source: `tests/<area>/`. Unit tests with mocks are marked `unit`; real-store tests `integration`; live-provider tests `live`.
+
+## Dependency lanes (what can run in parallel)
+
+```
+WP-00 -> WP-01 -> WP-02 -> WP-03 -> WP-04 -> WP-05 -> WP-06 -> WP-07 -> WP-08 -> WP-09
+                                                                          WP-07 + WP-09 -> WP-10 -> { WP-11 | WP-12 | WP-13 } (parallel, disjoint paths)
+WP-13 -> WP-14 ;  WP-10 + WP-13 -> WP-16 ;  WP-11 + WP-12 + WP-13 -> WP-15
+WP-12 + WP-14 + WP-15 + WP-16 -> WP-17 ;  WP-12 -> WP-18 (parallel with WP-17) ;  all -> WP-19
+```
+
+M1 and M2 (WP-00..08) and WP-09, WP-10 are strictly serial. Parallel lanes begin only after WP-10.
+
+## Scenario coverage (every scenario needs a home; WP-17 re-runs all of them through the gate)
+
+| Scenario | Built/verified in | | Scenario | Built/verified in |
+| --- | --- | --- | --- | --- |
+| S1 | WP-05, 06, 07 | | S14 | WP-03, 05, 07, 08 |
+| S2 | WP-05, 06 | | S15 | WP-05, 12 |
+| S3 | WP-06 | | S16 | WP-10 |
+| S4 | WP-06 | | S17 | WP-06 |
+| S5 | WP-05, 16 | | S18 | WP-09 |
+| S6 | WP-11 | | S19 | WP-01, 19 |
+| S7 | WP-16 | | S20 | WP-07, 08 |
+| S8 | WP-13, 14 | | S21 | WP-08, 13, 14 |
+| S9 | WP-15 | | S22 | WP-01, 19 |
+| S10 | WP-14, 15 | | S23 | WP-15 |
+| S11 | WP-13, 14 | | S24 | WP-12 |
+| S12 | WP-04, 10, 12 | | S25 | WP-11 |
+| S13 | WP-04 | | S26 | WP-17 |
+| S27 | WP-05, 09, 10, 17 | | S28 | WP-01, 17 |
+| S29 | WP-01, 07, 08, 10, 11, 13, 17 | | S30 | WP-01, 07, 08, 10, 11, 17 |
+
+## Packets
+
+### WP-00 Control files and environment probe
+Status: claimed
+Agent: claude-opus-5-5
+Depends: none
+Flags: serial
+Owns: `AGENTS.md`, `CLAUDE.md`, `docs/`, `scripts/check_plan.py`, `.gitignore`
+Spec: 2, 2.1, 3 (stack), 13
+Scenarios: none
+Deliver: `git init`; `scripts/check_plan.py` (stdlib only: valid statuses, dependencies exist, no cycles, no two claimed/in_progress packets with overlapping Owns, every `verified` packet has a HANDOFF entry); `docs/architecture.md` (component map from this plan); `docs/decisions.md`; `docs/status.md` with the environment probe in SPEC 2.1 order (hardware, OS, Python 3.13 dry-run wheel install of the intended dependency set, Java, Neo4j, claude/codex executables + versions + auth state, network) with every gap classified.
+Exit: `python scripts/check_plan.py` exits 0 printing `check_plan: OK`; `python scripts/check_plan.py --status docs/status.md` exits 0 (every row of the status.md gap table has a class in {missing binary, missing credential, no network, incompatible wheel} and a non-empty closing command); `python scripts/check_plan.py --selftest` exits 0 (rejects bad status, missing dep, cycle, overlapping Owns, verified-without-HANDOFF).
+Non-goals: any product code, installing Neo4j, provider logins.
+
+### WP-01 Native install and lifecycle
+Status: todo
+Agent: -
+Depends: WP-00
+Flags: serial
+Owns: `pyproject.toml`, lockfile, `scripts/*.ps1`, `scripts/*.sh`, `src/humanai/settings`, `src/humanai/doctor`, `src/humanai/lifecycle`
+Spec: 3, 3.1, 2.1
+Scenarios: S19, S22 (start/stop ownership), S20 (path handling)
+Deliver: package skeleton and lockfile; PowerShell bootstrap/start/stop; Neo4j Community + Java detection/provisioning with pinned versions and checksums; settings and storage layout; OS-backed single-owner lock; `doctor`; app-owned process tracking; the `doctor --live` framework (check registry with pass/fail/warn, summary line, nonzero exit, test-namespace cleanup, daemon-hash staleness check stub, loopback/token-permission/stdout checks as they become testable); the named-constants settings file; the ownership registry (PID + start time), Job Object/process-group containment, and `off`/`on` per SPEC 3.3 with the persistent off state honored by `start`, `serve`, login startup and scheduled tasks, and `stop` recording a persistent `stopped` state honored by on-demand start, login startup and scheduled starts until an explicit `start`.
+Exit: `off` in an isolated test install stops the app-owned Neo4j and any registered child, verifies zero owned processes/ports remain, works with the daemon absent, and leaves an unrelated `java.exe` running; `start` refuses while off (`on` required); after `stop`, on-demand start and login startup refuse until `start` clears the state; from clean temp dirs, bootstrap then `doctor` is green for Python, Java and Neo4j; `doctor --live` runs and reports warn (not pass) for checks whose components do not exist yet; start launches only the app-owned Neo4j and waits for authenticated readiness; a second start fails cleanly; stop leaves an unrelated `java.exe` running; paths with spaces and Unicode work.
+Non-goals: schemas, embeddings, daemon HTTP.
+
+### WP-02 Contracts
+Status: todo
+Agent: -
+Depends: WP-01
+Owns: `src/humanai/contracts`, `tests/contracts`, `docs/contracts.md` (generated)
+Spec: 4 (record fields), 7.3 (typed contracts), 7.6 (Goal), 9 (MCP tool shapes, error envelope, client profile)
+Scenarios: none
+Deliver: Pydantic models for `MemoryRecord`, `Goal`, `CognitiveProposal`, `CognitivePlan`, `ActResult`, `CriticReport`, `Reflection`, task/run states, normalized provider events, client profile, every MCP tool input/output, and the error envelope; a generator for `docs/contracts.md`; version numbers per contract.
+Exit: contract tests pass; regenerating `docs/contracts.md` produces no diff.
+Non-goals: storage, behavior.
+
+### WP-03 Canonical graph store
+Status: todo
+Agent: -
+Depends: WP-02
+Owns: `src/humanai/graph`, `tests/graph`
+Spec: 4 (Neo4j model, outbox, versions, idempotency, deletion tombstones), 3 (Neo4j)
+Scenarios: S14 (idempotency/versions)
+Deliver: migrations and constraints for the labels/relations in SPEC 4; repositories using parameterized Cypher; canonical write plus outbox event in one transaction; optimistic versioning; idempotency keys; namespace/scope filtering; Neo4j-unavailable returns an error, never an acknowledgement.
+Exit: integration tests on an isolated native Neo4j instance: migration is idempotent; write+outbox atomic; stale `expected_version` conflicts; replayed idempotency key returns the original result; writes fail loudly with Neo4j stopped.
+Non-goals: vectors, extraction, retrieval.
+
+### WP-04 Embeddings and vector index
+Status: todo
+Agent: -
+Depends: WP-03
+Owns: `src/humanai/embedding`, `src/humanai/vector`, `src/humanai/projector`, `tests/vector`
+Spec: 3 (embedding, LanceDB), 4 (projection, consistency), 10 (ANN honesty)
+Scenarios: S12 (projection kill points), S13
+Deliver: `EmbeddingProvider` with provisioned local model and the baseline-vs-alternative comparison recorded in `docs/decisions.md`; `VectorIndex` over embedded LanceDB with typed filter columns; outbox projector (idempotent, version-guarded); exact vs ANN mode reporting; `reindex` to a new directory with validate-then-switch; degraded status on locked/corrupt store.
+Exit: tests for out-of-order, duplicate, and crash-before-ack projection pass; stale vector candidates are rejected against canonical version; locked or corrupt store reports degraded, not healthy; reindex switches only after validation.
+Non-goals: retrieval ranking, capture pipeline.
+
+### WP-05 Capture and belief revision
+Status: todo
+Agent: -
+Depends: WP-04
+Owns: `src/humanai/capture`, `tests/capture`
+Spec: 5, 4 (deletion), 8.1 example 1 (preferences)
+Scenarios: S1, S2, S5, S14, S15 (delete part)
+Deliver: source-event capture with idempotency; explicit remember/correct with acknowledged durable state and visible indexing status; attribution preservation (hypothetical, quoted, negated, about another person); duplicate/conflict resolution and the correction vs change-over-time vs different-subject vs disputed distinction; supersession with lineage; deletion with immediate hiding, purge, and content-free tombstones; unstructured extraction represented as `pending` when no reasoner is configured.
+Exit: tests for preference then correction with history, hypothetical stays hypothetical, delete hides immediately and purges vectors/caches, simultaneous corrections resolve via versions; a test fails if any module outside `capture` writes canonical memory or outbox events; `doctor --live` store/retrieve/delete check added.
+Non-goals: retrieval ranking, model-based extraction.
+
+### WP-06 Retrieval, context packet, retrieval evaluation
+Status: todo
+Agent: -
+Depends: WP-05
+Owns: `src/humanai/retrieval`, `src/humanai/eval/fixtures`, `tests/retrieval`
+Spec: 6, 11 (fixtures), 11.2 (retrieval and false-memory rows)
+Scenarios: S3, S4, S17; S1, S2 end to end
+Deliver: one retrieval service (dense + lexical + graph expansion, fusion, rerank, token-budgeted packet with IDs and reasons); scope enforcement before and after expansion; caches with invalidation; development and held-out fixtures (>=50 held-out queries, negative cases) generated with fixed seed; dense/lexical/hybrid comparison.
+Exit: held-out recall@5 >= 0.85 with real embeddings and a published per-mode table with nDCG@10; scope leaks = 0; the injected-instruction document stays evidence text; then the SPEC section 12 M1 exit sequence passes end to end (store, restart, retrieve, correct, delete).
+Non-goals: cognition, MCP, daemon.
+
+### WP-07 Daemon, API, CLI, client profiles
+Status: todo
+Agent: -
+Depends: WP-06
+Owns: `src/humanai/daemon`, `src/humanai/api`, `src/humanai/cli`, `src/humanai/auth`, `tests/daemon`
+Spec: 3 (process model, entrypoints), 9 (client profile auth)
+Scenarios: S1 (restart through daemon), S14, S20
+Deliver: single daemon owning vector handles and workers; loopback authenticated HTTP/SSE; client profiles and revocable tokens; CLI entrypoints (`serve`, `status`, `pause`, `resume`, `chat`, `reindex`, `doctor`) as thin clients; duplicate-owner detection; graceful drain on shutdown (called by `off`), per-process CPU/RAM in `status`; idle tracker and idle auto-shutdown (SPEC 3.3) using hold conditions supplied by the ledger and goals packets; shutdown reason and cold-start time in `status`.
+Exit: with a short idle window and a controlled clock the daemon and app-owned Neo4j stop only when no hold condition applies, and a user-managed Neo4j is untouched; graceful drain records in-flight work as interrupted; idle CPU is near zero; two clients from different working directories reach one daemon with one vector owner; revoked token gets `unauthenticated`; second daemon fails cleanly; stopping one client leaves the other working.
+Non-goals: MCP protocol, cognition.
+
+### WP-08 MCP bridge and client registration
+Status: todo
+Agent: -
+Depends: WP-07
+Owns: `src/humanai/mcp`, `scripts/register_*`, `docs/integrations.md` (MCP part), `tests/mcp`
+Spec: 9 (MCP companion surface, registration), 12 M2 exit
+Scenarios: S14, S20, S21 (companion-only)
+Deliver: stdio proxy (stdout protocol only) with all MCP tools; native register/unregister/diagnose for Claude Code and Codex that merge without touching unrelated entries; opt-in instruction snippet; scope enforcement and error envelope; off-state behavior (stay idle, no polling, answer `disabled`, never start anything while off or stopped); on-demand start (SPEC 3.3): bounded wait, `unavailable` with `starting: true` on timeout, one start for many simultaneous callers, daemon launched detached and registered so it survives the client exiting.
+Exit: ten simultaneous tool calls after an idle stop produce exactly one start and the daemon survives the calling client being killed (on Windows, including the client's job object); with the state off or stopped the bridge answers every tool call `disabled` and starts nothing; SPEC section 12 M2 exit passes with each installed client; unregister removes only this app's entry; tool errors match the envelope. A client that is not installed is `unverified-external` with the exact command.
+Non-goals: cognition tools beyond enqueue/status; until WP-10 they return the `unavailable` error code saying the cognition controller is not built, never a fake success.
+
+### WP-09 Working self, drives, appraisal, attention
+Status: todo
+Agent: -
+Depends: WP-06, WP-08
+Owns: `src/humanai/selfstate`, `tests/selfstate`
+Spec: 7.1, 7.2
+Scenarios: S18
+Deliver: identity record, working-self state, typed drive/appraisal/attention components as pure update functions with a controlled clock; persistence with timestamps; working-self projection for the context packet; scoring policy with versioned config and recorded contributions; the single focus-change door that other features call.
+Exit: unit tests on state transitions and decay across a simulated restart; a test fails if focus or the working set is changed anywhere but this door; ablation shows attention changes selected context and drives/appraisal change a relevant decision; a due commitment and the active request outrank unrelated curiosity.
+Non-goals: model calls, scheduler.
+
+### WP-10 Ops ledger, scheduler, cognitive controller
+Status: todo
+Agent: -
+Depends: WP-07, WP-09
+Flags: serial
+Owns: `src/humanai/ledger`, `src/humanai/scheduler`, `src/humanai/cognition`, `tests/cognition`
+Spec: 7.3, 7.5, 3 (SQLite), 4 (receipts vs publication)
+Scenarios: S12 (execution boundary), S16
+Deliver: SQLite ledger (tasks, leases, heartbeats, retries, budgets, receipts, execution-finished vs publication-pending); scheduler with the SPEC 7.5 defaults, pause/resume, foreground preemption, clean stop of all workers on `off` and no scheduling while off; hold conditions for idle shutdown (running/leased/waiting tasks, backlog, maintenance batches) exposed to WP-07, with background reflection excluded from activity; controller state machine; real handlers for retrieve_context, inspect_conflict, clarify, respond, record_memory, consolidate, reflect_on_outcome, defer; model-dependent handlers return `waiting` when no reasoner is configured; deterministic critic; the single egress door (budget reservation, send audit, `no_egress` enforcement); the production local tool executor (SPEC 7.5: argument arrays, granted roots and allowlist, timeouts/cancellation, registry-tracked children, receipts with exit status and output hash); a bounded repair helper for schema-invalid model output (max two repair turns); the response claim-vs-receipt check between generation and delivery.
+Exit: budget exhaustion stops a cycle; with `no_egress` on, the egress door refuses and nothing leaves the machine; a response claiming a save or action with no receipt is blocked or corrected, and a failed or pending commit is reported as such; a test fails if code sends to a provider without the egress door; foreground request is served during a background cycle; kill at execution and publication boundaries then restart reconciles without duplicate memory; `defer` never counts as completed work.
+Non-goals: provider adapters, goals, retention.
+
+### WP-11 Goals, commitments, executive replanning
+Status: todo
+Agent: -
+Depends: WP-10
+Owns: `src/humanai/goals`, `tests/goals`
+Spec: 7.6, 7.4 (commitments), 8.1 example 4
+Scenarios: S6, S25
+Deliver: versioned goals, dependency graph validation, ready/blocked computation with reasons, conflict serialization, commitments with due/event conditions and one-shot local notification (commitments that came due while the application was off are delivered once on next start, labeled missed; active commitments due within `idle_hold_horizon_minutes` are reported as an idle-shutdown hold condition), replanning that preserves completed work.
+Exit: compound goal with forced prerequisite failure blocks downstream without side effects, then repair/replan resumes without repeating completed non-idempotent steps; bad child reference gives a diagnosed error; due commitment notifies once across restart.
+Non-goals: provider execution (steps run through the WP-10 local tool executor).
+
+### WP-12 Retention, reconsolidation, backup and restore
+Status: todo
+Agent: -
+Depends: WP-10
+Owns: `src/humanai/retention`, `src/humanai/backup`, `tests/retention`
+Spec: 5.1, 4 (deletion, backup), 12 (JSON export format shared with WP-18)
+Scenarios: S12, S15, S24
+Deliver: activation decay, archive and purge policies with dry-run and reasons, protection rules rechecked at commit, derivative staleness propagation, durable cursor; offline native Neo4j dump backup with staging + atomic manifest and deletion ledger; restore into an isolated location followed by vector rebuild.
+Exit: controlled-clock test crosses retention boundaries with correct protections; recall never raises confidence; interrupted purge resumes; restored backup keeps deleted items absent.
+Non-goals: UI.
+
+### WP-13 Provider adapter interface and Claude adapter
+Status: todo
+Agent: -
+Depends: WP-10
+Owns: `src/humanai/providers/base`, `src/humanai/providers/claude`, `tests/providers/claude`
+Spec: 9 (provider adapter, headless approvals), 7.5 (authorization), 2.1
+Scenarios: S8, S11, S21
+Deliver: adapter protocol and normalized events; Claude Agent SDK adapter with restricted reasoning profile and execution profile; approval/input requests persisted as waiting states with CLI approve/reject and expiry-as-reject; cancellation, timeout, usage, session IDs; recursion/depth guard; every provider child process registered in the ownership registry, and `off` cancels active runs and records them interrupted.
+Exit: normalization and approval/expiry/decline paths pass in the unit suite; recorded event streams truncated at every offset and malformed JSON yield `interrupted`/error, never an exception or false `completed`; all sends go through the egress door; the provider/model reachability check is added to `doctor --live`; with Claude installed and authenticated, an authorized small repository task is judged by artifact/check evidence and a cancelled run is recorded accurately. Without Claude: `unverified-external` with the exact command.
+Non-goals: Codex.
+
+### WP-14 Codex adapter
+Status: todo
+Agent: -
+Depends: WP-13
+Owns: `src/humanai/providers/codex`, `tests/providers/codex`
+Spec: 9 (provider adapter, Codex), 2.1
+Scenarios: S8, S10, S11, S21
+Deliver: Codex adapter on the base protocol (official SDK, App Server where approvals need it), same approval/cancellation behavior, provider-specific metadata preserved.
+Exit: same as WP-13 for Codex (including truncation, egress door and `doctor --live` checks); provider switch keeps one identity and cited context; with only one provider installed, the other is reported unavailable and local memory still works.
+Non-goals: changes to `providers/base` (request via HANDOFF `Needs:`).
+
+### WP-15 Learning
+Status: todo
+Agent: -
+Depends: WP-11, WP-12, WP-13
+Owns: `src/humanai/learning`, `tests/learning`
+Spec: 8, 8.1, 7.4 (relationship, self-model, patterns, narrative)
+Scenarios: S9, S10 (continuity), S23
+Deliver: outcome verification, procedure lifecycle with provenance, preconditions and counterexamples, pattern detection with independence rule, capability estimates per provider/tool/task family, autobiographical chapters with staleness on source change, held-out policy gate with rollback.
+Exit: the "run tests from the project root" example learned from a real failed-then-repaired run, applied in a matching context and refused in an incompatible one, beats the memory-only baseline; deleting a source invalidates its chapter; a scoped procedure cannot become a global trait.
+Non-goals: neural training.
+
+### WP-16 Reflection, initiative, dream
+Status: todo
+Agent: -
+Depends: WP-10, WP-13
+Owns: `src/humanai/reflection`, `tests/reflection`
+Spec: 7.5, 5 (dream processing), 8.1 examples 3 and 5
+Scenarios: S5 (dream), S7, S16
+Deliver: idle cycle choosing one bounded unit, reflection with schema-validated output, hypothesis records labeled and separate from episodes, insufficient-evidence path that preserves the question.
+Exit: idle reflection on seeded repeated failures records an evidence-linked hypothesis within budget with a trace showing a real operation; a dream hypothesis never appears as an observed fact or lived episode. Needs a configured reasoner; otherwise `unverified-external`.
+Non-goals: adopting hypotheses without evidence.
+
+### WP-17 Scorecard and gate
+Status: todo
+Agent: -
+Depends: WP-12, WP-14, WP-15, WP-16
+Flags: serial
+Owns: `src/humanai/eval` (except fixtures), `tests/e2e`
+Spec: 11, 11.1, 11.2
+Scenarios: S26, S27, S28, S29, S30; re-runs S1..S25
+Deliver: machine-readable versioned scorecard, `eval --fail-on-gate`, longitudinal scenario with two restarts, ablations, per-scenario reporting, not-run/failed/degraded/passed distinction.
+Exit: gate passes through normal native startup with default features; deliberately breaking a required component fails with the correct diagnosis; unconfigured live checks are `not_run`.
+Non-goals: changing thresholds.
+
+### WP-18 Inspection UI, import/export, demo
+Status: todo
+Agent: -
+Depends: WP-12
+Owns: `src/humanai/ui`, `src/humanai/importexport`, `tests/ui`
+Spec: 10 (UI), 12 (import/export, demo command)
+Scenarios: none
+Deliver: minimal server-rendered UI (conversation, memory search with correct/delete, goals/jobs, reflection history, budgets, health, pause/resume); versioned JSON export/import with dry-run and idempotency; demo command with synthetic data.
+Exit: import dry-run reports without writing; repeat import is idempotent; UI actions go through the daemon API.
+Non-goals: graph visualization, frontend build tooling.
+
+### WP-19 Performance, documentation, final audit
+Status: todo
+Agent: -
+Depends: all other packets
+Flags: serial
+Owns: `README.md`, `docs/` (final pass), `docs/perf.md`
+Spec: 10, 13, 12
+Scenarios: S19, S22 (final clean-install replay); audits S1..S30; includes cold on-demand start time in the performance report
+Deliver: performance report (>=200 timed queries, p50/p95, machine specs, per-process RAM/CPU, disk growth); README tested from an empty workspace; final capability report mapping every SPEC requirement and scenario to evidence or an explicit unverified limitation; demo transcript with evidence IDs.
+Exit: following the README on a clean native setup reproduces the install and the gate; the audit table has no requirement without evidence or a stated limitation.
+Non-goals: new features.

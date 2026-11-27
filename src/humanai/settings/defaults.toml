@@ -50,3 +50,7 @@ ready_poll_seconds = 1
 heap_initial = "512m"
 heap_max = "512m"
 pagecache = "512m"
+
+[graph]                                   # WP-03 canonical graph store
+connection_timeout_seconds = 5            # Bolt connect timeout; unreachable -> GraphUnavailable
+max_transaction_retry_seconds = 10        # driver retry window for transient errors before failing loudly

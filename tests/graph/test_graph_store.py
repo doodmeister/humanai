@@ -1,0 +1,263 @@
+"""WP-03 exit: canonical graph store on a real, isolated, app-owned native Neo4j (SPEC 4, 11.1).
+
+The instance lives under a temp root containing a space and runs on a free loopback port; it is
+installed and started through the real CLI and stopped with `off` at the end. No mocks.
+"""
+import os
+import socket
+import subprocess
+import sys
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from humanai.contracts import Goal, MemoryRecord
+from humanai.graph import (LATEST, GraphError, GraphStore, GraphUnavailable, NotFound, Resurrection,
+                           VersionConflict, migrate, schema_report)
+from humanai.settings import load
+
+pytestmark = pytest.mark.integration
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def cli(root: Path, *args: str, timeout: float = 600) -> tuple[int, str]:
+    r = subprocess.run([sys.executable, "-m", "humanai", "--root", str(root), *args], capture_output=True,
+                       timeout=timeout, encoding="utf-8", errors="replace")
+    return r.returncode, r.stdout + r.stderr
+
+
+@pytest.fixture(scope="module")
+def root(tmp_path_factory) -> Path:
+    r = tmp_path_factory.getbasetemp() / "graph root"
+    (r / "config").mkdir(parents=True)
+    lines = ["[neo4j]", f"bolt_port = {free_port()}"]
+    cache = Path(os.environ.get("LOCALAPPDATA", "")) / "HumanAILocal" / "cache"
+    if any(cache.glob("neo4j-community-*")):
+        lines.append(f"download_cache = '{cache.as_posix()}'")
+    (r / "config" / "settings.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    code, out = cli(r, "install")
+    assert code == 0, out
+    code, out = cli(r, "start")
+    assert code == 0, out
+    yield r
+    cli(r, "off", timeout=180)
+
+
+@pytest.fixture(scope="module")
+def store(root):
+    s, layout = load(root)
+    st = GraphStore.open(s, layout)
+    yield st
+    st.close()
+
+
+def ns() -> str:
+    return f"test-{uuid.uuid4().hex[:8]}"
+
+
+def memory(namespace: str, **kw) -> MemoryRecord:
+    d = dict(id=uuid.uuid4(), record_version=1, namespace=namespace, scope="user", kind="semantic",
+             content="User prefers tabs.", event_time=NOW, recorded_time=NOW,
+             provenance={"source_actor": "user", "source_type": "chat"}, epistemic_status="user_asserted",
+             confidence=0.9, importance=0.5, salience=0.5, access={"access_count": 0}, lifecycle="active",
+             revision={}, indexing={"content_version": 1, "status": "pending"},
+             retention={"sensitivity": "normal", "protected": False})
+    d.update(kw)
+    return MemoryRecord(**d)
+
+
+def count(store: GraphStore, q: str, **p) -> int:
+    return store.driver.execute_query(q, p, database_=store.database).records[0][0]
+
+
+def test_migration_is_idempotent(store):
+    assert store.applied_migrations in ([LATEST], [])  # applied on first open of this fresh instance
+    before = schema_report(store.driver, store.database)
+    assert before == (LATEST, set(), set())
+    assert migrate(store.driver, store.database) == []
+    assert migrate(store.driver, store.database) == []
+    assert schema_report(store.driver, store.database) == before
+    assert count(store, "MATCH (c:OutboxCounter) RETURN count(c)") == 1
+
+
+def test_write_and_outbox_are_atomic(store):
+    n = ns()
+    rec = memory(n)
+    w = store.create_memory(rec)
+    assert w.version == 1 and w.outbox_seq is not None
+    ev = [e for e in store.pending_outbox(10_000) if e.record_id == str(rec.id)]
+    assert [(e.op, e.version, e.seq) for e in ev] == [("upsert", 1, w.outbox_seq)]
+    assert store.get_memory(n, ["user"], rec.id) == rec
+
+    # force the outbox insert to violate its unique seq: the whole transaction, record included, rolls back
+    nxt = count(store, "MATCH (c:OutboxCounter {id: 1}) RETURN c.seq") + 1
+    store.driver.execute_query("CREATE (:Outbox {seq: $s, event_id: 'blocker', acked: true})", {"s": nxt},
+                               database_=store.database)
+    try:
+        doomed = memory(n)
+        with pytest.raises(GraphError, match="constraint"):
+            store.create_memory(doomed)
+        assert store.get_memory(n, ["user"], doomed.id) is None
+        assert count(store, "MATCH (o:Outbox {record_id: $id}) RETURN count(o)", id=str(doomed.id)) == 0
+        assert count(store, "MATCH (c:OutboxCounter {id: 1}) RETURN c.seq") == nxt - 1
+    finally:
+        store.driver.execute_query("MATCH (o:Outbox {event_id: 'blocker'}) DELETE o", database_=store.database)
+
+
+def test_stale_expected_version_conflicts(store):
+    n = ns()
+    rec = memory(n)
+    store.create_memory(rec)
+    w = store.update_memory(rec.model_copy(update={"content": "User prefers spaces."}), expected_version=1)
+    assert w.version == 2
+    with pytest.raises(VersionConflict) as e:
+        store.update_memory(rec.model_copy(update={"content": "stale"}), expected_version=1)
+    assert e.value.current_version == 2
+    got = store.get_memory(n, ["user"], rec.id)
+    assert (got.record_version, got.content) == (2, "User prefers spaces.")
+    with pytest.raises(VersionConflict) as e:
+        store.create_memory(rec)
+    assert e.value.current_version == 2
+
+
+def test_concurrent_updates_one_winner(store):
+    n = ns()
+    rec = memory(n)
+    store.create_memory(rec)
+
+    def attempt(i):
+        try:
+            return store.update_memory(rec.model_copy(update={"content": f"v{i}"}), expected_version=1)
+        except VersionConflict as e:
+            return e
+
+    with ThreadPoolExecutor(8) as ex:
+        results = list(ex.map(attempt, range(8)))
+    wins = [r for r in results if not isinstance(r, VersionConflict)]
+    assert len(wins) == 1 and wins[0].version == 2
+    assert all(r.current_version == 2 for r in results if isinstance(r, VersionConflict))
+    assert count(store, "MATCH (o:Outbox {record_id: $id}) RETURN count(o)", id=str(rec.id)) == 2
+    seqs = [e.seq for e in store.pending_outbox(100_000)]
+    assert len(seqs) == len(set(seqs))
+
+
+def test_idempotency_key_replays_original_result(store):
+    n = ns()
+    first = memory(n)
+    w1 = store.create_memory(first, idempotency_key="k1")
+    retry = memory(n)  # a client retry may carry a fresh record id; the key decides
+    w2 = store.create_memory(retry, idempotency_key="k1")
+    assert w2.replayed and (w2.record_id, w2.version, w2.outbox_seq) == (w1.record_id, w1.version, w1.outbox_seq)
+    assert store.get_memory(n, ["user"], retry.id) is None
+    assert count(store, "MATCH (m:Memory {namespace: $n}) RETURN count(m)", n=n) == 1
+    # same key in another namespace is a different key
+    assert not store.create_memory(memory(ns()), idempotency_key="k1").replayed
+
+    # concurrent callers with one key: exactly one record and one outbox event
+    recs = [memory(n) for _ in range(6)]
+    with ThreadPoolExecutor(6) as ex:
+        results = list(ex.map(lambda r: store.create_memory(r, idempotency_key="k2"), recs))
+    assert len({r.record_id for r in results}) == 1 and sum(not r.replayed for r in results) == 1
+    assert count(store, "MATCH (o:Outbox {record_id: $id}) RETURN count(o)", id=results[0].record_id) == 1
+
+
+def test_namespace_and_scope_filtering(store):
+    n = ns()
+    rec = memory(n, scope="project")
+    store.create_memory(rec)
+    assert store.get_memory(n, ["project"], rec.id) == rec
+    assert store.get_memory(n, ["user", "session"], rec.id) is None
+    assert store.get_memory(ns(), ["project"], rec.id) is None
+    with pytest.raises(NotFound):
+        store.update_memory(rec.model_copy(update={"namespace": "other"}), expected_version=1)
+
+
+def test_relations_stay_inside_namespace(store):
+    n, other = ns(), ns()
+    foreign = memory(other)
+    store.create_memory(foreign)
+    old = memory(n)
+    store.create_memory(old)
+    new = memory(n, entity_refs=["tabs"], revision={"supersedes": [old.id, foreign.id]})
+    store.create_memory(new)
+    assert count(store, "MATCH (:Memory {id: $a})-[:SUPERSEDES]->(x) RETURN count(x)", a=str(new.id)) == 1
+    assert count(store, "MATCH (:Memory {id: $a})-[:ABOUT]->(e:Entity {namespace: $n}) RETURN count(e)",
+                 a=str(new.id), n=n) == 1
+    assert count(store, "MATCH (m:Memory {id: $a}) RETURN size(labels(m))", a=str(new.id)) == 2  # Memory + Assertion
+
+
+def test_delete_leaves_content_free_tombstone(store):
+    n = ns()
+    rec = memory(n, content="secret thing")
+    store.create_memory(rec)
+    w = store.delete_memory(n, rec.id)
+    assert w.version == 2
+    assert store.get_memory(n, ["user"], rec.id) is None and store.is_tombstoned(rec.id)
+    props = store.driver.execute_query("MATCH (t:Tombstone {id: $id}) RETURN properties(t) AS p", {"id": str(rec.id)},
+                                       database_=store.database).records[0]["p"]
+    assert "secret thing" not in str(props) and "content" not in props and "doc" not in props
+    assert [(e.op, e.version) for e in store.pending_outbox(100_000) if e.record_id == str(rec.id)] == \
+        [("upsert", 1), ("delete", 2)]
+    with pytest.raises(Resurrection):
+        store.create_memory(rec)
+    with pytest.raises(NotFound):
+        store.update_memory(rec, expected_version=1)
+
+
+def test_goal_versions_and_links(store):
+    n = ns()
+    base = dict(version=1, description="d", owner="user", namespace=n, scope="project", authorization="granted",
+                priority=0.5, success_criteria=["ok"], status="active", created_at=NOW, updated_at=NOW)
+    dep = Goal(id=uuid.uuid4(), **base)
+    g = Goal(id=uuid.uuid4(), depends_on=[dep.id], **base)
+    store.upsert_goal(dep)
+    assert store.upsert_goal(g).version == 1
+    with pytest.raises(VersionConflict):
+        store.upsert_goal(g)
+    assert store.upsert_goal(g.model_copy(update={"status": "blocked"}), expected_version=1).version == 2
+    with pytest.raises(VersionConflict) as e:
+        store.upsert_goal(g, expected_version=1)
+    assert e.value.current_version == 2
+    assert store.get_goal(n, ["project"], g.id).status == "blocked"
+    assert store.get_goal(n, ["user"], g.id) is None
+    assert count(store, "MATCH (:Goal {id: $a})-[:DEPENDS_ON]->(:Goal {id: $b}) RETURN count(*)",
+                 a=str(g.id), b=str(dep.id)) == 1
+
+
+def test_source_event_and_ack(store):
+    n = ns()
+    eid = uuid.uuid4()
+    w = store.record_event(n, "session", eid, NOW, "user", "chat", "hello", idempotency_key="e1")
+    assert w.outbox_seq is None
+    assert store.record_event(n, "session", uuid.uuid4(), NOW, "user", "chat", "hello", idempotency_key="e1").replayed
+    rec = memory(n, provenance={"source_actor": "user", "source_type": "chat", "source_event_ids": [eid]})
+    store.create_memory(rec)
+    assert count(store, "MATCH (:Memory {id: $a})-[:SUPPORTED_BY]->(:Event {id: $e}) RETURN count(*)",
+                 a=str(rec.id), e=str(eid)) == 1
+    mine = [e.seq for e in store.pending_outbox(100_000) if e.namespace == n]
+    assert store.ack_outbox(mine) == len(mine) == 1
+    assert store.ack_outbox(mine) == 0
+    assert not [e for e in store.pending_outbox(100_000) if e.namespace == n]
+
+
+def test_writes_fail_loudly_with_neo4j_stopped(root, store):
+    """Last test: stops the isolated instance."""
+    code, out = cli(root, "stop", timeout=180)
+    assert code == 0, out
+    rec = memory(ns())
+    with pytest.raises(GraphUnavailable):
+        store.create_memory(rec)
+    with pytest.raises(GraphUnavailable):
+        store.get_memory(rec.namespace, ["user"], rec.id)
+    s, layout = load(root)
+    with pytest.raises(GraphUnavailable):
+        GraphStore.open(s, layout)

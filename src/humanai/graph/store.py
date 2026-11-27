@@ -1,0 +1,354 @@
+"""Canonical graph store (SPEC 4): Neo4j repositories with transactional outbox, optimistic versions,
+idempotency keys, namespace/scope filtering and content-free deletion tombstones.
+
+Every write runs in ONE transaction that changes the canonical node(s), appends a content-free
+`:Outbox` event (record id + version + op) and, when a key is given, stores the idempotency result.
+Neo4j being unreachable raises `GraphUnavailable`; nothing is ever acknowledged without a commit.
+This is the low-level repository: callers outside `capture` (WP-05) must not write memory directly.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Callable, Collection
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from neo4j import Driver, GraphDatabase, ManagedTransaction
+from neo4j.exceptions import ConstraintError, ServiceUnavailable, SessionExpired
+
+from humanai.contracts import Goal, MemoryKind, MemoryRecord, Scope
+from humanai.lifecycle import neo4j as neo4j_proc
+from humanai.lifecycle import secrets
+from humanai.settings import Layout, Settings
+
+from .migrations import migrate
+
+_UNAVAILABLE = (ServiceUnavailable, SessionExpired, OSError)
+
+# Psychological kinds are views over one :Memory model; the second label follows SPEC 4's suggestions.
+KIND_LABEL = {
+    MemoryKind.working: "WorkingState",
+    MemoryKind.episodic: "Episode",
+    MemoryKind.semantic: "Assertion",
+    MemoryKind.procedural: "Procedure",
+    MemoryKind.prospective: "Commitment",
+    MemoryKind.relationship: "Assertion",
+    MemoryKind.autobiographical: "NarrativeChapter",
+    MemoryKind.self_model: "SelfModelSnapshot",
+}
+
+
+class GraphError(Exception):
+    pass
+
+
+class GraphUnavailable(GraphError):
+    """Neo4j unreachable: maps to the `unavailable` error code. Nothing was written."""
+
+
+class NotFound(GraphError):
+    """Absent, or outside the caller's namespace/scope (indistinguishable on purpose)."""
+
+
+class VersionConflict(GraphError):
+    def __init__(self, record_id: str, current_version: int):
+        super().__init__(f"{record_id}: current version is {current_version}")
+        self.record_id, self.current_version = record_id, current_version
+
+
+class Resurrection(GraphError):
+    """The id belongs to a deleted record (tombstone); it can never be written again."""
+
+
+class InvalidWrite(GraphError):
+    pass
+
+
+@dataclass(frozen=True)
+class WriteResult:
+    record_id: str
+    version: int
+    outbox_seq: int | None  # None for writes that need no projection (source events)
+    replayed: bool = False
+
+
+@dataclass(frozen=True)
+class OutboxEvent:
+    seq: int
+    event_id: str
+    record_type: str  # memory | goal
+    record_id: str
+    version: int
+    op: str  # upsert | delete
+    namespace: str
+    created_at: str
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _memory_props(r: MemoryRecord) -> dict[str, Any]:
+    return {"id": str(r.id), "namespace": r.namespace, "scope": r.scope.value, "kind": r.kind.value,
+            "lifecycle": r.lifecycle.value, "record_version": r.record_version,
+            "content_version": r.indexing.content_version, "content": r.content,
+            "event_time": r.event_time.isoformat(), "recorded_time": r.recorded_time.isoformat(),
+            "doc": r.model_dump_json()}
+
+
+def _goal_props(g: Goal) -> dict[str, Any]:
+    return {"id": str(g.id), "namespace": g.namespace, "scope": g.scope.value, "status": g.status.value,
+            "version": g.version, "priority": g.priority, "doc": g.model_dump_json()}
+
+
+def _valid[M: (MemoryRecord, Goal)](m: M) -> M:
+    """Re-validate: `model_copy(update=...)` skips validation, and only valid records may be stored."""
+    return type(m).model_validate(m.model_dump())
+
+
+def _ids(xs) -> list[str]:
+    return [str(x) for x in xs]
+
+
+class GraphStore:
+    def __init__(self, driver: Driver, database: str):
+        self.driver, self.database = driver, database
+
+    @classmethod
+    def open(cls, s: Settings, layout: Layout) -> GraphStore:
+        """Connect with the app's credentials and bring the schema to the latest migration."""
+        pw = secrets.read(layout.secrets_file).get(neo4j_proc.SECRET_KEY)
+        if not pw:
+            raise GraphUnavailable(f"no Neo4j password in {layout.secrets_file}; run `humanai install`")
+        driver = GraphDatabase.driver(neo4j_proc.uri(s), auth=(s.neo4j.user, pw),
+                                      connection_timeout=s.graph.connection_timeout_seconds,
+                                      max_transaction_retry_time=s.graph.max_transaction_retry_seconds)
+        store = cls(driver, s.neo4j.database)
+        try:
+            driver.verify_connectivity()
+            store.applied_migrations = migrate(driver, s.neo4j.database)
+        except _UNAVAILABLE as e:
+            driver.close()
+            raise GraphUnavailable(f"Neo4j unreachable at {neo4j_proc.uri(s)}: {e}") from None
+        except Exception:
+            driver.close()
+            raise
+        return store
+
+    def close(self) -> None:
+        self.driver.close()
+
+    def __enter__(self) -> GraphStore:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # ---------- transaction plumbing ----------
+
+    def _tx(self, fn: Callable[[ManagedTransaction], Any], write: bool) -> Any:
+        try:
+            with self.driver.session(database=self.database) as s:
+                return (s.execute_write if write else s.execute_read)(fn)
+        except _UNAVAILABLE as e:
+            raise GraphUnavailable(f"Neo4j unavailable; nothing was {'written' if write else 'read'}: {e}") from None
+
+    def _write(self, namespace: str, key: str | None,
+               op: Callable[[ManagedTransaction], tuple[str, str, int, str | None]]) -> WriteResult:
+        """Run `op` (returns record_type, record_id, version, outbox op or None) + outbox + key in one tx."""
+        scoped = f"{namespace}\x1f{key}" if key else None
+
+        def replay(tx: ManagedTransaction) -> WriteResult | None:
+            r = tx.run("MATCH (k:IdempotencyKey {scoped_key: $k}) RETURN k.result AS r", k=scoped).single()
+            return WriteResult(**json.loads(r["r"]), replayed=True) if r else None
+
+        def work(tx: ManagedTransaction) -> WriteResult:
+            if scoped and (prior := replay(tx)):
+                return prior
+            record_type, record_id, version, outbox_op = op(tx)
+            seq = None
+            if outbox_op:
+                # lock-then-read: the counter is read only after this tx holds its write lock (no lost update)
+                tx.run("MATCH (c:OutboxCounter {id: 1}) SET c._lock = true").consume()
+                seq = tx.run("MATCH (c:OutboxCounter {id: 1}) SET c.seq = c.seq + 1 RETURN c.seq AS s").single()["s"]
+                tx.run("CREATE (:Outbox {seq: $seq, event_id: $eid, record_type: $rt, record_id: $rid, version: $v,"
+                       " op: $op, namespace: $ns, created_at: $t, acked: false})",
+                       seq=seq, eid=str(uuid.uuid4()), rt=record_type, rid=record_id, v=version, op=outbox_op,
+                       ns=namespace, t=_now()).consume()
+            result = WriteResult(record_id, version, seq)
+            if scoped:
+                tx.run("CREATE (:IdempotencyKey {scoped_key: $k, namespace: $ns, result: $r, created_at: $t})",
+                       k=scoped, ns=namespace, t=_now(),
+                       r=json.dumps({k: v for k, v in asdict(result).items() if k != "replayed"})).consume()
+            return result
+
+        try:
+            return self._tx(work, write=True)
+        except ConstraintError as e:
+            # a concurrent writer with the same key committed first: return its result
+            if scoped and (prior := self._tx(replay, write=False)):
+                return prior
+            raise GraphError(f"constraint violated, transaction rolled back: {e.message}") from None
+
+    @staticmethod
+    def _lock_version(tx: ManagedTransaction, label: str, vprop: str, rid: str, namespace: str) -> dict:
+        """Take the node's write lock, then read its committed version (no lost updates)."""
+        if not tx.run(f"MATCH (n:{label} {{id: $id, namespace: $ns}}) SET n._lock = true RETURN n.id",
+                      id=rid, ns=namespace).single():
+            raise NotFound(rid)
+        return tx.run(f"MATCH (n:{label} {{id: $id}}) RETURN n.{vprop} AS v, n.kind AS kind", id=rid).single().data()
+
+    @staticmethod
+    def _tombstoned(tx: ManagedTransaction, rid: str) -> bool:
+        return tx.run("MATCH (t:Tombstone {id: $id}) RETURN t.id", id=rid).single() is not None
+
+    # ---------- memory ----------
+
+    def create_memory(self, rec: MemoryRecord, idempotency_key: str | None = None) -> WriteResult:
+        rec = _valid(rec)
+        if rec.record_version != 1:
+            raise InvalidWrite("a new record starts at record_version 1")
+        rid = str(rec.id)
+
+        def op(tx):
+            if self._tombstoned(tx, rid):
+                raise Resurrection(rid)
+            if cur := tx.run("MATCH (m:Memory {id: $id}) RETURN m.record_version AS v", id=rid).single():
+                raise VersionConflict(rid, cur["v"])
+            tx.run("CREATE (m:Memory) SET m = $p, m:$($label)", p=_memory_props(rec), label=KIND_LABEL[rec.kind]).consume()
+            self._link_memory(tx, rec)
+            return "memory", rid, 1, "upsert"
+        return self._write(rec.namespace, idempotency_key, op)
+
+    def update_memory(self, rec: MemoryRecord, expected_version: int,
+                      idempotency_key: str | None = None) -> WriteResult:
+        """Replace the record; stored version becomes expected_version + 1 (rec.record_version is ignored)."""
+        rec = _valid(rec)
+        rid = str(rec.id)
+
+        def op(tx):
+            if self._tombstoned(tx, rid):
+                raise NotFound(rid)
+            cur = self._lock_version(tx, "Memory", "record_version", rid, rec.namespace)
+            if cur["v"] != expected_version:
+                raise VersionConflict(rid, cur["v"])
+            if cur["kind"] != rec.kind.value:
+                raise InvalidWrite("kind cannot change; supersede with a new record instead")
+            new = rec.model_copy(update={"record_version": cur["v"] + 1})
+            tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=rid, p=_memory_props(new)).consume()
+            self._link_memory(tx, new)
+            return "memory", rid, new.record_version, "upsert"
+        return self._write(rec.namespace, idempotency_key, op)
+
+    def delete_memory(self, namespace: str, record_id: str, idempotency_key: str | None = None) -> WriteResult:
+        """Remove the node and its relations; keep a content-free tombstone (id, kind, version, time)."""
+        rid = str(record_id)
+
+        def op(tx):
+            cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
+            tx.run("MATCH (m:Memory {id: $id}) DETACH DELETE m", id=rid).consume()
+            tx.run("CREATE (:Tombstone {id: $id, namespace: $ns, record_type: 'memory', kind: $kind,"
+                   " last_version: $v, deleted_at: $t})", id=rid, ns=namespace, kind=cur["kind"], v=cur["v"],
+                   t=_now()).consume()
+            return "memory", rid, cur["v"] + 1, "delete"
+        return self._write(namespace, idempotency_key, op)
+
+    def get_memory(self, namespace: str, scopes: Collection[Scope], record_id: str) -> MemoryRecord | None:
+        r = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {id: $id, namespace: $ns}) WHERE m.scope IN $scopes RETURN m.doc AS doc",
+            id=str(record_id), ns=namespace, scopes=[Scope(x).value for x in scopes]).single(), write=False)
+        return MemoryRecord.model_validate_json(r["doc"]) if r else None
+
+    def is_tombstoned(self, record_id: str) -> bool:
+        return self._tx(lambda tx: self._tombstoned(tx, str(record_id)), write=False)
+
+    @staticmethod
+    def _link_memory(tx: ManagedTransaction, r: MemoryRecord) -> None:
+        """Rebuild outgoing relations from the record. Targets outside the namespace are never linked."""
+        rid = str(r.id)
+        tx.run("MATCH (m:Memory {id: $id})-[x:SUPERSEDES|CONTRADICTS|DERIVED_FROM|ABOUT|SUPPORTED_BY]->() DELETE x",
+               id=rid).consume()
+        for rel, ids in (("SUPERSEDES", r.revision.supersedes), ("CONTRADICTS", r.revision.contradicts),
+                         ("DERIVED_FROM", r.provenance.source_memory_ids)):
+            tx.run(f"MATCH (m:Memory {{id: $id}}) UNWIND $ids AS t "
+                   f"MATCH (x:Memory {{id: t, namespace: m.namespace}}) MERGE (m)-[:{rel}]->(x)",
+                   id=rid, ids=_ids(ids)).consume()
+        tx.run("MATCH (m:Memory {id: $id}) UNWIND $ids AS t "
+               "MATCH (e:Event {id: t, namespace: m.namespace}) MERGE (m)-[:SUPPORTED_BY]->(e)",
+               id=rid, ids=_ids(r.provenance.source_event_ids)).consume()
+        tx.run("MATCH (m:Memory {id: $id}) UNWIND $names AS n "
+               "MERGE (e:Entity {key: m.namespace + '\u001f' + n}) ON CREATE SET e.namespace = m.namespace, e.name = n "
+               "MERGE (m)-[:ABOUT]->(e)", id=rid, names=r.entity_refs).consume()
+
+    # ---------- source events ----------
+
+    def record_event(self, namespace: str, scope: Scope, event_id: str, occurred_at: datetime, source_actor: str,
+                     source_type: str, content: str, idempotency_key: str | None = None) -> WriteResult:
+        """Store a raw source event (provenance target). Not projected, so no outbox event."""
+        if occurred_at.tzinfo is None:
+            raise InvalidWrite("occurred_at must be timezone-aware")
+        eid = str(event_id)
+
+        def op(tx):
+            if self._tombstoned(tx, eid):
+                raise Resurrection(eid)
+            if tx.run("MATCH (e:Event {id: $id}) RETURN e.id", id=eid).single():
+                raise VersionConflict(eid, 1)
+            tx.run("CREATE (:Event {id: $id, namespace: $ns, scope: $scope, occurred_at: $at, source_actor: $a,"
+                   " source_type: $st, content: $c, recorded_at: $t})", id=eid, ns=namespace, scope=Scope(scope).value,
+                   at=occurred_at.astimezone(timezone.utc).isoformat(), a=source_actor, st=source_type, c=content,
+                   t=_now()).consume()
+            return "event", eid, 1, None
+        return self._write(namespace, idempotency_key, op)
+
+    # ---------- goals ----------
+
+    def upsert_goal(self, goal: Goal, expected_version: int | None = None,
+                    idempotency_key: str | None = None) -> WriteResult:
+        """expected_version None = create (goal.version must be 1); otherwise optimistic update."""
+        goal = _valid(goal)
+        gid = str(goal.id)
+
+        def op(tx):
+            if self._tombstoned(tx, gid):
+                raise Resurrection(gid)
+            if expected_version is None:
+                if goal.version != 1:
+                    raise InvalidWrite("a new goal starts at version 1")
+                if cur := tx.run("MATCH (g:Goal {id: $id}) RETURN g.version AS v", id=gid).single():
+                    raise VersionConflict(gid, cur["v"])
+                new = goal
+                tx.run("CREATE (g:Goal) SET g = $p", p=_goal_props(new)).consume()
+            else:
+                cur = self._lock_version(tx, "Goal", "version", gid, goal.namespace)
+                if cur["v"] != expected_version:
+                    raise VersionConflict(gid, cur["v"])
+                new = goal.model_copy(update={"version": cur["v"] + 1})
+                tx.run("MATCH (g:Goal {id: $id}) SET g += $p", id=gid, p=_goal_props(new)).consume()
+            tx.run("MATCH (g:Goal {id: $id})-[x:DEPENDS_ON|ADVANCES]->() DELETE x", id=gid).consume()
+            tx.run("MATCH (g:Goal {id: $id}) UNWIND $ids AS t MATCH (d:Goal {id: t, namespace: g.namespace}) "
+                   "MERGE (g)-[:DEPENDS_ON]->(d)", id=gid, ids=_ids(new.depends_on)).consume()
+            tx.run("MATCH (g:Goal {id: $id}) UNWIND $ids AS t MATCH (p:Goal {id: t, namespace: g.namespace}) "
+                   "MERGE (g)-[:ADVANCES]->(p)", id=gid, ids=_ids([new.parent_id] if new.parent_id else [])).consume()
+            return "goal", gid, new.version, "upsert"
+        return self._write(goal.namespace, idempotency_key, op)
+
+    def get_goal(self, namespace: str, scopes: Collection[Scope], goal_id: str) -> Goal | None:
+        r = self._tx(lambda tx: tx.run(
+            "MATCH (g:Goal {id: $id, namespace: $ns}) WHERE g.scope IN $scopes RETURN g.doc AS doc",
+            id=str(goal_id), ns=namespace, scopes=[Scope(x).value for x in scopes]).single(), write=False)
+        return Goal.model_validate_json(r["doc"]) if r else None
+
+    # ---------- outbox (consumed by the projector, WP-04) ----------
+
+    def pending_outbox(self, limit: int) -> list[OutboxEvent]:
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (o:Outbox) WHERE o.acked = false RETURN o ORDER BY o.seq LIMIT $n", n=limit).data(), write=False)
+        return [OutboxEvent(**{f: r["o"][f] for f in OutboxEvent.__dataclass_fields__}) for r in rows]
+
+    def ack_outbox(self, seqs: Collection[int]) -> int:
+        return self._tx(lambda tx: tx.run(
+            "UNWIND $s AS q MATCH (o:Outbox {seq: q}) WHERE o.acked = false SET o.acked = true, o.acked_at = $t "
+            "RETURN count(o) AS n", s=list(seqs), t=_now()).single()["n"], write=True)

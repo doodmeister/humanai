@@ -75,6 +75,11 @@ class Neo4jS(_S):
     pagecache: str
 
 
+class GraphS(_S):
+    connection_timeout_seconds: float
+    max_transaction_retry_seconds: float
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -82,6 +87,7 @@ class Settings(_S):
     autostart: AutostartS
     java: JavaS
     neo4j: Neo4jS
+    graph: GraphS
 
 
 def _merge(base: dict, over: dict) -> dict:

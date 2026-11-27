@@ -190,6 +190,46 @@ def _live_net(ctx: Ctx) -> Result:
     return PASS, f"listening only on {sorted(set(listening))}; no non-loopback connections"
 
 
+@check("graph schema + versioned write/outbox/tombstone", live=True)
+def _live_graph(ctx: Ctx) -> Result:
+    from datetime import datetime, timezone
+
+    from humanai.contracts import MemoryRecord
+    from humanai.graph import LATEST, GraphStore, VersionConflict, schema_report
+
+    with GraphStore.open(ctx.s, ctx.layout) as g:
+        ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+        v, miss_c, miss_i = schema_report(g.driver, g.database)
+        if v != LATEST or miss_c or miss_i:
+            return FAIL, f"schema v{v} (want {LATEST}); missing constraints {sorted(miss_c)}, indexes {sorted(miss_i)}"
+        now = datetime.now(timezone.utc)
+        rec = MemoryRecord(
+            id=uuid.uuid4(), record_version=1, namespace=ctx.namespace, scope="session", kind="working",
+            content="doctor probe", event_time=now, recorded_time=now,
+            provenance={"source_actor": "system", "source_type": "doctor"}, epistemic_status="observed",
+            confidence=1, importance=0, salience=0, access={"access_count": 0}, lifecycle="active", revision={},
+            indexing={"content_version": 1, "status": "pending"}, retention={"sensitivity": "normal", "protected": False})
+        w = g.create_memory(rec, idempotency_key="doctor")
+        if not g.create_memory(rec, idempotency_key="doctor").replayed:
+            return FAIL, "idempotency key did not replay"
+        try:
+            g.update_memory(rec, expected_version=0)
+            return FAIL, "stale expected_version was accepted"
+        except VersionConflict:
+            pass
+        g.delete_memory(ctx.namespace, rec.id)
+        if g.get_memory(ctx.namespace, ["session"], rec.id) is not None or not g.is_tombstoned(rec.id):
+            return FAIL, "deleted record still readable or no tombstone"
+    return PASS, f"schema v{v}; write+outbox seq {w.outbox_seq}, key replay, version conflict, tombstone OK"
+
+
+def g_count(ctx: Ctx) -> int:
+    from humanai.graph import GraphStore
+    with GraphStore.open(ctx.s, ctx.layout) as g:
+        return g.driver.execute_query("MATCH (m:Memory {namespace: $n}) RETURN count(m)", {"n": ctx.namespace},
+                                      database_=g.database).records[0][0]
+
+
 def _not_built(what: str, packet: str) -> Callable[[Ctx], Result]:
     return lambda ctx: (WARN, f"{what}: not built yet ({packet})")
 

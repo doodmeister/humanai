@@ -72,14 +72,19 @@ Exit commands (all from the workspace root, Windows PowerShell):
 Non-goals: schemas, embeddings, daemon HTTP.
 
 ### WP-02 Contracts
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-01
 Owns: `src/humanai/contracts`, `tests/contracts`, `docs/contracts.md` (generated)
 Spec: 4 (record fields), 7.3 (typed contracts), 7.6 (Goal), 9 (MCP tool shapes, error envelope, client profile)
 Scenarios: none
 Deliver: Pydantic models for `MemoryRecord`, `Goal`, `CognitiveProposal`, `CognitivePlan`, `ActResult`, `CriticReport`, `Reflection`, task/run states, normalized provider events, client profile, every MCP tool input/output, and the error envelope; a generator for `docs/contracts.md`; version numbers per contract.
 Exit: contract tests pass; regenerating `docs/contracts.md` produces no diff.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/contracts -q` -> 0 failed. Covers: every contract round-trips through JSON; extra fields rejected; naive datetimes rejected (UTC-aware only); confidence/salience/felt-sense bounds enforced; every `MemoryRecord` SPEC 4 field group present; error envelope codes are exactly the SPEC 9 set and `version_conflict` requires the current version; every SPEC 9 MCP tool has an input and output model; every contract carries a `contract_version`; the checked-in `docs/contracts.md` equals freshly generated output (fails on drift).
+2. `uv run python -m humanai.contracts.gen --check` -> `docs/contracts.md: up to date`, exit 0 (exit 1 naming the file when it differs).
+3. `uv run python -m humanai.contracts.gen; git diff --exit-code docs/contracts.md` -> exit 0.
+4. `uv run humanai start; uv run humanai doctor --live; uv run humanai off; uv run humanai on` -> doctor `N pass, 0 fail, N warn`.
 Non-goals: storage, behavior.
 
 ### WP-03 Canonical graph store

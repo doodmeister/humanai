@@ -1,0 +1,764 @@
+{
+ "fixture_version": 1,
+ "seed": 20261128,
+ "generator": "humanai.eval.fixtures.retrieval",
+ "split": "dev",
+ "items": [
+  {
+   "target": "o01",
+   "category": "paraphrase",
+   "query": "what programming languages is the Orion codebase built with?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o01"
+   ],
+   "id": "q000"
+  },
+  {
+   "target": "o01",
+   "category": "paraphrase",
+   "query": "which languages do our server and phone app use?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o01"
+   ],
+   "id": "q001"
+  },
+  {
+   "target": "o02",
+   "category": "similar_entity",
+   "query": "how do we push a new Orion version live?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o02"
+   ],
+   "id": "q002"
+  },
+  {
+   "target": "o02",
+   "category": "similar_entity",
+   "query": "what is Atlas used for in our project?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o02"
+   ],
+   "id": "q003"
+  },
+  {
+   "target": "o03",
+   "category": "similar_entity",
+   "query": "who is responsible for the onboarding UI design?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o03"
+   ],
+   "id": "q004"
+  },
+  {
+   "target": "o03",
+   "category": "similar_entity",
+   "query": "what does Dana handle?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o03"
+   ],
+   "id": "q005"
+  },
+  {
+   "target": "o04",
+   "category": "paraphrase",
+   "query": "when does the Orion test environment get wiped?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o04"
+   ],
+   "id": "q006"
+  },
+  {
+   "target": "o04",
+   "category": "paraphrase",
+   "query": "how often is the pre-production box cleared?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o04"
+   ],
+   "id": "q007"
+  },
+  {
+   "target": "o06",
+   "category": "paraphrase",
+   "query": "how many calls can one person make to the Orion API each minute?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o06"
+   ],
+   "id": "q010"
+  },
+  {
+   "target": "o06",
+   "category": "paraphrase",
+   "query": "what's the throttling threshold for our endpoints?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o06"
+   ],
+   "id": "q011"
+  },
+  {
+   "target": "o09",
+   "category": "paraphrase",
+   "query": "how many reviewers must sign off on an Orion change?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o09"
+   ],
+   "id": "q016"
+  },
+  {
+   "target": "o09",
+   "category": "paraphrase",
+   "query": "can I merge my PR after a single approval?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o09"
+   ],
+   "id": "q017"
+  },
+  {
+   "target": "o10",
+   "category": "paraphrase",
+   "query": "why can't we produce the iPhone build right now?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o10"
+   ],
+   "id": "q018"
+  },
+  {
+   "target": "o10",
+   "category": "paraphrase",
+   "query": "what's stopping the iOS release?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o10"
+   ],
+   "id": "q019"
+  },
+  {
+   "target": "o15",
+   "category": "paraphrase",
+   "query": "can tracking payloads contain the person's mail address?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o15"
+   ],
+   "id": "q028"
+  },
+  {
+   "target": "o15",
+   "category": "paraphrase",
+   "query": "what personal data is forbidden in telemetry?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o15"
+   ],
+   "id": "q029"
+  },
+  {
+   "target": "o16",
+   "category": "paraphrase",
+   "query": "what's the oldest phone OS release we still support?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o16"
+   ],
+   "id": "q030"
+  },
+  {
+   "target": "o16",
+   "category": "paraphrase",
+   "query": "do we run on Android 9 devices?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o16"
+   ],
+   "id": "q031"
+  },
+  {
+   "target": "v03",
+   "category": "paraphrase",
+   "query": "which accounting system holds the ledger?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v03"
+   ],
+   "id": "q036"
+  },
+  {
+   "target": "v03",
+   "category": "paraphrase",
+   "query": "what software do we keep the books in?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v03"
+   ],
+   "id": "q037"
+  },
+  {
+   "target": "v04",
+   "category": "similar_entity",
+   "query": "where are supplier terms recorded?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v04"
+   ],
+   "id": "q038"
+  },
+  {
+   "target": "v04",
+   "category": "similar_entity",
+   "query": "what is Atlas used for in our project?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v04"
+   ],
+   "id": "q039"
+  },
+  {
+   "target": "v06",
+   "category": "paraphrase",
+   "query": "how often are the bank statements matched against our records?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v06"
+   ],
+   "id": "q042"
+  },
+  {
+   "target": "v06",
+   "category": "paraphrase",
+   "query": "which weekday do we do the reconciliation?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v06"
+   ],
+   "id": "q043"
+  },
+  {
+   "target": "v09",
+   "category": "paraphrase",
+   "query": "how is subscription income booked over time?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v09"
+   ],
+   "id": "q048"
+  },
+  {
+   "target": "v09",
+   "category": "paraphrase",
+   "query": "when do we count the money from annual plans as earned?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v09"
+   ],
+   "id": "q049"
+  },
+  {
+   "target": "v11",
+   "category": "paraphrase",
+   "query": "where is the bank feed credential kept?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v11"
+   ],
+   "id": "q052"
+  },
+  {
+   "target": "v11",
+   "category": "paraphrase",
+   "query": "where can I find the secret for the banking integration?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v11"
+   ],
+   "id": "q053"
+  },
+  {
+   "target": "u05",
+   "category": "scope",
+   "query": "light or dark colour scheme for my tools?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u05"
+   ],
+   "id": "q068"
+  },
+  {
+   "target": "u05",
+   "category": "scope",
+   "query": "what visual theme do I like?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u05"
+   ],
+   "id": "q069"
+  },
+  {
+   "target": "u06",
+   "category": "paraphrase",
+   "query": "are there any foods I must avoid?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u06"
+   ],
+   "id": "q070"
+  },
+  {
+   "target": "u06",
+   "category": "paraphrase",
+   "query": "can I eat prawns?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u06"
+   ],
+   "id": "q071"
+  },
+  {
+   "target": "u09",
+   "category": "paraphrase",
+   "query": "what terminal do I use?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u09"
+   ],
+   "id": "q074"
+  },
+  {
+   "target": "u09",
+   "category": "paraphrase",
+   "query": "which operating system is on my machine?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u09"
+   ],
+   "id": "q075"
+  },
+  {
+   "target": "u10",
+   "category": "paraphrase",
+   "query": "who do I report to?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u10"
+   ],
+   "id": "q076"
+  },
+  {
+   "target": "u10",
+   "category": "paraphrase",
+   "query": "who is my boss?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u10"
+   ],
+   "id": "q077"
+  },
+  {
+   "target": "n01",
+   "category": "negation",
+   "query": "do I drink coffee?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n01"
+   ],
+   "id": "q078"
+  },
+  {
+   "target": "n01",
+   "category": "negation",
+   "query": "what's my usual hot drink?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n01"
+   ],
+   "id": "q079"
+  },
+  {
+   "target": "n04",
+   "category": "negation",
+   "query": "can we schedule an early-morning call with me?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n04"
+   ],
+   "id": "q084"
+  },
+  {
+   "target": "n04",
+   "category": "negation",
+   "query": "is an 8 am meeting okay?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n04"
+   ],
+   "id": "q085"
+  },
+  {
+   "target": "t01b",
+   "category": "temporal",
+   "query": "which city am I based in now?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t01b"
+   ],
+   "id": "q088"
+  },
+  {
+   "target": "t01b",
+   "category": "temporal",
+   "query": "where do I currently live?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t01b"
+   ],
+   "id": "q089"
+  },
+  {
+   "target": "t02b",
+   "category": "temporal",
+   "query": "how often does Orion ship?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t02b"
+   ],
+   "id": "q092"
+  },
+  {
+   "target": "t02b",
+   "category": "temporal",
+   "query": "what is our release cadence?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t02b"
+   ],
+   "id": "q093"
+  },
+  {
+   "target": "t03b",
+   "category": "temporal",
+   "query": "which law firm represents Vega?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t03b"
+   ],
+   "id": "q094"
+  },
+  {
+   "target": "t03b",
+   "category": "temporal",
+   "query": "who is our current outside counsel?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t03b"
+   ],
+   "id": "q095"
+  },
+  {
+   "target": "t04a",
+   "category": "temporal",
+   "query": "what editor did I use earlier?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t04a"
+   ],
+   "id": "q100"
+  },
+  {
+   "target": "t04a",
+   "category": "temporal",
+   "query": "which text editor did I use before?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t04a"
+   ],
+   "id": "q101"
+  },
+  {
+   "target": "s02",
+   "category": "scope",
+   "query": "which branch am I on?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s02"
+   ],
+   "id": "q106"
+  },
+  {
+   "target": "s02",
+   "category": "scope",
+   "query": "what's the name of the current git branch?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s02"
+   ],
+   "id": "q107"
+  },
+  {
+   "target": "s03",
+   "category": "scope",
+   "query": "which test is red at the moment?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s03"
+   ],
+   "id": "q108"
+  },
+  {
+   "target": "s03",
+   "category": "scope",
+   "query": "what check keeps failing in this session?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s03"
+   ],
+   "id": "q109"
+  }
+ ]
+}

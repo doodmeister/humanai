@@ -1,0 +1,19 @@
+# Gate thresholds (SPEC 11.2), versioned. Fixed before the held-out split is first run.
+# Lowering a value requires a dated entry in docs/decisions.md with justification; never relabel data instead.
+thresholds_version = 1
+
+[retrieval]                               # WP-06: held-out split, real local embeddings, production settings
+min_heldout_queries = 50
+recall_at_5 = 0.85                        # hybrid+graph (the shipping mode)
+hybrid_recall_tolerance = 0.02            # hybrid recall@5 >= best single mode - this
+hybrid_ndcg_not_below_best_single = true  # hybrid nDCG@10 >= best single mode nDCG@10
+scope_leaks = 0                           # every mode
+
+[false_memory]
+min_cases = 20
+surfaced_as_fact = 0
+
+[belief_revision]
+min_cases = 20
+classification_accuracy = 0.90
+current_value_correct = 1.0

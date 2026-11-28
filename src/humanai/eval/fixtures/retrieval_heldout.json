@@ -1,0 +1,856 @@
+{
+ "fixture_version": 1,
+ "seed": 20261128,
+ "generator": "humanai.eval.fixtures.retrieval",
+ "split": "heldout",
+ "items": [
+  {
+   "target": "o05",
+   "category": "paraphrase",
+   "query": "where do we get told when the app crashes?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o05"
+   ],
+   "id": "q008"
+  },
+  {
+   "target": "o05",
+   "category": "paraphrase",
+   "query": "which chat room receives the error alerts?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o05"
+   ],
+   "id": "q009"
+  },
+  {
+   "target": "o07",
+   "category": "paraphrase",
+   "query": "which database engine powers Orion?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o07"
+   ],
+   "id": "q012"
+  },
+  {
+   "target": "o07",
+   "category": "paraphrase",
+   "query": "what do we store our app data in?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o07"
+   ],
+   "id": "q013"
+  },
+  {
+   "target": "o08",
+   "category": "paraphrase",
+   "query": "when do we stop merging features before the spring launch?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o08"
+   ],
+   "id": "q014"
+  },
+  {
+   "target": "o08",
+   "category": "paraphrase",
+   "query": "what date does the lock on new changes begin this season?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o08"
+   ],
+   "id": "q015"
+  },
+  {
+   "target": "o11",
+   "category": "paraphrase",
+   "query": "what service toggles experimental functionality?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o11"
+   ],
+   "id": "q020"
+  },
+  {
+   "target": "o11",
+   "category": "paraphrase",
+   "query": "where do I turn a new feature on for some users?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o11"
+   ],
+   "id": "q021"
+  },
+  {
+   "target": "o12",
+   "category": "paraphrase",
+   "query": "what's behind the theme problem on the preferences screen?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o12"
+   ],
+   "id": "q022"
+  },
+  {
+   "target": "o12",
+   "category": "paraphrase",
+   "query": "why does night mode look broken in one view?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o12"
+   ],
+   "id": "q023"
+  },
+  {
+   "target": "o13",
+   "category": "similar_entity",
+   "query": "who should I ask about billing code in Orion?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o13"
+   ],
+   "id": "q024"
+  },
+  {
+   "target": "o13",
+   "category": "similar_entity",
+   "query": "what does Marco work on?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o13"
+   ],
+   "id": "q025"
+  },
+  {
+   "target": "o14",
+   "category": "paraphrase",
+   "query": "where do the device tests execute overnight?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o14"
+   ],
+   "id": "q026"
+  },
+  {
+   "target": "o14",
+   "category": "paraphrase",
+   "query": "which cloud runs our full UI test suite every night?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o14"
+   ],
+   "id": "q027"
+  },
+  {
+   "target": "v01",
+   "category": "paraphrase",
+   "query": "what's the deadline for closing the books each month?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v01"
+   ],
+   "id": "q032"
+  },
+  {
+   "target": "v01",
+   "category": "paraphrase",
+   "query": "how many working days do we have to finish the monthly close?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v01"
+   ],
+   "id": "q033"
+  },
+  {
+   "target": "v02",
+   "category": "similar_entity",
+   "query": "who signs off on large ledger postings?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v02"
+   ],
+   "id": "q034"
+  },
+  {
+   "target": "v02",
+   "category": "similar_entity",
+   "query": "what does Dana handle?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v02"
+   ],
+   "id": "q035"
+  },
+  {
+   "target": "v05",
+   "category": "paraphrase",
+   "query": "when does our financial year close?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v05"
+   ],
+   "id": "q040"
+  },
+  {
+   "target": "v05",
+   "category": "paraphrase",
+   "query": "what month is year-end for us?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v05"
+   ],
+   "id": "q041"
+  },
+  {
+   "target": "v07",
+   "category": "paraphrase",
+   "query": "who are the external auditors and when do they arrive?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v07"
+   ],
+   "id": "q044"
+  },
+  {
+   "target": "v07",
+   "category": "paraphrase",
+   "query": "when does the audit team start their on-site work?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v07"
+   ],
+   "id": "q045"
+  },
+  {
+   "target": "v08",
+   "category": "paraphrase",
+   "query": "what's required to claim an expensive business trip?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v08"
+   ],
+   "id": "q046"
+  },
+  {
+   "target": "v08",
+   "category": "paraphrase",
+   "query": "do I need a receipt for a pricey flight reimbursement?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v08"
+   ],
+   "id": "q047"
+  },
+  {
+   "target": "v10",
+   "category": "paraphrase",
+   "query": "when are salaries paid?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v10"
+   ],
+   "id": "q050"
+  },
+  {
+   "target": "v10",
+   "category": "paraphrase",
+   "query": "which days do employees get their wages?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v10"
+   ],
+   "id": "q051"
+  },
+  {
+   "target": "v12",
+   "category": "similar_entity",
+   "query": "who files the state sales tax returns?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v12"
+   ],
+   "id": "q054"
+  },
+  {
+   "target": "v12",
+   "category": "similar_entity",
+   "query": "what does Marco work on?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v12"
+   ],
+   "id": "q055"
+  },
+  {
+   "target": "v13",
+   "category": "paraphrase",
+   "query": "how are departmental cost codes structured?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v13"
+   ],
+   "id": "q056"
+  },
+  {
+   "target": "v13",
+   "category": "paraphrase",
+   "query": "what range do our department budget numbers use?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v13"
+   ],
+   "id": "q057"
+  },
+  {
+   "target": "v14",
+   "category": "paraphrase",
+   "query": "above what deviation do we need to explain a budget difference?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v14"
+   ],
+   "id": "q058"
+  },
+  {
+   "target": "v14",
+   "category": "paraphrase",
+   "query": "when must a spending overrun be justified in writing?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v14"
+   ],
+   "id": "q059"
+  },
+  {
+   "target": "u01",
+   "category": "scope",
+   "query": "should replies end with a recap?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u01"
+   ],
+   "id": "q060"
+  },
+  {
+   "target": "u01",
+   "category": "scope",
+   "query": "how long should your answers be?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u01"
+   ],
+   "id": "q061"
+  },
+  {
+   "target": "u02",
+   "category": "scope",
+   "query": "which language should sample snippets use by default?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u02"
+   ],
+   "id": "q062"
+  },
+  {
+   "target": "u02",
+   "category": "scope",
+   "query": "what language do I like my examples in?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u02"
+   ],
+   "id": "q063"
+  },
+  {
+   "target": "u03",
+   "category": "paraphrase",
+   "query": "when am I usually available?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u03"
+   ],
+   "id": "q064"
+  },
+  {
+   "target": "u03",
+   "category": "paraphrase",
+   "query": "what time do I finish work?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u03"
+   ],
+   "id": "q065"
+  },
+  {
+   "target": "u04",
+   "category": "paraphrase",
+   "query": "should I write colour or color?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u04"
+   ],
+   "id": "q066"
+  },
+  {
+   "target": "u04",
+   "category": "paraphrase",
+   "query": "which spelling convention do I follow?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u04"
+   ],
+   "id": "q067"
+  },
+  {
+   "target": "u07",
+   "category": "paraphrase",
+   "query": "what instrument does my kid play?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u07"
+   ],
+   "id": "q072"
+  },
+  {
+   "target": "u07",
+   "category": "paraphrase",
+   "query": "what musical activity is my child in?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u07"
+   ],
+   "id": "q073"
+  },
+  {
+   "target": "n02",
+   "category": "negation",
+   "query": "will the initial version work on iPad-sized devices?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "n02"
+   ],
+   "id": "q080"
+  },
+  {
+   "target": "n02",
+   "category": "negation",
+   "query": "is tablet support planned for launch?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "n02"
+   ],
+   "id": "q081"
+  },
+  {
+   "target": "n03",
+   "category": "negation",
+   "query": "how do we send money to suppliers?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "n03"
+   ],
+   "id": "q082"
+  },
+  {
+   "target": "n03",
+   "category": "negation",
+   "query": "can we still mail paper checks?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "n03"
+   ],
+   "id": "q083"
+  },
+  {
+   "target": "u08",
+   "category": "negation",
+   "query": "is it okay to alert me late at night?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u08"
+   ],
+   "id": "q086"
+  },
+  {
+   "target": "u08",
+   "category": "negation",
+   "query": "can you ping me at 11 pm?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u08"
+   ],
+   "id": "q087"
+  },
+  {
+   "target": "t01a",
+   "category": "temporal",
+   "query": "where did I live before?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t01a"
+   ],
+   "id": "q090"
+  },
+  {
+   "target": "t01a",
+   "category": "temporal",
+   "query": "which city did I previously live in?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t01a"
+   ],
+   "id": "q091"
+  },
+  {
+   "target": "t03a",
+   "category": "temporal",
+   "query": "who was Vega's lawyer before?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t03a"
+   ],
+   "id": "q096"
+  },
+  {
+   "target": "t03a",
+   "category": "temporal",
+   "query": "which firm did we use previously for legal?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t03a"
+   ],
+   "id": "q097"
+  },
+  {
+   "target": "t04b",
+   "category": "temporal",
+   "query": "which editor do I use these days?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t04b"
+   ],
+   "id": "q098"
+  },
+  {
+   "target": "t04b",
+   "category": "temporal",
+   "query": "what's my code editor now?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t04b"
+   ],
+   "id": "q099"
+  },
+  {
+   "target": "t05b",
+   "category": "temporal",
+   "query": "how long is an Orion on-call shift?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t05b"
+   ],
+   "id": "q102"
+  },
+  {
+   "target": "t05b",
+   "category": "temporal",
+   "query": "how often does on-call duty rotate?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t05b"
+   ],
+   "id": "q103"
+  },
+  {
+   "target": "s01",
+   "category": "scope",
+   "query": "what are we working on right now?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s01"
+   ],
+   "id": "q104"
+  },
+  {
+   "target": "s01",
+   "category": "scope",
+   "query": "which problem are we fixing today?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s01"
+   ],
+   "id": "q105"
+  }
+ ]
+}

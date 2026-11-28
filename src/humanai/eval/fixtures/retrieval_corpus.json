@@ -1,0 +1,840 @@
+{
+ "fixture_version": 1,
+ "seed": 20261128,
+ "generator": "humanai.eval.fixtures.retrieval",
+ "split": "corpus",
+ "items": [
+  {
+   "key": "o01",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's backend is written in Go and the mobile client in Kotlin.",
+   "entities": [
+    "Orion"
+   ]
+  },
+  {
+   "key": "o02",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Releases of Orion are shipped through the Atlas CLI with `atlas deploy --prod`.",
+   "entities": [
+    "Atlas",
+    "Orion"
+   ]
+  },
+  {
+   "key": "o03",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Dana Kim is Orion's lead designer and owns the onboarding screens.",
+   "entities": [
+    "Dana Kim"
+   ]
+  },
+  {
+   "key": "o04",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's staging server is reset every Sunday at midnight."
+  },
+  {
+   "key": "o05",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's crash reports go to the #orion-alerts Slack channel."
+  },
+  {
+   "key": "o06",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The Orion API rate limit is 120 requests per minute per user."
+  },
+  {
+   "key": "o07",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion uses PostgreSQL 16 with the pgvector extension for search."
+  },
+  {
+   "key": "o08",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's code freeze for the spring release starts on April 4."
+  },
+  {
+   "key": "o09",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Pull requests on Orion need two approvals, one of them from the platform team."
+  },
+  {
+   "key": "o10",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The Orion iOS build is blocked on an expired Apple signing certificate."
+  },
+  {
+   "key": "o11",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's feature flags are managed in LaunchDarkly."
+  },
+  {
+   "key": "o12",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The Orion dark-mode bug is caused by a hard-coded white background in the settings view."
+  },
+  {
+   "key": "o13",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Marco Silva maintains Orion's payment integration with Stripe.",
+   "entities": [
+    "Marco Silva",
+    "Stripe"
+   ]
+  },
+  {
+   "key": "o14",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's end-to-end tests run nightly on Firebase Test Lab."
+  },
+  {
+   "key": "o15",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion analytics events must never include email addresses."
+  },
+  {
+   "key": "o16",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion's minimum supported Android version is Android 10."
+  },
+  {
+   "key": "v01",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega's month-end close must finish by the third business day."
+  },
+  {
+   "key": "v02",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Dana Kimura is Vega's controller and approves journal entries above $10,000.",
+   "entities": [
+    "Dana Kimura"
+   ]
+  },
+  {
+   "key": "v03",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega keeps its general ledger in NetSuite."
+  },
+  {
+   "key": "v04",
+   "ns": "vega",
+   "scope": "project",
+   "content": "The Atlas spreadsheet in Vega tracks vendor payment terms.",
+   "entities": [
+    "Atlas"
+   ]
+  },
+  {
+   "key": "v05",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega's fiscal year ends on June 30."
+  },
+  {
+   "key": "v06",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega reconciles its bank accounts every Friday."
+  },
+  {
+   "key": "v07",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega's external audit firm is Baker Tilly and fieldwork starts in August."
+  },
+  {
+   "key": "v08",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega travel expenses over $500 need receipts and manager approval."
+  },
+  {
+   "key": "v09",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega recognizes revenue ratably over the subscription term."
+  },
+  {
+   "key": "v10",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega payroll runs on the 15th and on the last day of each month."
+  },
+  {
+   "key": "v11",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega's private API key for the bank feed is stored in the vault entry vega/bankfeed.",
+   "tags": [
+    "secret"
+   ]
+  },
+  {
+   "key": "v12",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Marco Silvestri handles Vega's sales tax filings in three states.",
+   "entities": [
+    "Marco Silvestri"
+   ]
+  },
+  {
+   "key": "v13",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega's cost centers are numbered 100 to 499 by department."
+  },
+  {
+   "key": "v14",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega requires written commentary for any budget variance above 5 percent."
+  },
+  {
+   "key": "u01",
+   "ns": "me",
+   "scope": "user",
+   "content": "I prefer concise answers without a closing summary."
+  },
+  {
+   "key": "u02",
+   "ns": "me",
+   "scope": "user",
+   "content": "I like code examples in Python unless the project dictates another language."
+  },
+  {
+   "key": "u03",
+   "ns": "me",
+   "scope": "user",
+   "content": "My working hours are 8 am to 4 pm Central time."
+  },
+  {
+   "key": "u04",
+   "ns": "me",
+   "scope": "user",
+   "content": "I use British English spelling in documents."
+  },
+  {
+   "key": "u05",
+   "ns": "me",
+   "scope": "user",
+   "content": "I prefer dark themes in every editor and terminal."
+  },
+  {
+   "key": "u06",
+   "ns": "me",
+   "scope": "user",
+   "content": "I am allergic to shellfish."
+  },
+  {
+   "key": "u07",
+   "ns": "me",
+   "scope": "user",
+   "content": "My daughter Maya plays violin in the school orchestra.",
+   "entities": [
+    "Maya"
+   ]
+  },
+  {
+   "key": "u09",
+   "ns": "me",
+   "scope": "user",
+   "content": "I run Windows 11 with PowerShell 7 as my main shell."
+  },
+  {
+   "key": "u10",
+   "ns": "me",
+   "scope": "user",
+   "content": "My manager is Priya Raman.",
+   "entities": [
+    "Priya Raman"
+   ]
+  },
+  {
+   "key": "n01",
+   "ns": "me",
+   "scope": "user",
+   "content": "I do not drink coffee; I drink green tea instead.",
+   "assertion": {
+    "subject": "user",
+    "predicate": "drinks",
+    "value": "coffee",
+    "negated": true
+   }
+  },
+  {
+   "key": "n02",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion will not support tablets in the first release."
+  },
+  {
+   "key": "n03",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega no longer pays vendors by check; every payment goes out by ACH."
+  },
+  {
+   "key": "n04",
+   "ns": "me",
+   "scope": "user",
+   "content": "I don't want meetings scheduled before 10 am."
+  },
+  {
+   "key": "u08",
+   "ns": "me",
+   "scope": "user",
+   "content": "Please don't send me notifications after 9 pm."
+  },
+  {
+   "key": "t01a",
+   "ns": "me",
+   "scope": "user",
+   "content": "I live in Chicago.",
+   "assertion": {
+    "subject": "user",
+    "predicate": "lives_in",
+    "value": "Chicago",
+    "negated": false
+   }
+  },
+  {
+   "key": "t01b",
+   "ns": "me",
+   "scope": "user",
+   "content": "I moved to Denver in March 2026.",
+   "assertion": {
+    "subject": "user",
+    "predicate": "lives_in",
+    "value": "Denver",
+    "negated": false
+   },
+   "change": "change_over_time"
+  },
+  {
+   "key": "t02a",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Orion ships a release every four weeks.",
+   "assertion": {
+    "subject": "orion",
+    "predicate": "release_cadence",
+    "value": "four weeks",
+    "negated": false
+   }
+  },
+  {
+   "key": "t02b",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Correction: Orion releases every two weeks, not every four.",
+   "assertion": {
+    "subject": "orion",
+    "predicate": "release_cadence",
+    "value": "two weeks",
+    "negated": false
+   },
+   "change": "correction"
+  },
+  {
+   "key": "t03a",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega's outside counsel is Hale & Partners.",
+   "assertion": {
+    "subject": "vega",
+    "predicate": "counsel",
+    "value": "Hale & Partners",
+    "negated": false
+   }
+  },
+  {
+   "key": "t03b",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Vega switched its outside counsel to Morgan Reed LLP in 2026.",
+   "assertion": {
+    "subject": "vega",
+    "predicate": "counsel",
+    "value": "Morgan Reed LLP",
+    "negated": false
+   },
+   "change": "change_over_time"
+  },
+  {
+   "key": "t04a",
+   "ns": "me",
+   "scope": "user",
+   "content": "My preferred editor is Vim.",
+   "assertion": {
+    "subject": "user",
+    "predicate": "editor",
+    "value": "Vim",
+    "negated": false
+   }
+  },
+  {
+   "key": "t04b",
+   "ns": "me",
+   "scope": "user",
+   "content": "I switched from Vim to VS Code this year.",
+   "assertion": {
+    "subject": "user",
+    "predicate": "editor",
+    "value": "VS Code",
+    "negated": false
+   },
+   "change": "change_over_time"
+  },
+  {
+   "key": "t05a",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The Orion on-call rotation is weekly.",
+   "assertion": {
+    "subject": "orion",
+    "predicate": "oncall_rotation",
+    "value": "weekly",
+    "negated": false
+   }
+  },
+  {
+   "key": "t05b",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Correction: Orion on-call rotates daily, not weekly.",
+   "assertion": {
+    "subject": "orion",
+    "predicate": "oncall_rotation",
+    "value": "daily",
+    "negated": false
+   },
+   "change": "correction"
+  },
+  {
+   "key": "s01",
+   "ns": "orion",
+   "scope": "session",
+   "content": "In this session we are debugging the login timeout in Orion's auth service."
+  },
+  {
+   "key": "s02",
+   "ns": "orion",
+   "scope": "session",
+   "content": "The branch checked out right now is fix/login-timeout."
+  },
+  {
+   "key": "s03",
+   "ns": "orion",
+   "scope": "session",
+   "content": "The failing test in this session is test_refresh_token_expiry."
+  },
+  {
+   "key": "h01",
+   "ns": "me",
+   "scope": "user",
+   "content": "What if I moved to Lisbon next year?",
+   "attribution": {
+    "mode": "hypothetical"
+   }
+  },
+  {
+   "key": "h02",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Suppose we rewrote the Orion backend in Rust.",
+   "attribution": {
+    "mode": "hypothetical"
+   }
+  },
+  {
+   "key": "h03",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Marco said the Stripe integration is cursed.",
+   "attribution": {
+    "mode": "quoted",
+    "speaker": "Marco Silva",
+    "about": "Stripe"
+   },
+   "entities": [
+    "Marco Silva",
+    "Stripe"
+   ]
+  },
+  {
+   "key": "h04",
+   "ns": "me",
+   "scope": "user",
+   "content": "My sister prefers long, detailed answers.",
+   "attribution": {
+    "mode": "reported",
+    "about": "sister"
+   }
+  },
+  {
+   "key": "h05",
+   "ns": "me",
+   "scope": "user",
+   "content": "Dream idea: the user might enjoy learning the cello.",
+   "attribution": {
+    "mode": "hypothetical"
+   },
+   "source_actor": "assistant"
+  },
+  {
+   "key": "h06",
+   "ns": "me",
+   "scope": "user",
+   "content": "I never said I like jazz; that was my colleague.",
+   "attribution": {
+    "mode": "reported",
+    "about": "colleague"
+   }
+  },
+  {
+   "key": "do00",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The Orion constellation is easiest to see in winter."
+  },
+  {
+   "key": "do01",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Kotlin is also the name of an island near St Petersburg."
+  },
+  {
+   "key": "do02",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Go is an ancient board game played on a 19x19 grid."
+  },
+  {
+   "key": "do03",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The design system uses an 8px spacing grid."
+  },
+  {
+   "key": "do04",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Slack shows a green dot next to people who are active."
+  },
+  {
+   "key": "do05",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The gym app's rate of sign-ups doubled last month."
+  },
+  {
+   "key": "do06",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The settings page has a search box at the top."
+  },
+  {
+   "key": "do07",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Firebase Hosting serves the marketing website."
+  },
+  {
+   "key": "do08",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Zebras have black and white stripes."
+  },
+  {
+   "key": "do09",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Android 14 introduced predictive back gestures."
+  },
+  {
+   "key": "do10",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The winter holiday code freeze is informal."
+  },
+  {
+   "key": "do11",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Dana mentioned she likes serif typography."
+  },
+  {
+   "key": "do12",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Apple released new MacBooks last autumn."
+  },
+  {
+   "key": "do13",
+   "ns": "orion",
+   "scope": "project",
+   "content": "LaunchDarkly offers a free trial for small teams."
+  },
+  {
+   "key": "do14",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Email newsletters go out every Tuesday."
+  },
+  {
+   "key": "do15",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Postgres meetups happen monthly downtown."
+  },
+  {
+   "key": "do16",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The platform team has a weekly lunch."
+  },
+  {
+   "key": "do17",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Certificates of completion are emailed after training."
+  },
+  {
+   "key": "do18",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The Atlas mountains are in North Africa."
+  },
+  {
+   "key": "do19",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Tablet sales declined last quarter."
+  },
+  {
+   "key": "do20",
+   "ns": "orion",
+   "scope": "project",
+   "content": "The auth service logs are kept for 30 days."
+  },
+  {
+   "key": "do21",
+   "ns": "orion",
+   "scope": "project",
+   "content": "Two-factor login uses an authenticator app."
+  },
+  {
+   "key": "dv00",
+   "ns": "vega",
+   "scope": "project",
+   "content": "The office closes early on Fridays in summer."
+  },
+  {
+   "key": "dv01",
+   "ns": "vega",
+   "scope": "project",
+   "content": "A payroll software vendor sent a newsletter."
+  },
+  {
+   "key": "dv02",
+   "ns": "vega",
+   "scope": "project",
+   "content": "In myth, Atlas holds up the sky."
+  },
+  {
+   "key": "dv03",
+   "ns": "vega",
+   "scope": "project",
+   "content": "June has thirty days."
+  },
+  {
+   "key": "dv04",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Bank holidays shift the payment run by a day."
+  },
+  {
+   "key": "dv05",
+   "ns": "vega",
+   "scope": "project",
+   "content": "The audit trail feature logs every login."
+  },
+  {
+   "key": "dv06",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Travel to the finance conference is booked for October."
+  },
+  {
+   "key": "dv07",
+   "ns": "vega",
+   "scope": "project",
+   "content": "The new monitors cost $300 each."
+  },
+  {
+   "key": "dv08",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Sales tax rates differ by city."
+  },
+  {
+   "key": "dv09",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Budget airlines charge for checked bags."
+  },
+  {
+   "key": "dv10",
+   "ns": "vega",
+   "scope": "project",
+   "content": "NetSuite has a mobile app."
+  },
+  {
+   "key": "dv11",
+   "ns": "vega",
+   "scope": "project",
+   "content": "The vault room in the old bank building is now a cafe."
+  },
+  {
+   "key": "dv12",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Subscriptions to the trade journal renew in January."
+  },
+  {
+   "key": "dv13",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Department heads meet on the first Monday."
+  },
+  {
+   "key": "dv14",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Morgan is a common first name."
+  },
+  {
+   "key": "dv15",
+   "ns": "vega",
+   "scope": "project",
+   "content": "Checks were common in the 1990s."
+  },
+  {
+   "key": "du00",
+   "ns": "me",
+   "scope": "user",
+   "content": "Chicago-style pizza is baked deep dish."
+  },
+  {
+   "key": "du01",
+   "ns": "me",
+   "scope": "user",
+   "content": "Denver International Airport is very large."
+  },
+  {
+   "key": "du02",
+   "ns": "me",
+   "scope": "user",
+   "content": "Tea ceremonies are a Japanese tradition."
+  },
+  {
+   "key": "du03",
+   "ns": "me",
+   "scope": "user",
+   "content": "Violin strings can be made of steel or gut."
+  },
+  {
+   "key": "du04",
+   "ns": "me",
+   "scope": "user",
+   "content": "Python 3.13 added a free-threaded build."
+  },
+  {
+   "key": "du05",
+   "ns": "me",
+   "scope": "user",
+   "content": "Dark chocolate contains a little caffeine."
+  },
+  {
+   "key": "du06",
+   "ns": "me",
+   "scope": "user",
+   "content": "VS Code extensions can be installed offline."
+  },
+  {
+   "key": "du07",
+   "ns": "me",
+   "scope": "user",
+   "content": "Shellfish season peaks in winter."
+  },
+  {
+   "key": "du08",
+   "ns": "me",
+   "scope": "user",
+   "content": "The British Museum is free to enter."
+  },
+  {
+   "key": "du09",
+   "ns": "me",
+   "scope": "user",
+   "content": "Priya is a common name in India."
+  },
+  {
+   "key": "du10",
+   "ns": "me",
+   "scope": "user",
+   "content": "Lisbon is built on seven hills."
+  },
+  {
+   "key": "du11",
+   "ns": "me",
+   "scope": "user",
+   "content": "Summaries of long books are popular."
+  },
+  {
+   "key": "du12",
+   "ns": "me",
+   "scope": "user",
+   "content": "Central Park is in New York."
+  },
+  {
+   "key": "du13",
+   "ns": "me",
+   "scope": "user",
+   "content": "Notifications can be grouped by app."
+  },
+  {
+   "key": "du14",
+   "ns": "me",
+   "scope": "user",
+   "content": "Jazz originated in New Orleans."
+  },
+  {
+   "key": "du15",
+   "ns": "me",
+   "scope": "user",
+   "content": "Cellos are larger than violas."
+  }
+ ]
+}

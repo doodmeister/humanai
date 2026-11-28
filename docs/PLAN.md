@@ -120,14 +120,19 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: retrieval ranking, capture pipeline.
 
 ### WP-05 Capture and belief revision
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-04
 Owns: `src/humanai/capture`, `tests/capture`
 Spec: 5, 4 (deletion), 8.1 example 1 (preferences)
 Scenarios: S1, S2, S5, S14, S15 (delete part)
 Deliver: source-event capture with idempotency; explicit remember/correct with acknowledged durable state and visible indexing status; attribution preservation (hypothetical, quoted, negated, about another person); duplicate/conflict resolution and the correction vs change-over-time vs different-subject vs disputed distinction; supersession with lineage; deletion with immediate hiding, purge, and content-free tombstones; unstructured extraction represented as `pending` when no reasoner is configured.
 Exit: tests for preference then correction with history, hypothetical stays hypothetical, delete hides immediately and purges vectors/caches, simultaneous corrections resolve via versions; a test fails if any module outside `capture` writes canonical memory or outbox events; `doctor --live` store/retrieve/delete check added.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/capture -q` -> 0 failed. Integration on an isolated native Neo4j + real MiniLM + LanceDB: source event recorded once per idempotency key, unstructured extraction `pending` without a reasoner; Orion example (SPEC 8.1 #1): project-scoped preference, fresh `CaptureService` after a Neo4j restart reads it with its source event, narrower `tutorials` override coexists, another project unaffected; correction supersedes with lineage and history, change-over-time closes `valid_to`, different subject never conflicts, unresolved contradiction -> both `disputed` + a targeted question, low-authority inference cannot overwrite a user assertion; >=20 belief-revision cases classified with >=90% correct and current value always the corrected one; >=20 false-memory negatives (hypothetical, dream, quoted, negated, about another person, near-duplicate entity) never stored as observed/user-asserted fact about the user; delete hides immediately (canonical gone, stale vector rejected), purges vector rows, registered caches and retained source-event text, leaves a content-free tombstone, replayed capture cannot resurrect it; 8 simultaneous corrections on one version -> exactly one wins; `remember` acknowledges version + visible indexing status.
+2. `uv run pytest tests/capture/test_single_door.py -q` -> passes, and fails (demonstrated in the test by scanning an injected offending source) if any module outside `capture`/`graph` calls a canonical write method or issues a Cypher write.
+3. `uv run pytest tests/contracts tests/graph tests/vector tests/lifecycle -q` -> 0 failed (MemoryRecord v2 adds attribution + assertion key; graph gains atomic multi-record commit and event scrubbing; doctor probes go through capture).
+4. `uv run humanai start; uv run humanai doctor --live; uv run humanai off; uv run humanai on` -> `N pass, 0 fail, N warn` with the memory store/retrieve/delete check passing.
 Non-goals: retrieval ranking, model-based extraction.
 
 ### WP-06 Retrieval, context packet, retrieval evaluation

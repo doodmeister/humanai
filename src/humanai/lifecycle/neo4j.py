@@ -228,13 +228,18 @@ def jvm_argv(java: Path, main: str, *args: str) -> list[str]:
     return [str(java), "-cp", "lib/*", "-Dbasedir=.", main, *args]
 
 
+def new_password() -> str:
+    # leading letter: a token starting with '-' is parsed as an option by neo4j-admin (exit 64, incident 2026-11-28)
+    return "p" + pysecrets.token_urlsafe(24)
+
+
 def ensure_password(s: Settings, layout: Layout, java: Path, p: Paths, say=print) -> None:
     if secrets.read(layout.secrets_file).get(SECRET_KEY):
         return
     if (p.data / "dbms").exists():
         raise Neo4jError(f"Neo4j data at {p.data} is initialized but {layout.secrets_file} has no password; "
                          "restore the secrets file or move the data directory aside")
-    pw = pysecrets.token_urlsafe(24)
+    pw = new_password()
     secrets.write(layout.secrets_file, {**secrets.read(layout.secrets_file), SECRET_KEY: pw})
     argv = (jvm_argv(java, ADMIN_MAIN, "dbms", "set-initial-password", pw) if WIN
             else [str(p.home / "bin" / "neo4j-admin"), "dbms", "set-initial-password", pw])

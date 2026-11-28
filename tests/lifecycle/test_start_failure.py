@@ -73,3 +73,9 @@ def test_rejected_credentials_fail_fast_without_orphans(tmp_path_factory):
         assert leaked == [], f"orphaned Neo4j JVM(s) after a failed start: {leaked}"
     finally:
         cli("off", timeout=180)
+
+
+@pytest.mark.unit
+def test_password_never_starts_with_a_dash(monkeypatch):
+    monkeypatch.setattr(neo4j.pysecrets, "token_urlsafe", lambda n: "-starts-like-an-option")
+    assert not neo4j.new_password().startswith("-")

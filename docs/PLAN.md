@@ -120,7 +120,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: retrieval ranking, capture pipeline.
 
 ### WP-05 Capture and belief revision
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-04
 Owns: `src/humanai/capture`, `tests/capture`

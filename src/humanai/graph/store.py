@@ -356,6 +356,56 @@ class GraphStore:
         return self._tx(lambda tx: tx.run(
             "MATCH (o:Outbox) WHERE o.acked = false RETURN count(o) AS n").single()["n"], write=False)
 
+    # ---------- retrieval reads (WP-06). `pairs` = allowed [namespace, scope] pairs; nothing else is visible ----------
+
+    def fulltext(self, pairs: list[list[str]], terms: list[str], lifecycles: list[str],
+                 limit: int) -> list[tuple[MemoryRecord, float]]:
+        """Lexical candidates from the `memory_content` full-text index (english analyzer), filtered BEFORE the limit.
+        `terms` must be plain word tokens; they are lowercased so Lucene operators (AND/OR/NOT) cannot appear."""
+        words = [t.lower() for t in terms if t.isalnum()]
+        if not words:
+            return []
+        rows = self._tx(lambda tx: tx.run(
+            "CALL db.index.fulltext.queryNodes('memory_content', $q) YIELD node, score "
+            "WHERE [node.namespace, node.scope] IN $pairs AND node.lifecycle IN $lc "
+            "RETURN node.doc AS doc, score LIMIT $n",
+            q=" ".join(words), pairs=pairs, lc=lifecycles, n=limit).data(), write=False)
+        return [(MemoryRecord.model_validate_json(r["doc"]), float(r["score"])) for r in rows]
+
+    def neighbors(self, pairs: list[list[str]], seeds: list[str], hops: int, lifecycles: list[str],
+                  limit: int) -> list[tuple[MemoryRecord, dict]]:
+        """Bounded neighborhood of `seeds` over entity/contradiction/derivation/supersession links. Every memory on
+        the path (not only the endpoint) must be visible, so a private record is never even traversed."""
+        hops = int(hops)
+        if hops < 1 or not seeds:
+            return []
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (s:Memory) WHERE s.id IN $seeds "
+            f"MATCH p = (s)-[:ABOUT|CONTRADICTS|DERIVED_FROM|SUPERSEDES*1..{hops}]-(n:Memory) "
+            "WHERE NOT n.id IN $seeds AND [n.namespace, n.scope] IN $pairs AND n.lifecycle IN $lc "
+            "AND all(x IN nodes(p) WHERE NOT x:Memory OR [x.namespace, x.scope] IN $pairs) "
+            "WITH n, s, p ORDER BY length(p) "
+            "WITH n, collect({seed: s.id, rels: [r IN relationships(p) | type(r)], "
+            "via: [x IN nodes(p) WHERE x:Entity | x.name]})[0] AS why "
+            "RETURN n.doc AS doc, why LIMIT $n",
+            seeds=seeds, pairs=pairs, lc=lifecycles, n=limit).data(), write=False)
+        return [(MemoryRecord.model_validate_json(r["doc"]), r["why"]) for r in rows]
+
+    def commitments(self, pairs: list[list[str]], due_by: datetime, limit: int) -> list[MemoryRecord]:
+        """Active prospective memories that are due (valid_from unset or <= due_by), most important first."""
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Commitment) WHERE [m.namespace, m.scope] IN $pairs AND m.lifecycle = 'active' "
+            "RETURN m.doc AS doc", pairs=pairs).data(), write=False)
+        recs = [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+        due = [r for r in recs if r.valid_from is None or r.valid_from <= due_by]
+        return sorted(due, key=lambda r: -r.importance)[:limit]
+
+    def active_goals(self, pairs: list[list[str]], limit: int) -> list[Goal]:
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (g:Goal) WHERE [g.namespace, g.scope] IN $pairs AND g.status IN ['active', 'blocked'] "
+            "RETURN g.doc AS doc ORDER BY g.priority DESC LIMIT $n", pairs=pairs, n=limit).data(), write=False)
+        return [Goal.model_validate_json(r["doc"]) for r in rows]
+
     def is_tombstoned(self, record_id: str) -> bool:
         return self._tx(lambda tx: self._tombstoned(tx, str(record_id)), write=False)
 

@@ -97,3 +97,27 @@ validate_samples = 20                     # reindex self-retrieval probes before
 
 [projector]
 batch_size = 256                          # outbox events per projection pass
+
+[retrieval]                               # WP-06 (SPEC 6); tune on the dev split only
+dense_k = 30                              # SPEC 6: top 30 dense candidates
+lexical_k = 30                            # SPEC 6: top 30 lexical candidates
+graph_hops = 2                            # SPEC 6: at most two graph hops
+graph_seeds = 5                           # top fused records whose neighborhood is expanded
+graph_max = 100                           # SPEC 6: at most 100 expanded records
+max_items = 12                            # SPEC 6: final memory context up to 12 items
+max_tokens = 2000                         # SPEC 6: ... and 2,000 tokens
+rrf_k = 8                                 # reciprocal rank fusion constant (ranks, never raw scores, are fused); dev-tuned, decisions.md #21
+weight_dense = 1.0
+weight_lexical = 0.3                      # lexical is noisier on paraphrases; dev-tuned (decisions.md #21)
+weight_graph = 0.25                       # expansion adds context; it should not outrank direct matches
+weight_task = 0.5                         # task/goal alignment list, when task text is given
+rerank_confidence = 0.05                  # small additive terms on the [0,1]-normalized fused score
+rerank_importance = 0.05
+rerank_recency = 0.05
+recency_half_life_days = 90
+chars_per_token = 3.5                     # conservative token estimate for budgeting (no provider tokenizer locally)
+commitment_reserve_tokens = 300           # due commitments may reserve this much of the budget
+max_goals = 5
+workers = 4                               # bounded thread pool for blocking native calls (ONNX, LanceDB, Bolt)
+query_cache_size = 1024                   # query embeddings keyed by normalized text + model version
+packet_cache_size = 256                   # context packets keyed by foreground event; evicted on revision/deletion

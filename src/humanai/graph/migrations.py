@@ -31,12 +31,17 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
     (2, "assertion-key lookup for belief revision (WP-05)", [
         "CREATE INDEX memory_assertion_key IF NOT EXISTS FOR (n:Memory) ON (n.namespace, n.a_subject, n.a_predicate)",
     ]),
+    (3, "full-text index for lexical retrieval (WP-06)", [
+        "CREATE FULLTEXT INDEX memory_content IF NOT EXISTS FOR (n:Memory) ON EACH [n.content] "
+        "OPTIONS {indexConfig: {`fulltext.analyzer`: 'english'}}",
+        "CREATE INDEX goal_ns_scope IF NOT EXISTS FOR (n:Goal) ON (n.namespace, n.scope)",
+    ]),
 ]
 LATEST = MIGRATIONS[-1][0]
-_NAME = re.compile(r"^CREATE (CONSTRAINT|INDEX) (\w+) ")
+_NAME = re.compile(r"^CREATE (CONSTRAINT|INDEX|FULLTEXT INDEX) (\w+) ")
 EXPECTED_CONSTRAINTS = {"schema_migration_version"} | {
     m[2] for _, _, qs in MIGRATIONS for q in qs if (m := _NAME.match(q)) and m[1] == "CONSTRAINT"}
-EXPECTED_INDEXES = {m[2] for _, _, qs in MIGRATIONS for q in qs if (m := _NAME.match(q)) and m[1] == "INDEX"}
+EXPECTED_INDEXES = {m[2] for _, _, qs in MIGRATIONS for q in qs if (m := _NAME.match(q)) and m[1] != "CONSTRAINT"}
 
 
 def migrate(driver: Driver, database: str) -> list[int]:

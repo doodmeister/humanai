@@ -120,6 +120,31 @@ class ProjectorS(_S):
     batch_size: int
 
 
+class RetrievalS(_S):
+    dense_k: int
+    lexical_k: int
+    graph_hops: int
+    graph_seeds: int
+    graph_max: int
+    max_items: int
+    max_tokens: int
+    rrf_k: int
+    weight_dense: float
+    weight_lexical: float
+    weight_graph: float
+    weight_task: float
+    rerank_confidence: float
+    rerank_importance: float
+    rerank_recency: float
+    recency_half_life_days: float
+    chars_per_token: float
+    commitment_reserve_tokens: int
+    max_goals: int
+    workers: int
+    query_cache_size: int
+    packet_cache_size: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -131,6 +156,7 @@ class Settings(_S):
     embedding: EmbeddingS
     vector: VectorS
     projector: ProjectorS
+    retrieval: RetrievalS
 
 
 def _merge(base: dict, over: dict) -> dict:

@@ -4,6 +4,7 @@ Real components only (SPEC 11.1): bootstrap script, Neo4j Community, Java, Job O
 The pinned Neo4j archive is reused from the user download cache when present (its SHA-256 is still verified).
 """
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 import psutil
 import pytest
 
+from humanai.embedding import model_dir
 from humanai.lifecycle import autostart, procs, registry
 from humanai.lifecycle.neo4j import find_java
 from humanai.settings import load
@@ -45,6 +47,11 @@ def root(tmp_path_factory) -> Path:
         lines.append(f"download_cache = '{cache.as_posix()}'")
     lines += ["[lifecycle]", "stop_timeout_seconds = 60", "off_timeout_seconds = 30"]
     (r / "config" / "settings.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # like the Neo4j archive: reuse the user's provisioned model (SHA-256 re-verified on load) instead of downloading
+    s, layout = load(r)
+    m = s.embedding.models[s.embedding.active]
+    if (src := model_dir(load()[1], m)).exists():
+        shutil.copytree(src, model_dir(layout, m))
     yield r
     # safety net: never leave owned processes behind if an assertion failed mid-way
     subprocess.run([sys.executable, "-m", "humanai", "--root", str(r), "off"], capture_output=True, timeout=180)

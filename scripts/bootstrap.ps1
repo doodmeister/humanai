@@ -5,6 +5,7 @@
   Equivalent manual commands, from the workspace root:
     uv sync --frozen                      # .venv with CPython 3.13.5 (.python-version) and locked deps
     uv run humanai install                # download + SHA-256-verify Neo4j, unpack, hardened config, password
+    uv run python -m humanai.embedding provision   # pinned embedding model (SHA-256 verified)
     uv run humanai doctor                 # static checks; exit 0 = ready to `uv run humanai start`
   -Root overrides the data root (default %LOCALAPPDATA%\HumanAILocal, or $env:HUMANAI_HOME).
 #>
@@ -31,6 +32,10 @@ if (-not $SkipSync) {
 Write-Host "== humanai install"
 & uv run --frozen --project $ws humanai @rootArgs install
 if ($LASTEXITCODE -ne 0) { Write-Host "install failed ($LASTEXITCODE)"; exit $LASTEXITCODE }
+
+Write-Host "== embedding model (pinned revision, SHA-256 verified; skipped when already present)"
+& uv run --frozen --project $ws python -m humanai.embedding @rootArgs provision
+if ($LASTEXITCODE -ne 0) { Write-Host "model provisioning failed ($LASTEXITCODE)"; exit $LASTEXITCODE }
 
 Write-Host "== humanai doctor"
 & uv run --frozen --project $ws humanai @rootArgs doctor

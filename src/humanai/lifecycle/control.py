@@ -34,7 +34,9 @@ def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say
                 try:
                     ready = neo4j.wait_ready(s, layout, proc)
                 except neo4j.Neo4jError:
-                    procs.force_kill(registry.alive(layout, "neo4j"))
+                    # register the server JVM(s) the bootloader spawned BEFORE killing it, or they are orphaned
+                    neo4j.register_jvms(layout, proc, s.neo4j.bolt_port)
+                    procs.force_kill(registry.alive(layout, "neo4j") + registry.alive(layout, "neo4j-jvm"))
                     registry.prune(layout)
                     raise
                 neo4j.register_jvms(layout, proc, s.neo4j.bolt_port)

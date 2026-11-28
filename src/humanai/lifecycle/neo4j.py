@@ -90,6 +90,12 @@ def resolve_paths(s: Settings, layout: Layout, safe=procs.java_safe_path) -> Pat
         p.mkdir(parents=True, exist_ok=True)
     got = {k: safe(p) for k, p in want.items()}
     if all(v is not None for v in got.values()):
+        # incident 2026-11-28: a short path must name the SAME directory as its long form, or Neo4j's
+        # data (and its initial password) silently go elsewhere
+        alias = [k for k in want if not os.path.samefile(got[k], want[k])]
+        if alias:
+            raise Neo4jError(f"8.3 path for {', '.join(alias)} resolves to a different directory "
+                             f"({', '.join(f'{got[k]} != {want[k]}' for k in alias)}); refusing to start")
         shorted = [k for k in want if got[k] != want[k]]
         note = f"8.3 short paths for {', '.join(shorted)}" if shorted else "all paths ASCII"
         return Paths(**got, fallback=False, note=note)
@@ -234,9 +240,10 @@ def ensure_password(s: Settings, layout: Layout, java: Path, p: Paths, say=print
             else [str(p.home / "bin" / "neo4j-admin"), "dbms", "set-initial-password", pw])
     r = subprocess.run(argv, cwd=str(p.home), env=jvm_env(java, p), capture_output=True, text=True,
                        timeout=s.neo4j.ready_timeout_seconds, stdin=subprocess.DEVNULL)
-    if r.returncode != 0:
+    if r.returncode != 0 or not (p.data / "dbms" / "auth.ini").exists():
         secrets.write(layout.secrets_file, {k: v for k, v in secrets.read(layout.secrets_file).items() if k != SECRET_KEY})
-        raise Neo4jError(f"set-initial-password failed ({r.returncode}): {(r.stdout + r.stderr).strip()[-400:]}")
+        why = "exited 0 but wrote no auth.ini under " + str(p.data) if r.returncode == 0 else f"failed ({r.returncode})"
+        raise Neo4jError(f"set-initial-password {why}: {(r.stdout + r.stderr).strip()[-400:]}")
     say(f"neo4j: initial password set and stored in {layout.secrets_file} (user-only)")
 
 
@@ -263,18 +270,27 @@ def uri(s: Settings) -> str:
     return s.neo4j.external_uri if s.neo4j.mode == "external" else f"bolt://{s.neo4j.host}:{s.neo4j.bolt_port}"
 
 
-def check_auth(s: Settings, layout: Layout, timeout: float = 5.0) -> tuple[bool, str]:
+def probe(s: Settings, layout: Layout, timeout: float = 5.0) -> tuple[str, str]:
+    """("ok" | "rejected" | "down", detail). `rejected` = Neo4j answered and refused our credentials."""
     from neo4j import GraphDatabase
+    from neo4j.exceptions import AuthError
     pw = secrets.read(layout.secrets_file).get(SECRET_KEY)
     if not pw:
-        return False, f"no Neo4j password in {layout.secrets_file}"
+        return "rejected", f"no Neo4j password in {layout.secrets_file}"
     try:
         with GraphDatabase.driver(uri(s), auth=(s.neo4j.user, pw), connection_timeout=timeout,
                                   max_transaction_retry_time=0) as d:
             rec = d.execute_query("RETURN 1 AS ok", database_=s.neo4j.database).records[0]
-            return rec["ok"] == 1, f"authenticated query OK at {uri(s)}"
-    except Exception as e:  # driver raises many types; all mean "not ready"
-        return False, f"{type(e).__name__}: {e}"
+            return ("ok" if rec["ok"] == 1 else "down"), f"authenticated query OK at {uri(s)}"
+    except AuthError as e:
+        return "rejected", f"AuthError: {e}"
+    except Exception as e:  # driver raises many types; all mean "not ready yet"
+        return "down", f"{type(e).__name__}: {e}"
+
+
+def check_auth(s: Settings, layout: Layout, timeout: float = 5.0) -> tuple[bool, str]:
+    status, detail = probe(s, layout, timeout)
+    return status == "ok", detail
 
 
 def log_tail(layout: Layout, n: int = 1500) -> str:
@@ -302,9 +318,13 @@ def launch(s: Settings, layout: Layout, say=print) -> tuple[subprocess.Popen, li
 def wait_ready(s: Settings, layout: Layout, proc: subprocess.Popen) -> float:
     t0 = time.monotonic()
     while True:
-        ok, detail = check_auth(s, layout)
-        if ok:
+        status, detail = probe(s, layout)
+        if status == "ok":
             return time.monotonic() - t0
+        if status == "rejected":
+            # fail fast: polling with a wrong password keeps Neo4j's auth lockout active (incident 2026-11-28)
+            raise Neo4jError(f"Neo4j rejected the stored credentials ({detail}); the password in "
+                             f"{layout.secrets_file} does not match this instance's data directory")
         if proc.poll() is not None:
             raise Neo4jError(f"Neo4j exited with {proc.returncode} before ready:\n{log_tail(layout)}")
         if time.monotonic() - t0 > s.neo4j.ready_timeout_seconds:

@@ -128,7 +128,10 @@ class GraphStore:
             raise GraphUnavailable(f"no Neo4j password in {layout.secrets_file}; run `humanai install`")
         driver = GraphDatabase.driver(neo4j_proc.uri(s), auth=(s.neo4j.user, pw),
                                       connection_timeout=s.graph.connection_timeout_seconds,
-                                      max_transaction_retry_time=s.graph.max_transaction_retry_seconds)
+                                      max_transaction_retry_time=s.graph.max_transaction_retry_seconds,
+                                      # "label does not exist" on a young graph, and the pinned-version
+                                      # deprecation of fulltext.queryNodes (status.md R5): stderr noise only
+                                      notifications_disabled_classifications=["UNRECOGNIZED", "DEPRECATION"])
         store = cls(driver, s.neo4j.database)
         try:
             driver.verify_connectivity()

@@ -8,7 +8,9 @@ from humanai.settings import load
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="python -m humanai.embedding")
+    for stream in (sys.stdout, sys.stderr):  # piped stdout uses the ANSI codepage; data paths may be Unicode
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    ap =argparse.ArgumentParser(prog="python -m humanai.embedding")
     ap.add_argument("--root", type=Path)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("provision", help="download the active model (or --all configured models)")

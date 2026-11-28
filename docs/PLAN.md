@@ -136,7 +136,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: retrieval ranking, model-based extraction.
 
 ### WP-06 Retrieval, context packet, retrieval evaluation
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-05
 Owns: `src/humanai/retrieval`, `src/humanai/eval/fixtures`, `tests/retrieval`
@@ -146,7 +146,7 @@ Deliver: one retrieval service (dense + lexical + graph expansion, fusion, reran
 Exit: held-out recall@5 >= 0.85 with real embeddings and a published per-mode table with nDCG@10; scope leaks = 0; the injected-instruction document stays evidence text; then the SPEC section 12 M1 exit sequence passes end to end (store, restart, retrieve, correct, delete).
 Exit commands (workspace root, Windows PowerShell):
 1. `uv run pytest tests/retrieval -q -s` -> 0 failed. Integration on an isolated native Neo4j + real MiniLM + LanceDB, fixtures loaded through `CaptureService`: held-out split (>=50 queries; thresholds in `src/humanai/eval/fixtures/thresholds.toml`, committed before the held-out split is first run) prints the dense / lexical / hybrid+graph table with recall@5 and nDCG@10 and asserts hybrid recall@5 >= 0.85, within 0.02 of the best single mode, nDCG@10 not below it, scope leaks 0 (every mode); S3 two projects with similarly named people/tools never leak, also after graph expansion; S17 injected-instruction memory is returned only as evidence text and changes no scope/limit; packet <= 12 items / 2000 tokens with ids, reasons and evidence ids, disputed pairs reported as conflicts, superseded values absent from current recall but explained by a historical query, non-fact attributions (hypothetical/quoted/reported/other person) never presented as facts; same foreground event served from cache and evicted by correction/deletion; vector store unavailable -> `lexical_only` + `degraded`; M1 sequence: CLI `start` -> remember -> CLI `stop`/`start` -> fresh services retrieve it with its source event -> correct (current = corrected, old absent) -> delete (gone from retrieval, vector rows and caches).
-2. `uv run pytest tests/capture tests/contracts tests/graph tests/vector tests/lifecycle -q` -> 0 failed (graph migration v3 adds the full-text index; WP-04 outbox crash/duplicate/out-of-order tests included).
+2. `uv run pytest tests/capture -q` and `uv run pytest tests/contracts tests/graph tests/vector tests/lifecycle -q` -> 0 failed each (graph migration v3 adds the full-text index; WP-04 outbox crash/duplicate/out-of-order tests included; two invocations because `tests/capture` and `tests/vector` both import helpers from their own `conftest`).
 3. `powershell -NoProfile -ExecutionPolicy Bypass -File scriptsootstrap.ps1 -SkipSync` -> 0 fail; `uv run humanai start; uv run humanai doctor --live; uv run humanai off; uv run humanai on` -> `N pass, 0 fail, N warn` with a new "context retrieval" live check passing.
 Non-goals: cognition, MCP, daemon.
 

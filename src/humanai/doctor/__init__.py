@@ -249,6 +249,56 @@ def _live_memory(ctx: Ctx) -> Result:
             return FAIL, "replayed capture resurrected a deleted memory"
     return PASS, "remember (indexed) -> replay -> paraphrase retrieval -> stale correction refused -> delete purged"
 
+@check("context retrieval", live=True)
+def _live_retrieval(ctx: Ctx) -> Result:
+    """Hybrid packet through the shared retrieval service: scope isolation, cache, eviction on delete."""
+    from datetime import datetime, timezone
+
+    from humanai.capture import CaptureService, Statement
+    from humanai.embedding import EmbeddingUnavailable, shared
+    from humanai.graph import GraphStore
+    from humanai.retrieval import Query, RetrievalService, View
+    from humanai.vector import VectorIndex
+
+    try:
+        emb = shared(ctx.s, ctx.layout)
+    except EmbeddingUnavailable as e:
+        return FAIL, f"embeddings unavailable: {e}"
+    with GraphStore.open(ctx.s, ctx.layout) as g:
+        idx = VectorIndex.open_current(ctx.s, ctx.layout, emb.version, emb.dim)
+        cap = CaptureService(ctx.s, g, idx, emb)
+        svc = RetrievalService(ctx.s, g, idx, emb, capture=cap)
+        ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+        try:
+            now = datetime.now(timezone.utc)
+            vis = cap.remember(ctx.namespace, Statement(content="doctor probe: the retrieval check uses a teal mug",
+                                                        scope="project", occurred_at=now, source_actor="system",
+                                                        source_type="doctor"), "doctor-retrieval-visible")
+            hid = cap.remember(ctx.namespace, Statement(content="doctor probe: the session scope hides a teal mug",
+                                                        scope="session", occurred_at=now, source_actor="system",
+                                                        source_type="doctor"), "doctor-retrieval-hidden")
+            q = Query("what colour is the retrieval check's mug?", View(ctx.namespace, ("project",)),
+                      event_id="doctor-retrieval")
+            pkt = svc.context(q)
+            got = [str(i.memory_id) for i in pkt.items]
+            if pkt.degraded:
+                return FAIL, f"retrieval degraded: {pkt.degraded}"
+            if vis.memory_id not in got or vis.event_id not in pkt.evidence_ids or not pkt.items[0].reason:
+                return FAIL, f"probe memory not in packet with evidence and reason: {pkt}"
+            if hid.memory_id in got:
+                return FAIL, "session-scoped memory leaked into a project-scoped packet"
+            if svc.context(q) is not pkt:
+                return FAIL, "same foreground event was not served from the packet cache"
+            for a in (vis, hid):
+                cap.delete(ctx.namespace, a.memory_id, f"doctor-retrieval-{a.memory_id}")
+            if svc.context(q).items:
+                return FAIL, "deleted memory still served (cache not evicted)"
+            mode = svc.search(Query("teal mug", View(ctx.namespace, ("project",)))).mode
+        finally:
+            svc.close()
+    return PASS, f"hybrid packet ({mode} dense + full-text + graph), scope isolation, cache, delete eviction"
+
+
 def g_count(ctx: Ctx) -> int:
     from humanai.graph import GraphStore
     with GraphStore.open(ctx.s, ctx.layout) as g:

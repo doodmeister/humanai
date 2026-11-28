@@ -37,6 +37,7 @@ Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\boots
 | R4 | Neo4j's own Windows wrapper and bootloader fail on non-ASCII paths; the workaround depends on 8.3 short names (decisions.md #10, #11). The ASCII-fallback branch is unit-tested only, because 8.3 names are enabled here. | WP-01 | On a volume with 8.3 disabled: `uv run pytest tests/lifecycle -q` exercises the fallback end to end. |
 | R2 | `openai-codex` 0.172.0 depends on `openai-codex-cli-bin==0.172.0` (bundled CLI), while the user's authenticated CLI is 0.167.0. | WP-14 | Decide whether the adapter drives the bundled binary or the user's CLI, and verify auth is shared; record in `decisions.md`. |
 | R3 | RESOLVED 2026-11-28 (WP-04): the index is built with `create_index("vector", config=IvfPq(...))` (column first); the legacy metric-first call is not used. | WP-04 | done |
+| R5 | Lexical retrieval uses `db.index.fulltext.queryNodes`, deprecated in Neo4j 2026.10 in favor of `SEARCH` (decisions.md #22); works on the pinned 2026.10.2. Removal would make lexical retrieval raise (never silently empty). | WP-19 / any Neo4j upgrade | After changing `[neo4j] version`: `uv run pytest tests/retrieval -q`; if the procedure is gone, move to `SEARCH` with a view-aware over-fetch. |
 
 ## Unverified
 
@@ -47,3 +48,13 @@ Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\boots
 | Interrupted ANN index maintenance (SPEC 4) | Projection kill points are tested; a process killed during `VectorIndex.maintain()` (index build/optimize) is not. LanceDB commits are atomic, so the expected result is the previous index state. | Kill a subprocess running `maintain()` on a >= `ann_min_rows` table, reopen, assert `health().healthy` and correct top-1 (to add in WP-06 or WP-07). |
 | Cross-process write serialization in capture | The per-assertion-key lock is in-process (`ponytail:` note); Neo4j optimistic versions still prevent lost updates across processes, but two processes can both create a rival for the same key (both become `disputed`, never a silent overwrite). | WP-07: confirm the daemon is the only writer process; a two-process `remember` race test on one key. |
 | Unstructured extraction with a reasoner; reversible entity merges; stale-marking of derived summaries on correction/delete (SPEC 5, 5.1) | WP-05 builds the pipeline without a reasoner (`extraction_pending`), never merges entities (exact subject keys), and exposes `CaptureService.invalidators` for caches; derived summaries/chapters do not exist yet. | WP-15/WP-16: extraction through the reasoner lands in `remember`; WP-12: propagate correction/delete to derivatives via the invalidator hook. |
+
+## Checkpoint: Milestone 1 exit (2026-11-28, WP-06, claude-opus-5-5)
+
+SPEC 12 M1 exit met, by commands run in this session (Windows PowerShell, workspace root):
+- `powershell -NoProfile -ExecutionPolicy Bypass -File scriptsootstrap.ps1 -SkipSync` -> `9 pass, 0 fail, 0 warn`, exit 0.
+- `uv run humanai start` -> Neo4j ready; `uv run humanai doctor --live` -> `17 pass, 0 fail, 6 warn` (warnings are components of later packets: daemon, providers, tokens, MCP, egress door, projection lag until the daemon projects).
+- Store -> restart -> retrieve -> correct -> delete: `tests/retrieval/test_m1_exit.py` on an isolated native install (CLI `doctor`, CLI `stop`/`start`, fresh objects, real Neo4j + LanceDB + MiniLM; gone from retrieval in every mode, vector rows 0, packet cache evicted, tombstones kept).
+- Outbox crash/duplicate/out-of-order: `uv run pytest tests/contracts tests/graph tests/vector tests/lifecycle -q` -> 86 passed (WP-04 projector tests included).
+- Retrieval quality: held-out hybrid recall@5 0.931, nDCG@10 0.835, scope leaks 0 (decisions.md #21).
+Unverified at M1: native Linux (above), external Neo4j reuse (above), interrupted ANN maintenance (above). M2 (WP-07, WP-08) is next.

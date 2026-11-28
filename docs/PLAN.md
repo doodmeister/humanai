@@ -103,7 +103,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: vectors, extraction, retrieval.
 
 ### WP-04 Embeddings and vector index
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-03
 Owns: `src/humanai/embedding`, `src/humanai/vector`, `src/humanai/projector`, `tests/vector`

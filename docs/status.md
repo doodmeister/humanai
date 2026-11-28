@@ -24,7 +24,8 @@ Every probed gap, classified per SPEC 2.1, with the command that closes it. `che
 
 | Item | Class | Affects | Closing command |
 | --- | --- | --- | --- |
-| Embedding model files (all-MiniLM-L6-v2 ONNX + tokenizer) | missing binary | WP-04 onward | `humanai models provision` (built by WP-04; downloads pinned revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` with bounded timeout and hash check) |
+
+Closed 2026-11-28 (WP-04): embedding models provisioned by `uv run python -m humanai.embedding provision --all` (also run by `scripts\bootstrap.ps1`) into `%LOCALAPPDATA%\HumanAILocal\models\` (SHA-256 verified); `doctor --live` embedding + vector check passes.
 
 Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\bootstrap.ps1` into `%LOCALAPPDATA%\HumanAILocal\neo4j\` (SHA-256 verified); static doctor `9 pass, 0 fail, 0 warn`.
 
@@ -35,7 +36,7 @@ Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\boots
 | R1 | RESOLVED 2026-11-27 (WP-01): Neo4j's Windows 11 JDK list names Oracle/Zulu, but Neo4j 2026.10.2 starts, authenticates and stops cleanly on the installed Temurin 21.0.12 (integration test + real install). Vendor caveat stays; re-verify on Java or Neo4j upgrades. | WP-01 | done |
 | R4 | Neo4j's own Windows wrapper and bootloader fail on non-ASCII paths; the workaround depends on 8.3 short names (decisions.md #10, #11). The ASCII-fallback branch is unit-tested only, because 8.3 names are enabled here. | WP-01 | On a volume with 8.3 disabled: `uv run pytest tests/lifecycle -q` exercises the fallback end to end. |
 | R2 | `openai-codex` 0.172.0 depends on `openai-codex-cli-bin==0.172.0` (bundled CLI), while the user's authenticated CLI is 0.167.0. | WP-14 | Decide whether the adapter drives the bundled binary or the user's CLI, and verify auth is shared; record in `decisions.md`. |
-| R3 | `lancedb` 0.41 deprecates `create_index(metric=..., num_partitions=...)`. | WP-04 | Use the `config=IvfPq(...)` API. |
+| R3 | RESOLVED 2026-11-28 (WP-04): the index is built with `create_index("vector", config=IvfPq(...))` (column first); the legacy metric-first call is not used. | WP-04 | done |
 
 ## Unverified
 
@@ -43,3 +44,4 @@ Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\boots
 | --- | --- | --- |
 | Native Linux compatibility (WP-01: `bin/neo4j console` launch, SIGTERM-to-group stop, fcntl lock, 0600 secrets, XDG autostart) | No Linux workstation in this environment (VMs/WSL forbidden). Code paths exist, untested. | On a native Linux host with CPython 3.13 and Java 21: `sh scripts/bootstrap.sh && uv run pytest tests/lifecycle -q` (the integration test calls `bootstrap.ps1` and needs a Linux branch first). |
 | Reuse of a user-managed Neo4j (`neo4j.mode = "external"`) | Implemented minimally (no launch, never stopped, auth check), not exercised; identity/namespace validation is WP-03. | Set `[neo4j] mode="external"`, `external_uri=...` and the password in `config/secrets.json`, then `uv run humanai start` and `uv run humanai doctor --live`. |
+| Interrupted ANN index maintenance (SPEC 4) | Projection kill points are tested; a process killed during `VectorIndex.maintain()` (index build/optimize) is not. LanceDB commits are atomic, so the expected result is the previous index state. | Kill a subprocess running `maintain()` on a >= `ann_min_rows` table, reopen, assert `health().healthy` and correct top-1 (to add in WP-06 or WP-07). |

@@ -103,14 +103,20 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: vectors, extraction, retrieval.
 
 ### WP-04 Embeddings and vector index
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-03
 Owns: `src/humanai/embedding`, `src/humanai/vector`, `src/humanai/projector`, `tests/vector`
 Spec: 3 (embedding, LanceDB), 4 (projection, consistency), 10 (ANN honesty)
 Scenarios: S12 (projection kill points), S13
 Deliver: `EmbeddingProvider` with provisioned local model and the baseline-vs-alternative comparison recorded in `docs/decisions.md`; `VectorIndex` over embedded LanceDB with typed filter columns; outbox projector (idempotent, version-guarded); exact vs ANN mode reporting; `reindex` to a new directory with validate-then-switch; degraded status on locked/corrupt store.
 Exit: tests for out-of-order, duplicate, and crash-before-ack projection pass; stale vector candidates are rejected against canonical version; locked or corrupt store reports degraded, not healthy; reindex switches only after validation.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run python -m humanai.embedding provision --all` -> baseline (all-MiniLM-L6-v2 @ pinned revision) and the comparison alternative (bge-small-en-v1.5 @ pinned revision) downloaded with bounded attempts and every file's SHA-256 verified, exit 0; rerun is a no-op.
+2. `uv run python tests/vector/compare_embeddings.py` -> table of recall@1, recall@5, MRR, p50/p95 embed latency, RSS growth and model size for both models on the fixed-seed synthetic set; result and choice recorded in `docs/decisions.md`.
+3. `uv run pytest tests/vector -q` -> 0 failed, real ONNX model + embedded LanceDB + isolated native Neo4j: out-of-order and duplicate outbox delivery converge to the latest canonical version; projector killed (subprocess) after the vector write and before the ack, then rerun -> no duplicate rows, correct version, events acked; stale vector candidates (old version, deleted, out-of-scope) rejected against canonical; locked store and corrupt store report degraded, not healthy; `reindex` builds a new directory and switches only after validation (a failed build or failed validation leaves the old generation serving); search reports `exact` on small data and `ann` once the index exists, with measured ANN recall vs exact, and rows added after the index build are found before refresh.
+4. `uv run pytest tests/graph tests/lifecycle tests/contracts -q` -> 0 failed (graph gains read-only batch/iteration methods for the projector).
+5. `uv run humanai start; uv run humanai doctor --live; uv run humanai off; uv run humanai on` -> `N pass, 0 fail, N warn` with the embedding + vector index check passing.
 Non-goals: retrieval ranking, capture pipeline.
 
 ### WP-05 Capture and belief revision

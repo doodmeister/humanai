@@ -249,6 +249,20 @@ def test_source_event_and_ack(store):
     assert not [e for e in store.pending_outbox(100_000) if e.namespace == n]
 
 
+def test_batch_and_iteration_reads(store):
+    """Read-only methods added for the WP-04 projector and reindex."""
+    n = ns()
+    recs = [memory(n, scope="user"), memory(n, scope="project"), memory(n, scope="user")]
+    for r in recs:
+        store.create_memory(r)
+    got = store.get_memories(n, ["user"], [r.id for r in recs] + [uuid.uuid4()])
+    assert set(got) == {str(recs[0].id), str(recs[2].id)} and got[str(recs[0].id)] == recs[0]
+    assert store.get_memories(ns(), ["user", "project"], [r.id for r in recs]) == {}
+    seen = [r.id for r in store.iter_memories(page=2)]
+    assert len(seen) == len(set(seen)) == store.memory_count() and {r.id for r in recs} <= set(seen)
+    assert store.outbox_pending_count() == len(store.pending_outbox(1_000_000))
+
+
 def test_writes_fail_loudly_with_neo4j_stopped(root, store):
     """Last test: stops the isolated instance."""
     code, out = cli(root, "stop", timeout=180)

@@ -9,6 +9,7 @@ import os
 import sys
 import tomllib
 from dataclasses import dataclass
+from typing import Literal
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -80,6 +81,45 @@ class GraphS(_S):
     max_transaction_retry_seconds: float
 
 
+class EmbeddingModelS(_S):
+    repo: str
+    revision: str
+    license: str
+    dim: int
+    pooling: Literal["mean", "cls"]
+    query_prefix: str
+    files: dict[str, str]  # path in repo -> SHA-256
+
+
+class EmbeddingS(_S):
+    active: str
+    hub_url: str
+    download_timeout_seconds: float
+    download_attempts: int
+    max_tokens: int
+    batch_size: int
+    intra_op_threads: int
+    chunk_chars: int
+    chunk_overlap_chars: int
+    max_chunks: int
+    models: dict[str, EmbeddingModelS]
+
+
+class VectorS(_S):
+    ann_min_rows: int
+    ann_rows_per_partition: int
+    ann_num_sub_vectors: int
+    nprobes: int
+    refine_factor: int
+    overfetch: int
+    keep_generations: int
+    validate_samples: int
+
+
+class ProjectorS(_S):
+    batch_size: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -88,6 +128,9 @@ class Settings(_S):
     java: JavaS
     neo4j: Neo4jS
     graph: GraphS
+    embedding: EmbeddingS
+    vector: VectorS
+    projector: ProjectorS
 
 
 def _merge(base: dict, over: dict) -> dict:

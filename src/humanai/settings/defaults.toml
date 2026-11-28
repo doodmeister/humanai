@@ -54,3 +54,46 @@ pagecache = "512m"
 [graph]                                   # WP-03 canonical graph store
 connection_timeout_seconds = 5            # Bolt connect timeout; unreachable -> GraphUnavailable
 max_transaction_retry_seconds = 10        # driver retry window for transient errors before failing loudly
+
+[embedding]                               # WP-04 (SPEC 3): local CPU embeddings via ONNX Runtime
+active = "minilm"                         # model used by the vector index (decisions.md #17)
+hub_url = "https://huggingface.co"        # model provisioning only; nothing downloads at runtime
+download_timeout_seconds = 300
+download_attempts = 2                     # SPEC 2.1: at most two bounded attempts
+max_tokens = 256                          # tokenizer truncation (both models were trained at <=512)
+batch_size = 32
+intra_op_threads = 4                      # ONNX Runtime CPU threads for the single shared session
+chunk_chars = 1000                        # bounded chunking of long content
+chunk_overlap_chars = 100
+max_chunks = 8                            # content beyond this many chunks is not embedded (reported)
+
+[embedding.models.minilm]
+repo = "sentence-transformers/all-MiniLM-L6-v2"
+revision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+license = "apache-2.0"
+dim = 384
+pooling = "mean"
+query_prefix = ""
+files = { "onnx/model.onnx" = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452", "tokenizer.json" = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037" }
+
+[embedding.models.bge_small]              # comparison alternative (WP-04)
+repo = "BAAI/bge-small-en-v1.5"
+revision = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+license = "mit"
+dim = 384
+pooling = "cls"
+query_prefix = "Represent this sentence for searching relevant passages: "
+files = { "onnx/model.onnx" = "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35", "tokenizer.json" = "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66" }
+
+[vector]                                  # WP-04 embedded LanceDB (SPEC 4, 10)
+ann_min_rows = 20000                      # below this, search is exact (flat scan, cheap at this size) and reported as such
+ann_rows_per_partition = 1024             # IVF partitions = max(1, rows // this): ~20 at 20k, ~100 at 100k
+ann_num_sub_vectors = 48                  # PQ sub-vectors; must divide the embedding dimension
+nprobes = 8                               # IVF partitions probed per query (capped at the partition count; reported as probed_fraction)
+refine_factor = 5                         # re-rank refine_factor*k ANN candidates with exact distances
+overfetch = 4                             # chunk rows fetched per requested record (deduplicated by record)
+keep_generations = 2                      # reindex keeps the current and the previous directory
+validate_samples = 20                     # reindex self-retrieval probes before switching
+
+[projector]
+batch_size = 256                          # outbox events per projection pass

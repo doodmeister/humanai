@@ -8,6 +8,11 @@ dependencies = [
     "psutil>=7.2.2",
     "neo4j>=6.4.1",
     "pywin32>=312; sys_platform == 'win32'",
+    "lancedb>=0.41.0",
+    "pyarrow>=26.0.1",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
+    "tokenizers>=0.23.3",
 ]
 
 [project.scripts]

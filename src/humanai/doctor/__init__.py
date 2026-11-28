@@ -217,9 +217,10 @@ def _live_graph(ctx: Ctx) -> Result:
             return FAIL, "stale expected_version was accepted"
         except VersionConflict:
             pass
-        g.delete_memory(ctx.namespace, rec.id)
+        d = g.delete_memory(ctx.namespace, rec.id)
         if g.get_memory(ctx.namespace, ["session"], rec.id) is not None or not g.is_tombstoned(rec.id):
             return FAIL, "deleted record still readable or no tombstone"
+        g.ack_outbox([w.outbox_seq, d.outbox_seq])  # never projected; nothing for the projector to do
     return PASS, f"schema v{v}; write+outbox seq {w.outbox_seq}, key replay, version conflict, tombstone OK"
 
 
@@ -237,7 +238,33 @@ def _not_built(what: str, packet: str) -> Callable[[Ctx], Result]:
 check("daemon up, source hash matches", live=True)(
     lambda ctx: (WARN, f"daemon not built yet (WP-07); source hash on disk {source_hash()}"))
 check("memory store/retrieve/delete", live=True)(_not_built("capture + retrieval round trip", "WP-05/WP-06"))
-check("embedding + vector index health", live=True)(_not_built("embedding/vector index", "WP-04"))
+@check("embedding + vector index health", live=True)
+def _live_vector(ctx: Ctx) -> Result:
+    from humanai.embedding import EmbeddingUnavailable, shared
+    from humanai.vector import VectorIndex
+
+    try:
+        emb = shared(ctx.s, ctx.layout)
+        v = emb.embed(["doctor embedding probe"], query=True)
+    except EmbeddingUnavailable as e:
+        return FAIL, f"embeddings unavailable: {e}"
+    if v.shape != (1, emb.dim) or abs(float((v ** 2).sum()) - 1) > 1e-4:
+        return FAIL, f"embedding probe returned shape {v.shape}, norm^2 {float((v ** 2).sum()):.4f}"
+    h = VectorIndex.open_current(ctx.s, ctx.layout, emb.version, emb.dim).health()
+    if not h.healthy:
+        return FAIL, f"vector index degraded ({h.generation}): {h.detail}"
+    return PASS, f"{emb.version} dim {emb.dim}; vector {h.generation}: {h.detail}"
+
+
+@check("projection lag", live=True)
+def _live_lag(ctx: Ctx) -> Result:
+    from humanai.graph import GraphStore
+    with GraphStore.open(ctx.s, ctx.layout) as g:
+        lag = g.outbox_pending_count()
+    if lag:
+        return WARN, f"{lag} outbox events not yet projected (the daemon runs the projector, WP-07)"
+    return PASS, "0 outbox events pending"
+
 check("providers reachable by model id", live=True)(_not_built("provider adapters", "WP-13/WP-14"))
 check("client token file permissions", live=True)(_not_built("client tokens", "WP-07"))
 check("service loopback + MCP stdout protocol-only", live=True)(_not_built("daemon/MCP bridge", "WP-07/WP-08"))

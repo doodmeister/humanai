@@ -261,6 +261,34 @@ class GraphStore:
             id=str(record_id), ns=namespace, scopes=[Scope(x).value for x in scopes]).single(), write=False)
         return MemoryRecord.model_validate_json(r["doc"]) if r else None
 
+    def get_memories(self, namespace: str, scopes: Collection[Scope], ids: Collection[str]) -> dict[str, MemoryRecord]:
+        """Batch read; ids outside namespace/scope are simply absent from the result."""
+        rows = self._tx(lambda tx: tx.run(
+            "UNWIND $ids AS i MATCH (m:Memory {id: i, namespace: $ns}) WHERE m.scope IN $scopes RETURN m.doc AS doc",
+            ids=[str(i) for i in ids], ns=namespace, scopes=[Scope(x).value for x in scopes]).data(), write=False)
+        recs = [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+        return {str(r.id): r for r in recs}
+
+    def iter_memories(self, page: int):
+        """Every canonical memory in all namespaces, paged by id (used by reindex)."""
+        after = ""
+        while True:
+            rows = self._tx(lambda tx: tx.run(
+                "MATCH (m:Memory) WHERE m.id > $a RETURN m.id AS id, m.doc AS doc ORDER BY m.id LIMIT $n",
+                a=after, n=page).data(), write=False)
+            if not rows:
+                return
+            for r in rows:
+                yield MemoryRecord.model_validate_json(r["doc"])
+            after = rows[-1]["id"]
+
+    def memory_count(self) -> int:
+        return self._tx(lambda tx: tx.run("MATCH (m:Memory) RETURN count(m) AS n").single()["n"], write=False)
+
+    def outbox_pending_count(self) -> int:
+        return self._tx(lambda tx: tx.run(
+            "MATCH (o:Outbox) WHERE o.acked = false RETURN count(o) AS n").single()["n"], write=False)
+
     def is_tombstoned(self, record_id: str) -> bool:
         return self._tx(lambda tx: self._tombstoned(tx, str(record_id)), write=False)
 

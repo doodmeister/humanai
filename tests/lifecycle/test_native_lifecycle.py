@@ -110,7 +110,7 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
     assert rc == 0, out
     assert "✓ neo4j local-only network: listening only on ['127.0.0.1:" in out, out
     assert "✓ neo4j authenticated" in out and "! daemon up, source hash matches: daemon not built yet" in out, out
-    assert "! memory store/retrieve/delete" in out and " 0 fail" in out, out
+    assert "✓ memory store/retrieve/delete" in out and " 0 fail" in out, out  # built by WP-05
 
     # stop: graceful by console control event, never forced; unrelated java untouched
     rc, out = cli(root, "stop")

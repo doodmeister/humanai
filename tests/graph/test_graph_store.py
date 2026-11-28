@@ -70,7 +70,7 @@ def memory(namespace: str, **kw) -> MemoryRecord:
              provenance={"source_actor": "user", "source_type": "chat"}, epistemic_status="user_asserted",
              confidence=0.9, importance=0.5, salience=0.5, access={"access_count": 0}, lifecycle="active",
              revision={}, indexing={"content_version": 1, "status": "pending"},
-             retention={"sensitivity": "normal", "protected": False})
+             retention={"sensitivity": "normal", "protected": False}, attribution={"mode": "direct"})
     d.update(kw)
     return MemoryRecord(**d)
 
@@ -80,7 +80,7 @@ def count(store: GraphStore, q: str, **p) -> int:
 
 
 def test_migration_is_idempotent(store):
-    assert store.applied_migrations in ([LATEST], [])  # applied on first open of this fresh instance
+    assert store.applied_migrations in (list(range(1, LATEST + 1)), [])  # all applied on first open of this fresh instance
     before = schema_report(store.driver, store.database)
     assert before == (LATEST, set(), set())
     assert migrate(store.driver, store.database) == []

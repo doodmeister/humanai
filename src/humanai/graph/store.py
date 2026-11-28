@@ -95,6 +95,10 @@ def _memory_props(r: MemoryRecord) -> dict[str, Any]:
             "lifecycle": r.lifecycle.value, "record_version": r.record_version,
             "content_version": r.indexing.content_version, "content": r.content,
             "event_time": r.event_time.isoformat(), "recorded_time": r.recorded_time.isoformat(),
+            "attribution_mode": r.attribution.mode.value, "about": r.attribution.about,
+            "a_subject": r.assertion.subject if r.assertion else None,
+            "a_predicate": r.assertion.predicate if r.assertion else None,
+            "a_qualifier": r.assertion.qualifier if r.assertion else None,
             "doc": r.model_dump_json()}
 
 
@@ -167,17 +171,10 @@ class GraphStore:
         def work(tx: ManagedTransaction) -> WriteResult:
             if scoped and (prior := replay(tx)):
                 return prior
-            record_type, record_id, version, outbox_op = op(tx)
-            seq = None
-            if outbox_op:
-                # lock-then-read: the counter is read only after this tx holds its write lock (no lost update)
-                tx.run("MATCH (c:OutboxCounter {id: 1}) SET c._lock = true").consume()
-                seq = tx.run("MATCH (c:OutboxCounter {id: 1}) SET c.seq = c.seq + 1 RETURN c.seq AS s").single()["s"]
-                tx.run("CREATE (:Outbox {seq: $seq, event_id: $eid, record_type: $rt, record_id: $rid, version: $v,"
-                       " op: $op, namespace: $ns, created_at: $t, acked: false})",
-                       seq=seq, eid=str(uuid.uuid4()), rt=record_type, rid=record_id, v=version, op=outbox_op,
-                       ns=namespace, t=_now()).consume()
-            result = WriteResult(record_id, version, seq)
+            res = op(tx)
+            items = res if isinstance(res, list) else [res]  # first item is the primary result
+            seqs = [self._append_outbox(tx, namespace, *it) for it in items if it[3]]
+            result = WriteResult(items[0][1], items[0][2], seqs[0] if seqs else None)
             if scoped:
                 tx.run("CREATE (:IdempotencyKey {scoped_key: $k, namespace: $ns, result: $r, created_at: $t})",
                        k=scoped, ns=namespace, t=_now(),
@@ -191,6 +188,18 @@ class GraphStore:
             if scoped and (prior := self._tx(replay, write=False)):
                 return prior
             raise GraphError(f"constraint violated, transaction rolled back: {e.message}") from None
+
+    @staticmethod
+    def _append_outbox(tx: ManagedTransaction, namespace: str, record_type: str, record_id: str, version: int,
+                       op: str) -> int:
+        # lock-then-read: the counter is read only after this tx holds its write lock (no lost update)
+        tx.run("MATCH (c:OutboxCounter {id: 1}) SET c._lock = true").consume()
+        seq = tx.run("MATCH (c:OutboxCounter {id: 1}) SET c.seq = c.seq + 1 RETURN c.seq AS s").single()["s"]
+        tx.run("CREATE (:Outbox {seq: $seq, event_id: $eid, record_type: $rt, record_id: $rid, version: $v,"
+               " op: $op, namespace: $ns, created_at: $t, acked: false})",
+               seq=seq, eid=str(uuid.uuid4()), rt=record_type, rid=record_id, v=version, op=op,
+               ns=namespace, t=_now()).consume()
+        return seq
 
     @staticmethod
     def _lock_version(tx: ManagedTransaction, label: str, vprop: str, rid: str, namespace: str) -> dict:
@@ -222,6 +231,60 @@ class GraphStore:
             return "memory", rid, 1, "upsert"
         return self._write(rec.namespace, idempotency_key, op)
 
+    def commit_memories(self, namespace: str, creates: list[MemoryRecord],
+                        updates: list[tuple[MemoryRecord, int]], idempotency_key: str | None = None) -> WriteResult:
+        """Create and update several records in ONE transaction (supersession, disputes).
+
+        `updates` are (record, expected_version); each becomes expected_version + 1 or the whole
+        transaction fails with VersionConflict. Primary result: first create, else first update.
+        """
+        creates = [_valid(r) for r in creates]
+        updates = [(_valid(r), v) for r, v in updates]
+        if any(r.namespace != namespace for r in creates + [u for u, _ in updates]):
+            raise InvalidWrite("all records must be in the transaction's namespace")
+
+        def op(tx):
+            out = []
+            for rec, expected in updates:
+                rid = str(rec.id)
+                if self._tombstoned(tx, rid):
+                    raise NotFound(rid)
+                cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
+                if cur["v"] != expected:
+                    raise VersionConflict(rid, cur["v"])
+                new = rec.model_copy(update={"record_version": cur["v"] + 1})
+                tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=rid, p=_memory_props(new)).consume()
+                out.append(("memory", rid, new.record_version, "upsert", new))
+            for rec in creates:
+                rid = str(rec.id)
+                if rec.record_version != 1:
+                    raise InvalidWrite("a new record starts at record_version 1")
+                if self._tombstoned(tx, rid):
+                    raise Resurrection(rid)
+                if cur := tx.run("MATCH (m:Memory {id: $id}) RETURN m.record_version AS v", id=rid).single():
+                    raise VersionConflict(rid, cur["v"])
+                tx.run("CREATE (m:Memory) SET m = $p, m:$($label)", p=_memory_props(rec),
+                       label=KIND_LABEL[rec.kind]).consume()
+                out.append(("memory", rid, 1, "upsert", rec))
+            for *_, rec in out:  # link after all nodes exist, so new<->old relations resolve
+                self._link_memory(tx, rec)
+            out = out[len(updates):] + out[:len(updates)] if creates else out
+            return [o[:4] for o in out]
+        return self._write(namespace, idempotency_key, op)
+
+    def find_by_key(self, namespace: str, scope: Scope, subject: str | None, predicate: str) -> list[MemoryRecord]:
+        """Records sharing an assertion predicate (and subject, unless None) in one namespace/scope, any lifecycle."""
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns, scope: $sc, a_predicate: $p}) WHERE $s IS NULL OR m.a_subject = $s "
+            "RETURN m.doc AS doc",
+            ns=namespace, sc=Scope(scope).value, s=subject, p=predicate).data(), write=False)
+        return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
+    def get_event(self, namespace: str, event_id: str) -> dict | None:
+        r = self._tx(lambda tx: tx.run("MATCH (e:Event {id: $id, namespace: $ns}) RETURN properties(e) AS p",
+                                       id=str(event_id), ns=namespace).single(), write=False)
+        return dict(r["p"]) if r else None
+
     def update_memory(self, rec: MemoryRecord, expected_version: int,
                       idempotency_key: str | None = None) -> WriteResult:
         """Replace the record; stored version becomes expected_version + 1 (rec.record_version is ignored)."""
@@ -248,6 +311,10 @@ class GraphStore:
 
         def op(tx):
             cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
+            # purge retained source text that no surviving memory still cites (SPEC 4 deletion)
+            tx.run("MATCH (m:Memory {id: $id})-[:SUPPORTED_BY]->(e:Event) "
+                   "WHERE NOT EXISTS { MATCH (o:Memory)-[:SUPPORTED_BY]->(e) WHERE o.id <> $id } "
+                   "SET e.content = null, e.purged_at = $t", id=rid, t=_now()).consume()
             tx.run("MATCH (m:Memory {id: $id}) DETACH DELETE m", id=rid).consume()
             tx.run("CREATE (:Tombstone {id: $id, namespace: $ns, record_type: 'memory', kind: $kind,"
                    " last_version: $v, deleted_at: $t})", id=rid, ns=namespace, kind=cur["kind"], v=cur["v"],

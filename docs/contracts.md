@@ -8,7 +8,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 
 | Contract | Version |
 | --- | --- |
-| `MemoryRecord` | 1 |
+| `MemoryRecord` | 2 |
 | `Goal` | 1 |
 | `Stimulus` | 1 |
 | `CognitiveProposal` | 1 |
@@ -26,7 +26,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `context_get` | `ContextGetIn` (1) | `ContextGetOut` (1) |
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
-| `experience_record` | `ExperienceRecordIn` (1) | `ExperienceRecordOut` (1) |
+| `experience_record` | `ExperienceRecordIn` (2) | `ExperienceRecordOut` (1) |
 | `memory_correct` | `MemoryCorrectIn` (1) | `MemoryCorrectOut` (1) |
 | `goal_upsert` | `GoalUpsertIn` (1) | `GoalUpsertOut` (1) |
 | `goal_status` | `GoalStatusIn` (1) | `GoalStatusOut` (1) |
@@ -37,7 +37,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 
 ## Core contracts
 
-### MemoryRecord (v1)
+### MemoryRecord (v2)
 
 ```json
 {
@@ -104,6 +104,94 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       ],
       "title": "Affect",
       "type": "object"
+    },
+    "AssertionKey": {
+      "additionalProperties": false,
+      "description": "Structured key for belief revision: same subject+predicate+qualifier compete; others coexist.",
+      "properties": {
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "title": "AssertionKey",
+      "type": "object"
+    },
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
+      "properties": {
+        "about": {
+          "default": "user",
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/AttributionMode"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "AttributionMode": {
+      "enum": [
+        "direct",
+        "quoted",
+        "reported",
+        "hypothetical",
+        "fictional"
+      ],
+      "title": "AttributionMode",
+      "type": "string"
     },
     "EpistemicStatus": {
       "enum": [
@@ -320,6 +408,17 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
           "title": "Contradicts",
           "type": "array"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RevisionKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "superseded_by": {
           "anyOf": [
             {
@@ -345,6 +444,14 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       },
       "title": "Revision",
       "type": "object"
+    },
+    "RevisionKind": {
+      "enum": [
+        "correction",
+        "change_over_time"
+      ],
+      "title": "RevisionKind",
+      "type": "string"
     },
     "Scope": {
       "enum": [
@@ -393,6 +500,20 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       ],
       "default": null
     },
+    "assertion": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AssertionKey"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "attribution": {
+      "$ref": "#/$defs/Attribution"
+    },
     "confidence": {
       "maximum": 1.0,
       "minimum": 0.0,
@@ -404,8 +525,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       "type": "string"
     },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -549,7 +670,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     "lifecycle",
     "revision",
     "indexing",
-    "retention"
+    "retention",
+    "attribution"
   ],
   "title": "MemoryRecord",
   "type": "object"
@@ -2805,6 +2927,94 @@ Output `MemorySearchOut`:
       "title": "Affect",
       "type": "object"
     },
+    "AssertionKey": {
+      "additionalProperties": false,
+      "description": "Structured key for belief revision: same subject+predicate+qualifier compete; others coexist.",
+      "properties": {
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "title": "AssertionKey",
+      "type": "object"
+    },
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
+      "properties": {
+        "about": {
+          "default": "user",
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/AttributionMode"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "AttributionMode": {
+      "enum": [
+        "direct",
+        "quoted",
+        "reported",
+        "hypothetical",
+        "fictional"
+      ],
+      "title": "AttributionMode",
+      "type": "string"
+    },
     "EpistemicStatus": {
       "enum": [
         "observed",
@@ -2913,6 +3123,20 @@ Output `MemorySearchOut`:
           ],
           "default": null
         },
+        "assertion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssertionKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attribution": {
+          "$ref": "#/$defs/Attribution"
+        },
         "confidence": {
           "maximum": 1.0,
           "minimum": 0.0,
@@ -2924,8 +3148,8 @@ Output `MemorySearchOut`:
           "type": "string"
         },
         "contract_version": {
-          "const": 1,
-          "default": 1,
+          "const": 2,
+          "default": 2,
           "title": "Contract Version",
           "type": "integer"
         },
@@ -3069,7 +3293,8 @@ Output `MemorySearchOut`:
         "lifecycle",
         "revision",
         "indexing",
-        "retention"
+        "retention",
+        "attribution"
       ],
       "title": "MemoryRecord",
       "type": "object"
@@ -3198,6 +3423,17 @@ Output `MemorySearchOut`:
           "title": "Contradicts",
           "type": "array"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RevisionKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "superseded_by": {
           "anyOf": [
             {
@@ -3223,6 +3459,14 @@ Output `MemorySearchOut`:
       },
       "title": "Revision",
       "type": "object"
+    },
+    "RevisionKind": {
+      "enum": [
+        "correction",
+        "change_over_time"
+      ],
+      "title": "RevisionKind",
+      "type": "string"
     },
     "Scope": {
       "enum": [
@@ -3424,6 +3668,94 @@ Output `MemoryGetOut`:
       "title": "Affect",
       "type": "object"
     },
+    "AssertionKey": {
+      "additionalProperties": false,
+      "description": "Structured key for belief revision: same subject+predicate+qualifier compete; others coexist.",
+      "properties": {
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "title": "AssertionKey",
+      "type": "object"
+    },
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
+      "properties": {
+        "about": {
+          "default": "user",
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/AttributionMode"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "AttributionMode": {
+      "enum": [
+        "direct",
+        "quoted",
+        "reported",
+        "hypothetical",
+        "fictional"
+      ],
+      "title": "AttributionMode",
+      "type": "string"
+    },
     "EpistemicStatus": {
       "enum": [
         "observed",
@@ -3532,6 +3864,20 @@ Output `MemoryGetOut`:
           ],
           "default": null
         },
+        "assertion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssertionKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attribution": {
+          "$ref": "#/$defs/Attribution"
+        },
         "confidence": {
           "maximum": 1.0,
           "minimum": 0.0,
@@ -3543,8 +3889,8 @@ Output `MemoryGetOut`:
           "type": "string"
         },
         "contract_version": {
-          "const": 1,
-          "default": 1,
+          "const": 2,
+          "default": 2,
           "title": "Contract Version",
           "type": "integer"
         },
@@ -3688,7 +4034,8 @@ Output `MemoryGetOut`:
         "lifecycle",
         "revision",
         "indexing",
-        "retention"
+        "retention",
+        "attribution"
       ],
       "title": "MemoryRecord",
       "type": "object"
@@ -3817,6 +4164,17 @@ Output `MemoryGetOut`:
           "title": "Contradicts",
           "type": "array"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RevisionKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "superseded_by": {
           "anyOf": [
             {
@@ -3842,6 +4200,14 @@ Output `MemoryGetOut`:
       },
       "title": "Revision",
       "type": "object"
+    },
+    "RevisionKind": {
+      "enum": [
+        "correction",
+        "change_over_time"
+      ],
+      "title": "RevisionKind",
+      "type": "string"
     },
     "Scope": {
       "enum": [
@@ -3915,9 +4281,119 @@ Input `ExperienceRecordIn`:
 ```json
 {
   "$defs": {
+    "AssertionKey": {
+      "additionalProperties": false,
+      "description": "Structured key for belief revision: same subject+predicate+qualifier compete; others coexist.",
+      "properties": {
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "title": "AssertionKey",
+      "type": "object"
+    },
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
+      "properties": {
+        "about": {
+          "default": "user",
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/AttributionMode"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "AttributionMode": {
+      "enum": [
+        "direct",
+        "quoted",
+        "reported",
+        "hypothetical",
+        "fictional"
+      ],
+      "title": "AttributionMode",
+      "type": "string"
+    },
     "ExperienceEvent": {
       "additionalProperties": false,
       "properties": {
+        "assertion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssertionKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attribution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "content": {
           "minLength": 1,
           "title": "Content",
@@ -4021,8 +4497,8 @@ Input `ExperienceRecordIn`:
   "additionalProperties": false,
   "properties": {
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     },

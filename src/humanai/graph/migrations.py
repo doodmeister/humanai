@@ -28,6 +28,9 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
         "CREATE INDEX outbox_pending IF NOT EXISTS FOR (n:Outbox) ON (n.acked, n.seq)",
         "MERGE (c:OutboxCounter {id: 1}) ON CREATE SET c.seq = 0",
     ]),
+    (2, "assertion-key lookup for belief revision (WP-05)", [
+        "CREATE INDEX memory_assertion_key IF NOT EXISTS FOR (n:Memory) ON (n.namespace, n.a_subject, n.a_predicate)",
+    ]),
 ]
 LATEST = MIGRATIONS[-1][0]
 _NAME = re.compile(r"^CREATE (CONSTRAINT|INDEX) (\w+) ")

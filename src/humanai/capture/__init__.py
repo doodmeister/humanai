@@ -1,0 +1,330 @@
+"""Capture and belief revision (SPEC 5): THE single door for canonical memory writes (SPEC 3.2).
+
+Pipeline: durable scoped source event (idempotent) -> validated record with attribution and
+normalized epistemic status -> conflict resolution against the same assertion key -> one atomic
+canonical commit (+ outbox) -> optional immediate indexing so explicit captures report `indexed`.
+Unstructured text needs a reasoner to extract memories; without one the event is acknowledged with
+`extraction_pending` and nothing is guessed (no keyword-extraction substitute).
+"""
+from __future__ import annotations
+
+import threading
+import uuid
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from pydantic import Field
+
+from humanai.contracts import (AssertionKey, Attribution, AttributionMode, Contract, EpistemicStatus, IndexingStatus,
+                               Lifecycle, MemoryKind, MemoryRecord, RevisionKind, Scope, SourceActor, UtcDatetime)
+from humanai.graph import GraphStore, Resurrection, VersionConflict
+from humanai.settings import Settings
+
+_ID_NS = uuid.UUID("6f1c4b0e-2a57-4d3e-9b8a-0c5e7d1f3a21")  # memory ids derive from their source event
+AUTHORITY = {EpistemicStatus.tool_verified: 4, EpistemicStatus.user_asserted: 3, EpistemicStatus.observed: 3,
+             EpistemicStatus.inferred: 1, EpistemicStatus.generated_summary: 1, EpistemicStatus.hypothetical: 0}
+OPEN = (Lifecycle.active, Lifecycle.disputed, Lifecycle.candidate)
+
+
+class Statement(Contract):
+    """An explicit capture request (remember / experience_record), already validated at the boundary."""
+    content: str = Field(min_length=1)
+    scope: Scope
+    occurred_at: UtcDatetime
+    kind: MemoryKind = MemoryKind.semantic
+    source_actor: SourceActor = SourceActor.user
+    source_type: str = "chat"
+    attribution: Attribution = Attribution(mode=AttributionMode.direct)
+    assertion: AssertionKey | None = None
+    change: RevisionKind | None = None  # explicit signal: "actually ..." = correction, "now ..." = change over time
+    requested_status: EpistemicStatus | None = None  # may only LOWER the derived status
+    verified_receipt: str | None = None  # tool_verified requires a receipt id
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    importance: float = Field(default=0.5, ge=0, le=1)
+    entities: list[str] = []
+    tags: list[str] = []
+    evidence: str | None = None
+    valid_from: UtcDatetime | None = None
+
+
+@dataclass
+class Ack:
+    """What actually happened. `committed` is True only after a canonical commit (or its replay)."""
+    committed: bool
+    resolution: str  # new | duplicate | correction | change_over_time | refinement | different_subject |
+    #                  unresolved | low_authority_disputed | non_assertive | replayed | deleted | event_only
+    memory_id: str | None = None
+    version: int | None = None
+    event_id: str | None = None
+    indexing: IndexingStatus = IndexingStatus.pending
+    superseded: list[str] = field(default_factory=list)
+    disputed_with: list[str] = field(default_factory=list)
+    question: str | None = None
+    extraction_pending: bool = False
+    detail: str = ""
+
+
+def epistemic_for(st: Statement) -> EpistemicStatus:
+    """Derive the strongest status the source can support; a request may only lower it (SPEC 5)."""
+    if st.attribution.mode in (AttributionMode.hypothetical, AttributionMode.fictional):
+        return EpistemicStatus.hypothetical
+    derived = {SourceActor.user: EpistemicStatus.user_asserted, SourceActor.import_: EpistemicStatus.user_asserted,
+               SourceActor.tool: EpistemicStatus.tool_verified if st.verified_receipt else EpistemicStatus.observed,
+               SourceActor.provider: EpistemicStatus.inferred, SourceActor.assistant: EpistemicStatus.inferred,
+               SourceActor.system: EpistemicStatus.inferred}[st.source_actor]
+    if st.requested_status is not None and AUTHORITY[st.requested_status] < AUTHORITY[derived]:
+        return st.requested_status
+    return derived
+
+
+def is_fact_about_user(r: MemoryRecord) -> bool:
+    """The false-memory predicate: what normal recall may present as a lived/known fact about the user."""
+    return (r.attribution.mode == AttributionMode.direct and r.attribution.about == "user"
+            and r.epistemic_status in (EpistemicStatus.observed, EpistemicStatus.user_asserted,
+                                       EpistemicStatus.tool_verified)
+            and r.lifecycle == Lifecycle.active)
+
+
+def _same_value(a: AssertionKey, b: AssertionKey) -> bool:
+    return a.value.strip().casefold() == b.value.strip().casefold() and a.negated == b.negated
+
+
+class CaptureService:
+    def __init__(self, s: Settings, store: GraphStore, index=None, embedder=None, reasoner=None):
+        self.s, self.store, self.index, self.embedder, self.reasoner = s, store, index, embedder, reasoner
+        self.invalidators: list[Callable[[str, str], None]] = []  # caches register (namespace, memory_id) hooks
+        # ponytail: per-key lock in this process; the daemon is the only writer process (WP-07)
+        self._locks: dict[tuple, threading.Lock] = defaultdict(threading.Lock)
+        self._locks_guard = threading.Lock()
+
+    # ---------- step 1: durable source event ----------
+
+    def capture_event(self, namespace: str, scope: Scope, content: str, source_actor: SourceActor, source_type: str,
+                     occurred_at: datetime, idempotency_key: str) -> Ack:
+        w = self.store.record_event(namespace, scope, uuid.uuid4(), occurred_at, SourceActor(source_actor).value,
+                                    source_type, content, idempotency_key=f"event:{idempotency_key}")
+        return Ack(True, "event_only", event_id=w.record_id, extraction_pending=self.reasoner is None,
+                   detail="no reasoner configured: extraction pending" if self.reasoner is None else "")
+
+    # ---------- explicit remember ----------
+
+    def remember(self, namespace: str, st: Statement, idempotency_key: str) -> Ack:
+        ev = self.capture_event(namespace, st.scope, st.content, st.source_actor, st.source_type, st.occurred_at,
+                               idempotency_key)
+        rec = self._record(namespace, st, ev.event_id)
+        key = (namespace, st.scope, st.assertion.subject, st.assertion.predicate) if st.assertion else None
+        with self._lock(key):
+            try:
+                ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
+            except Resurrection:
+                return Ack(False, "deleted", memory_id=str(rec.id), event_id=ev.event_id,
+                           indexing=IndexingStatus.purged, detail="this capture was deleted; it is not recreated")
+        ack.event_id = ev.event_id
+        if ack.committed and ack.memory_id and self.store.is_tombstoned(ack.memory_id):
+            return Ack(False, "deleted", memory_id=ack.memory_id, event_id=ev.event_id,
+                       indexing=IndexingStatus.purged, detail="this capture was deleted; it is not recreated")
+        ack.indexing = self._index_now([ack.memory_id] + ack.superseded + ack.disputed_with, namespace)
+        return ack
+
+    def _record(self, namespace: str, st: Statement, event_id: str, n: int = 0) -> MemoryRecord:
+        status = epistemic_for(st)
+        now = datetime.now(timezone.utc)
+        return MemoryRecord(
+            id=uuid.uuid5(_ID_NS, f"{namespace}|{event_id}|{n}"), record_version=1, namespace=namespace,
+            scope=st.scope, kind=st.kind, content=st.content, entity_refs=st.entities, tags=st.tags,
+            event_time=st.occurred_at, recorded_time=now, valid_from=st.valid_from,
+            provenance={"source_actor": st.source_actor, "source_type": st.source_type,
+                        "source_event_ids": [event_id], "evidence_excerpt": st.evidence},
+            epistemic_status=status,
+            confidence=st.confidence if st.confidence is not None else min(1.0, 0.3 + 0.2 * AUTHORITY[status]),
+            importance=st.importance, salience=st.importance, access={"access_count": 0},
+            lifecycle=Lifecycle.active if status != EpistemicStatus.hypothetical else Lifecycle.candidate,
+            revision={}, indexing={"content_version": 1, "status": "pending"},
+            retention={"sensitivity": "normal", "protected": False}, attribution=st.attribution,
+            assertion=st.assertion)
+
+    def _resolve_and_commit(self, ns: str, st: Statement, rec: MemoryRecord, key: str) -> Ack:
+        a = rec.assertion
+        if a is None or rec.attribution.mode != AttributionMode.direct:
+            w = self.store.create_memory(rec, idempotency_key=key)  # attributed content never competes with facts
+            return Ack(True, "replayed" if w.replayed else "non_assertive", w.record_id, w.version)
+        peers = [r for r in self.store.find_by_key(ns, st.scope, None, a.predicate)
+                 if r.lifecycle in OPEN and r.attribution.mode == AttributionMode.direct and r.assertion]
+        same_key = [r for r in peers if r.assertion.subject == a.subject]
+        rivals = [r for r in same_key if r.assertion.qualifier == a.qualifier]
+        if not rivals:
+            w = self.store.create_memory(rec, idempotency_key=key)
+            how = ("refinement" if same_key else "different_subject" if peers else "new")
+            return Ack(True, "replayed" if w.replayed else how, w.record_id, w.version)
+        if dup := [r for r in rivals if _same_value(r.assertion, a)]:
+            return Ack(True, "duplicate", str(dup[0].id), dup[0].record_version, detail="already known; not re-stored")
+        new_auth = AUTHORITY[rec.epistemic_status]
+        old_auth = max(AUTHORITY[r.epistemic_status] for r in rivals)
+        if new_auth < old_auth:  # a weaker source never silently overwrites a stronger one
+            new = rec.model_copy(update={"lifecycle": Lifecycle.disputed,
+                                         "revision": rec.revision.model_copy(update={"contradicts": [r.id for r in rivals]})})
+            w = self.store.commit_memories(ns, [new], [], idempotency_key=key)
+            return Ack(True, "replayed" if w.replayed else "low_authority_disputed", w.record_id, w.version,
+                       disputed_with=[str(r.id) for r in rivals], question=self._question(a, rivals),
+                       detail="kept the stronger existing assertion active")
+        if st.change in (RevisionKind.correction, RevisionKind.change_over_time):
+            return self._supersede(ns, rec, rivals, st.change, key)
+        new = rec.model_copy(update={"lifecycle": Lifecycle.disputed,
+                                     "revision": rec.revision.model_copy(update={"contradicts": [r.id for r in rivals]})})
+        olds = [(r.model_copy(update={"lifecycle": Lifecycle.disputed, "revision": r.revision.model_copy(
+            update={"contradicts": list(dict.fromkeys(r.revision.contradicts + [rec.id]))})}), r.record_version)
+            for r in rivals]
+        w = self.store.commit_memories(ns, [new], olds, idempotency_key=key)
+        return Ack(True, "replayed" if w.replayed else "unresolved", w.record_id, w.version,
+                   disputed_with=[str(r.id) for r in rivals], question=self._question(a, rivals))
+
+    @staticmethod
+    def _question(a: AssertionKey, rivals: list[MemoryRecord]) -> str:
+        vals = "; ".join(sorted({("not " if r.assertion.negated else "") + r.assertion.value for r in rivals}))
+        new = ("not " if a.negated else "") + a.value
+        q = f" ({a.qualifier})" if a.qualifier else ""
+        return f"For {a.subject} {a.predicate}{q}: is it '{new}' now, or still '{vals}'? Is one of them a correction?"
+
+    def _supersede(self, ns: str, new: MemoryRecord, olds: list[MemoryRecord], kind: RevisionKind, key: str,
+                   expected: dict[str, int] | None = None) -> Ack:
+        until = new.valid_from or new.event_time
+        new = new.model_copy(update={
+            "revision": new.revision.model_copy(update={"supersedes": [o.id for o in olds], "kind": kind}),
+            "provenance": new.provenance.model_copy(update={"source_memory_ids": [o.id for o in olds]}),
+            "valid_from": new.valid_from or (until if kind == RevisionKind.change_over_time else None)})
+        updates = []
+        for o in olds:
+            upd = {"lifecycle": Lifecycle.superseded,
+                   "revision": o.revision.model_copy(update={"superseded_by": new.id, "kind": kind})}
+            if kind == RevisionKind.change_over_time:
+                upd["valid_to"] = max(until, o.valid_from) if o.valid_from else until
+            updates.append((o.model_copy(update=upd), (expected or {}).get(str(o.id), o.record_version)))
+        w = self.store.commit_memories(ns, [new], updates, idempotency_key=key)
+        return Ack(True, "replayed" if w.replayed else kind.value, w.record_id, w.version,
+                   superseded=[str(o.id) for o in olds])
+
+    # ---------- explicit correction of a known record ----------
+
+    def correct(self, namespace: str, scopes: list[Scope], memory_id: str, content: str, expected_version: int,
+                idempotency_key: str, value: str | None = None, kind: RevisionKind = RevisionKind.correction,
+                source_actor: SourceActor = SourceActor.user, evidence: str | None = None,
+                occurred_at: datetime | None = None) -> Ack:
+        """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place."""
+        old = self.store.get_memory(namespace, scopes, memory_id)
+        if old is None:
+            from humanai.graph import NotFound
+            raise NotFound(str(memory_id))
+        when = occurred_at or datetime.now(timezone.utc)
+        assertion = old.assertion.model_copy(update={"value": value}) if old.assertion and value else old.assertion
+        st = Statement(content=content, scope=old.scope, occurred_at=when, kind=old.kind, source_actor=source_actor,
+                       source_type="correction", attribution=old.attribution, assertion=assertion, change=kind,
+                       evidence=evidence, entities=old.entity_refs, tags=old.tags, importance=old.importance)
+        ev = self.capture_event(namespace, old.scope, content, source_actor, "correction", when, idempotency_key)
+        rec = self._record(namespace, st, ev.event_id)
+        with self._lock((namespace, old.scope, assertion.subject, assertion.predicate) if assertion else None):
+            if AUTHORITY[rec.epistemic_status] < AUTHORITY[old.epistemic_status]:
+                ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
+            else:
+                ack = self._supersede(namespace, rec, [old], kind, f"mem:{idempotency_key}",
+                                      expected={str(old.id): expected_version})
+        ack.event_id = ev.event_id
+        for mid in [ack.memory_id] + ack.superseded:
+            self._invalidate(namespace, mid)
+        ack.indexing = self._index_now([ack.memory_id] + ack.superseded + ack.disputed_with, namespace)
+        return ack
+
+    # ---------- deletion ----------
+
+    def delete(self, namespace: str, memory_id: str, idempotency_key: str) -> Ack:
+        """Hide immediately (canonical node removed + tombstone, source text scrubbed, one transaction),
+        then purge derived rows and registered caches. A failed purge is reported, never hidden."""
+        w = self.store.delete_memory(namespace, str(memory_id), idempotency_key=f"del:{idempotency_key}")
+        purged = IndexingStatus.pending
+        detail = "canonical deleted; vector purge pending (projector will apply the delete event)"
+        if self.index is not None:
+            from humanai.projector import PROJECTION_LOCK
+            try:
+                with PROJECTION_LOCK:
+                    self.index.delete(str(memory_id))
+                purged, detail = IndexingStatus.purged, "canonical deleted; vector rows purged"
+            except Exception as e:
+                detail = f"canonical deleted; vector purge failed ({type(e).__name__}: {e}); projector will retry"
+        self._invalidate(namespace, str(memory_id))
+        return Ack(True, "deleted", str(memory_id), w.version, indexing=purged, detail=detail)
+
+    # ---------- reads used by acknowledgements and tests ----------
+
+    def indexing_status(self, namespace: str, memory_id: str) -> IndexingStatus:
+        rec = self.store.get_memories(namespace, list(Scope), [memory_id]).get(str(memory_id))
+        if rec is None:
+            return IndexingStatus.purged if self.store.is_tombstoned(memory_id) else IndexingStatus.pending
+        if self.index is None:
+            return IndexingStatus.pending
+        try:
+            got = self.index.indexed_versions([str(memory_id)]).get(str(memory_id))
+        except Exception:
+            return IndexingStatus.failed
+        return IndexingStatus.indexed if got == rec.record_version else IndexingStatus.pending
+
+    def history(self, namespace: str, scopes: list[Scope], memory_id: str) -> list[MemoryRecord]:
+        """Revision lineage oldest -> newest through supersedes/superseded_by links."""
+        start = self.store.get_memory(namespace, scopes, memory_id)
+        if start is None:
+            return []
+        chain, seen = [start], {start.id}
+        cur = start
+        while cur.revision.supersedes:
+            prev = self.store.get_memory(namespace, scopes, cur.revision.supersedes[0])
+            if prev is None or prev.id in seen:
+                break
+            chain.insert(0, prev)
+            seen.add(prev.id)
+            cur = prev
+        cur = start
+        while cur.revision.superseded_by:
+            nxt = self.store.get_memory(namespace, scopes, cur.revision.superseded_by)
+            if nxt is None or nxt.id in seen:
+                break
+            chain.append(nxt)
+            seen.add(nxt.id)
+            cur = nxt
+        return chain
+
+    def current(self, namespace: str, scope: Scope, subject: str, predicate: str,
+                qualifier: str | None = None) -> list[MemoryRecord]:
+        """Active direct assertions for a key; a qualified situation falls back to the general value."""
+        recs = [r for r in self.store.find_by_key(namespace, scope, subject, predicate)
+                if r.lifecycle in (Lifecycle.active, Lifecycle.disputed) and r.attribution.mode == AttributionMode.direct]
+        exact = [r for r in recs if r.assertion.qualifier == qualifier]
+        return exact or [r for r in recs if r.assertion.qualifier is None]
+
+    # ---------- helpers ----------
+
+    def _lock(self, key):
+        if key is None:
+            return threading.Lock()  # nothing to serialize
+        with self._locks_guard:
+            return self._locks[key]
+
+    def _invalidate(self, namespace: str, memory_id: str | None) -> None:
+        if memory_id:
+            for fn in self.invalidators:
+                fn(namespace, memory_id)
+
+    def _index_now(self, ids: list[str | None], namespace: str) -> IndexingStatus:
+        """Explicit captures are indexed in the foreground when an index is attached; the outbox event
+        is then a no-op for the projector (version guard). Returns the primary record's status."""
+        ids = [i for i in ids if i]
+        if not ids or self.index is None or self.embedder is None:
+            return IndexingStatus.pending
+        from humanai.projector import PROJECTION_LOCK, build_rows
+        try:
+            recs = self.store.get_memories(namespace, list(Scope), ids)
+            with PROJECTION_LOCK:
+                self.index.upsert_many([(str(r.id), r.record_version, build_rows(self.s, r, self.embedder))
+                                        for r in recs.values()])
+        except Exception:
+            return IndexingStatus.failed  # canonical commit stands; the projector retries from the outbox
+        return self.indexing_status(namespace, ids[0])

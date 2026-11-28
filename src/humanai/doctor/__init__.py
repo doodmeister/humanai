@@ -190,39 +190,64 @@ def _live_net(ctx: Ctx) -> Result:
     return PASS, f"listening only on {sorted(set(listening))}; no non-loopback connections"
 
 
-@check("graph schema + versioned write/outbox/tombstone", live=True)
+@check("graph schema", live=True)
 def _live_graph(ctx: Ctx) -> Result:
-    from datetime import datetime, timezone
-
-    from humanai.contracts import MemoryRecord
-    from humanai.graph import LATEST, GraphStore, VersionConflict, schema_report
+    from humanai.graph import LATEST, GraphStore, schema_report
 
     with GraphStore.open(ctx.s, ctx.layout) as g:
-        ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
         v, miss_c, miss_i = schema_report(g.driver, g.database)
-        if v != LATEST or miss_c or miss_i:
-            return FAIL, f"schema v{v} (want {LATEST}); missing constraints {sorted(miss_c)}, indexes {sorted(miss_i)}"
-        now = datetime.now(timezone.utc)
-        rec = MemoryRecord(
-            id=uuid.uuid4(), record_version=1, namespace=ctx.namespace, scope="session", kind="working",
-            content="doctor probe", event_time=now, recorded_time=now,
-            provenance={"source_actor": "system", "source_type": "doctor"}, epistemic_status="observed",
-            confidence=1, importance=0, salience=0, access={"access_count": 0}, lifecycle="active", revision={},
-            indexing={"content_version": 1, "status": "pending"}, retention={"sensitivity": "normal", "protected": False})
-        w = g.create_memory(rec, idempotency_key="doctor")
-        if not g.create_memory(rec, idempotency_key="doctor").replayed:
-            return FAIL, "idempotency key did not replay"
+    if v != LATEST or miss_c or miss_i:
+        return FAIL, f"schema v{v} (want {LATEST}); missing constraints {sorted(miss_c)}, indexes {sorted(miss_i)}"
+    return PASS, f"schema v{v}: all constraints and indexes present"
+
+
+@check("memory store/retrieve/delete", live=True)
+def _live_memory(ctx: Ctx) -> Result:
+    """Through the single write door (capture): remember, replay, retrieve, stale correction, delete."""
+    from datetime import datetime, timezone
+
+    from humanai.capture import CaptureService, Statement
+    from humanai.contracts import AssertionKey
+    from humanai.embedding import EmbeddingUnavailable, shared
+    from humanai.graph import GraphStore, VersionConflict
+    from humanai.vector import VectorIndex, reject_stale
+
+    try:
+        emb = shared(ctx.s, ctx.layout)
+    except EmbeddingUnavailable as e:
+        return FAIL, f"embeddings unavailable: {e}"
+    with GraphStore.open(ctx.s, ctx.layout) as g:
+        idx = VectorIndex.open_current(ctx.s, ctx.layout, emb.version, emb.dim)
+        cap = CaptureService(ctx.s, g, idx, emb)
+        ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+        ctx.residue(lambda: [f"{n} vector row(s) left" for n in
+                             [idx._t().count_rows(f"namespace = '{ctx.namespace}'")] if n])
+        st = Statement(content="doctor probe: the preflight prefers green checkmarks", scope="session",
+                       occurred_at=datetime.now(timezone.utc), source_actor="system", source_type="doctor",
+                       assertion=AssertionKey(subject="doctor", predicate="prefers", value="green checkmarks"))
+        a = cap.remember(ctx.namespace, st, "doctor-probe")
+        if not a.committed or a.indexing != "indexed":
+            return FAIL, f"remember not acknowledged as committed+indexed: {a}"
+        if cap.remember(ctx.namespace, st, "doctor-probe").memory_id != a.memory_id:
+            return FAIL, "replayed capture created a second record"
+        q = emb.embed(["what does the preflight prefer?"], query=True)[0]
+        hits = reject_stale(g, ctx.namespace, ["session"], idx.search(q, ctx.namespace, ["session"], 3).candidates)
+        if a.memory_id not in [str(c.record_id) for c, _ in hits.accepted]:
+            return FAIL, "stored memory not retrieved by a paraphrased query"
         try:
-            g.update_memory(rec, expected_version=0)
-            return FAIL, "stale expected_version was accepted"
+            cap.correct(ctx.namespace, ["session"], a.memory_id, "stale", expected_version=a.version + 5,
+                        idempotency_key="doctor-stale", source_actor="system")
+            return FAIL, "correction at a stale version was accepted"
         except VersionConflict:
             pass
-        d = g.delete_memory(ctx.namespace, rec.id)
-        if g.get_memory(ctx.namespace, ["session"], rec.id) is not None or not g.is_tombstoned(rec.id):
-            return FAIL, "deleted record still readable or no tombstone"
-        g.ack_outbox([w.outbox_seq, d.outbox_seq])  # never projected; nothing for the projector to do
-    return PASS, f"schema v{v}; write+outbox seq {w.outbox_seq}, key replay, version conflict, tombstone OK"
-
+        d = cap.delete(ctx.namespace, a.memory_id, "doctor-probe")
+        gone = (g.get_memory(ctx.namespace, ["session"], a.memory_id) is None and g.is_tombstoned(a.memory_id)
+                and a.memory_id not in [c.record_id for c in idx.search(q, ctx.namespace, ["session"], 3).candidates])
+        if not gone or d.indexing != "purged":
+            return FAIL, f"delete did not hide+purge: {d}"
+        if cap.remember(ctx.namespace, st, "doctor-probe").resolution != "deleted":
+            return FAIL, "replayed capture resurrected a deleted memory"
+    return PASS, "remember (indexed) -> replay -> paraphrase retrieval -> stale correction refused -> delete purged"
 
 def g_count(ctx: Ctx) -> int:
     from humanai.graph import GraphStore
@@ -237,7 +262,6 @@ def _not_built(what: str, packet: str) -> Callable[[Ctx], Result]:
 
 check("daemon up, source hash matches", live=True)(
     lambda ctx: (WARN, f"daemon not built yet (WP-07); source hash on disk {source_hash()}"))
-check("memory store/retrieve/delete", live=True)(_not_built("capture + retrieval round trip", "WP-05/WP-06"))
 @check("embedding + vector index health", live=True)
 def _live_vector(ctx: Ctx) -> Result:
     from humanai.embedding import EmbeddingUnavailable, shared

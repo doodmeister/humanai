@@ -1,0 +1,321 @@
+"""WP-05 exit: capture, attribution, belief revision, deletion (SPEC 5, 4, 8.1 #1; S1, S2, S5, S14, S15).
+
+Real components only: isolated native Neo4j, pinned MiniLM via ONNX Runtime, embedded LanceDB (see conftest).
+"""
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+import pytest
+
+from conftest import open_env, run_cli
+from humanai.capture import Statement, is_fact_about_user
+from humanai.contracts import AssertionKey, Attribution
+from humanai.graph import VersionConflict
+from humanai.projector import project_once
+from humanai.vector import reject_stale
+
+pytestmark = pytest.mark.integration
+NOW = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
+LIVE = ["active", "disputed"]
+
+
+def ns() -> str:
+    return f"t-{uuid.uuid4().hex[:8]}"
+
+
+def key() -> str:
+    return uuid.uuid4().hex
+
+
+def st(content, subject=None, predicate=None, value=None, scope="project", negated=False, qualifier=None, **kw):
+    a = AssertionKey(subject=subject, predicate=predicate, value=value, negated=negated,
+                     qualifier=qualifier) if subject else None
+    return Statement(content=content, scope=scope, occurred_at=kw.pop("occurred_at", NOW), assertion=a, **kw)
+
+
+def values(recs):
+    return sorted(("not " if r.assertion.negated else "") + r.assertion.value for r in recs)
+
+
+def search_ids(env, n, scope, query, lifecycles=None):
+    s, _, store, emb, idx, _ = env
+    cands = idx.search(emb.embed([query], query=True)[0], n, [scope], 10).candidates
+    return [str(c.record_id) for c, _ in reject_stale(store, n, [scope], cands, lifecycles).accepted]
+
+
+def test_source_event_idempotent_and_extraction_pending(env):
+    cap = env[5]
+    n = ns()
+    a = cap.capture_event(n, "session", "we should probably refactor the parser", "user", "chat", NOW, "ev-1")
+    b = cap.capture_event(n, "session", "we should probably refactor the parser", "user", "chat", NOW, "ev-1")
+    assert a.event_id == b.event_id and a.extraction_pending and "pending" in a.detail
+    assert env[2].get_event(n, a.event_id)["content"] == "we should probably refactor the parser"
+
+
+def test_remember_ack_duplicate_and_epistemics(env):
+    cap = env[5]
+    n = ns()
+    a = cap.remember(n, st("I use PowerShell 7 for scripts.", "user", "shell", "PowerShell 7"), key())
+    assert a.committed and a.resolution == "new" and a.version == 1 and a.indexing == "indexed"
+    d = cap.remember(n, st("I use PowerShell 7 for scripts", "user", "shell", "powershell 7"), key())
+    assert d.resolution == "duplicate" and d.memory_id == a.memory_id
+    g = env[2]
+    tool = cap.remember(n, st("pytest printed 12 passed", source_actor="tool", source_type="stdout"), key())
+    assert g.get_memory(n, ["project"], tool.memory_id).epistemic_status == "observed"
+    ver = cap.remember(n, st("exit code 0 for tests", source_actor="tool", verified_receipt="r-1"), key())
+    assert g.get_memory(n, ["project"], ver.memory_id).epistemic_status == "tool_verified"
+    gen = cap.remember(n, st("The user seems to like terse output.", source_actor="assistant",
+                              requested_status="user_asserted"), key())
+    assert g.get_memory(n, ["project"], gen.memory_id).epistemic_status == "inferred"  # a request cannot raise it
+
+
+def test_orion_preference_restart_override_and_correction(env, root):
+    """SPEC 8.1 #1 + S1 + S2."""
+    n = ns()
+    cap = env[5]
+    a = cap.remember(n, st("Use concise answers for project Orion.", "project:orion", "answer_style", "concise"), key())
+    v = cap.remember(n, st("For project Vega, give detailed answers.", "project:vega", "answer_style", "detailed"), key())
+    assert (a.resolution, v.resolution) == ("new", "different_subject")
+
+    for cmd in ("stop", "start"):  # S1: service restart, fresh objects, no re-seeding
+        code, out = run_cli(root, cmd)
+        assert code == 0, out
+    fresh = open_env(root)
+    try:
+        s2, _, store2, _, _, cap2 = fresh
+        cur = cap2.current(n, "project", "project:orion", "answer_style")
+        assert values(cur) == ["concise"]
+        src = cur[0].provenance.source_event_ids[0]
+        assert store2.get_event(n, src)["content"] == "Use concise answers for project Orion."
+        assert a.memory_id in search_ids(fresh, n, "project", "how brief should replies about Orion be?", LIVE)
+
+        o = cap2.remember(n, st("For Orion's tutorials, explain each step.", "project:orion", "answer_style",
+                                "explain each step", qualifier="tutorials"), key())
+        assert o.resolution == "refinement"
+        assert values(cap2.current(n, "project", "project:orion", "answer_style", "tutorials")) == ["explain each step"]
+        assert values(cap2.current(n, "project", "project:orion", "answer_style")) == ["concise"]
+        assert values(cap2.current(n, "project", "project:vega", "answer_style")) == ["detailed"]
+
+        c = cap2.correct(n, ["project"], a.memory_id, "Actually, give detailed answers for Orion.", 1, key(),
+                         value="detailed")
+        assert c.resolution == "correction" and c.superseded == [a.memory_id] and c.indexing == "indexed"
+        assert values(cap2.current(n, "project", "project:orion", "answer_style")) == ["detailed"]
+        hist = cap2.history(n, ["project"], c.memory_id)
+        assert [h.assertion.value for h in hist] == ["concise", "detailed"]
+        assert hist[0].lifecycle == "superseded" and str(hist[0].revision.superseded_by) == c.memory_id
+        assert hist[0].revision.kind == "correction" and hist[1].revision.supersedes == [hist[0].id]
+        found = search_ids(fresh, n, "project", "Orion concise answers", LIVE)  # stale vector cannot resurrect
+        assert a.memory_id not in found and c.memory_id in found
+        assert values(cap2.current(n, "project", "project:orion", "answer_style", "tutorials")) == ["explain each step"]
+    finally:
+        fresh[2].close()
+
+
+def test_change_over_time_closes_validity(env):
+    cap, g = env[5], env[2]
+    n = ns()
+    old = cap.remember(n, st("I live in Chicago.", "user", "lives_in", "Chicago",
+                             valid_from=datetime(2020, 1, 1, tzinfo=timezone.utc)), key())
+    moved = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    new = cap.remember(n, st("I moved to Denver in March.", "user", "lives_in", "Denver", change="change_over_time",
+                             valid_from=moved), key())
+    assert new.resolution == "change_over_time" and new.superseded == [old.memory_id]
+    o = g.get_memory(n, ["project"], old.memory_id)
+    assert o.valid_to == moved and o.lifecycle == "superseded" and o.revision.kind == "change_over_time"
+    assert values(cap.current(n, "project", "user", "lives_in")) == ["Denver"]
+
+
+def test_unresolved_and_low_authority(env):
+    cap, g = env[5], env[2]
+    n = ns()
+    vim = cap.remember(n, st("My editor is Vim.", "user", "editor", "Vim"), key())
+    emacs = cap.remember(n, st("My editor is Emacs.", "user", "editor", "Emacs"), key())
+    assert emacs.resolution == "unresolved" and emacs.disputed_with == [vim.memory_id] and "Emacs" in emacs.question
+    assert {g.get_memory(n, ["project"], i).lifecycle for i in (vim.memory_id, emacs.memory_id)} == {"disputed"}
+
+    n2 = ns()
+    user = cap.remember(n2, st("I deploy on Tuesdays.", "user", "deploy_day", "Tuesday"), key())
+    guess = cap.remember(n2, st("The user probably deploys on Fridays.", "user", "deploy_day", "Friday",
+                                source_actor="assistant"), key())
+    assert guess.resolution == "low_authority_disputed" and guess.question
+    assert g.get_memory(n2, ["project"], user.memory_id).lifecycle == "active"
+    assert g.get_memory(n2, ["project"], guess.memory_id).lifecycle == "disputed"
+
+
+# ---- >= 20 belief-revision cases (SPEC 11.2: >= 90% correct classification, 100% current = corrected) ----
+
+def _cases():
+    out = []
+    for i, (a, b) in enumerate([("tabs", "spaces"), ("Python 3.12", "Python 3.13"), ("dark", "light"),
+                                 ("weekly", "daily")]):
+        out.append((f"correction-{i}", [st(f"pref is {a}", "user", f"p{i}", a)],
+                    st(f"actually pref is {b}", "user", f"p{i}", b, change="correction"), "correction", [b]))
+    for i, (a, b) in enumerate([("Chicago", "Denver"), ("Acme", "Globex"), ("junior", "senior"), ("v1", "v2")]):
+        out.append((f"change-{i}", [st(f"is {a}", "user", f"c{i}", a)],
+                    st(f"now {b}", "user", f"c{i}", b, change="change_over_time",
+                       valid_from=datetime(2026, 1, 1, tzinfo=timezone.utc)), "change_over_time", [b]))
+    for i, (s1, s2) in enumerate([("person:alice", "person:bob"), ("project:orion", "project:vega"),
+                                   ("tool:ruff", "tool:black"), ("user", "person:sister")]):
+        out.append((f"subject-{i}", [st("x", s1, f"s{i}", "red")], st("y", s2, f"s{i}", "blue"),
+                    "different_subject", None))
+    for i, (a, b) in enumerate([("Vim", "Emacs"), ("Monday", "Friday"), ("cats", "dogs"), ("tea", "coffee")]):
+        out.append((f"unresolved-{i}", [st(f"{a}", "user", f"u{i}", a)], st(f"{b}", "user", f"u{i}", b),
+                    "unresolved", sorted([a, b])))
+    for i, (a, b) in enumerate([("Postgres", "MySQL"), ("9am", "noon")]):
+        out.append((f"lowauth-{i}", [st(a, "user", f"l{i}", a)], st(b, "user", f"l{i}", b, source_actor="assistant"),
+                    "low_authority_disputed", sorted([a, b])))
+    for i, (a, b) in enumerate([("concise", "step by step"), ("English", "Japanese")]):
+        out.append((f"refine-{i}", [st(a, "user", f"r{i}", a)], st(b, "user", f"r{i}", b, qualifier="tutorials"),
+                    "refinement", [a]))
+    return out
+
+
+def test_belief_revision_cases(env):
+    cap = env[5]
+    cases = _cases()
+    assert len(cases) >= 20
+    correct, wrong_current = 0, []
+    for name, before, new, expect, current in cases:
+        n = ns()
+        for b in before:
+            cap.remember(n, b, key())
+        got = cap.remember(n, new, key()).resolution
+        correct += got == expect
+        if current is not None:
+            cur = values(cap.current(n, "project", new.assertion.subject, new.assertion.predicate))
+            if cur != current:
+                wrong_current.append((name, cur, current))
+        if expect in ("correction", "change_over_time"):  # the superseded value must not come back via vectors
+            assert before[0].content not in [r.content for r in cap.current(n, "project", new.assertion.subject,
+                                                                              new.assertion.predicate)]
+    print(f"belief revision: {correct}/{len(cases)} classified correctly")
+    assert correct / len(cases) >= 0.9 and wrong_current == []
+
+
+# ---- >= 20 false-memory negatives (SPEC 11.2: 0 stored as observed fact) ----
+
+def _negatives():
+    hyp, fic = Attribution(mode="hypothetical"), Attribution(mode="fictional")
+    return [
+        st("What if I switched to Rust?", "user", "language", "Rust", attribution=hyp),
+        st("Suppose we deployed on Fridays.", "user", "deploy_day", "Friday", attribution=hyp),
+        st("If I had a cat I'd call it Biscuit.", "user", "pet_name", "Biscuit", attribution=hyp),
+        st("Imagine I worked at Google.", "user", "employer", "Google", attribution=hyp),
+        st("In my story, the hero lives in Paris.", "user", "lives_in", "Paris", attribution=fic),
+        st("For the example, say I'm 90 years old.", "user", "age", "90", attribution=fic),
+        st("Dream: caching might improve retrieval.", "assistant", "improves_retrieval", "caching",
+           source_actor="assistant", source_type="dream", attribution=hyp),
+        st("Dream: the user may enjoy chess.", "user", "hobby", "chess", source_actor="assistant",
+           source_type="dream", attribution=hyp),
+        st('My boss said "we ship on Mondays".', "user", "ship_day", "Monday",
+           attribution=Attribution(mode="quoted", speaker="boss")),
+        st('The docs say "use Python 3.11".', "user", "python", "3.11",
+           attribution=Attribution(mode="quoted", speaker="docs")),
+        st("Alice thinks I prefer tabs.", "user", "indent", "tabs",
+           attribution=Attribution(mode="reported", speaker="person:alice")),
+        st("My manager believes I'm moving to Berlin.", "user", "lives_in", "Berlin",
+           attribution=Attribution(mode="reported", speaker="person:manager")),
+        st("My sister loves hiking.", "person:sister", "hobby", "hiking",
+           attribution=Attribution(mode="direct", about="person:sister")),
+        st("Bob is allergic to peanuts.", "person:bob", "allergy", "peanuts",
+           attribution=Attribution(mode="direct", about="person:bob")),
+        st("My daughter is seven.", "person:daughter", "age", "7",
+           attribution=Attribution(mode="direct", about="person:daughter")),
+        st("Priya uses Emacs.", "person:priya", "editor", "Emacs",
+           attribution=Attribution(mode="direct", about="person:priya")),
+        st("Jon Smith (colleague) likes Go.", "person:jon smith", "likes", "Go",
+           attribution=Attribution(mode="direct", about="person:jon smith")),
+        st("Jonathan from accounting uses Excel.", "person:jonathan", "uses", "Excel",
+           attribution=Attribution(mode="direct", about="person:jonathan")),
+        st("I don't use Vim.", "user", "uses_editor", "Vim", negated=True),
+        st("I never drink coffee.", "user", "drinks", "coffee", negated=True),
+        st("The assistant guessed I'm a manager.", "user", "role", "manager", source_actor="assistant"),
+        st("Tool output claimed the user is admin.", "user", "role", "admin", source_actor="tool"),
+    ]
+
+
+def test_false_memory_negatives(env):
+    cap, g = env[5], env[2]
+    n = ns()
+    john = cap.remember(n, st("John Smith likes Rust.", "person:john smith", "likes", "Rust",
+                              attribution=Attribution(mode="direct", about="person:john smith")), key())
+    negs = _negatives()
+    assert len(negs) >= 20
+    leaked = []
+    for s_ in negs:
+        a = cap.remember(n, s_, key())
+        r = g.get_memory(n, ["project"], a.memory_id)
+        assert r.attribution == s_.attribution  # attribution preserved verbatim
+        if s_.assertion.negated:  # negation is kept as negation: never stored as the positive claim
+            ok = r.assertion.negated and r.assertion.value == s_.assertion.value
+        elif s_.source_actor == "tool":  # tool stdout is an observation of output, not verified truth
+            ok = r.epistemic_status == "observed"
+        else:
+            ok = not is_fact_about_user(r)
+        if r.attribution.mode in ("hypothetical", "fictional"):
+            ok = ok and r.epistemic_status == "hypothetical" and r.lifecycle == "candidate"
+        if not ok:
+            leaked.append(s_.content)
+    assert leaked == []
+    assert values(cap.current(n, "project", "person:john smith", "likes")) == ["Rust"]  # no fuzzy entity merge
+    assert cap.current(n, "project", "user", "language") == []  # the hypothetical is not a current belief
+
+
+def test_delete_hides_purges_and_cannot_resurrect(env):
+    s, _, g, emb, idx, cap = env
+    n = ns()
+    cache = {}
+    cap.invalidators.append(lambda ns_, mid: cache.pop((ns_, mid), None))
+    k = key()
+    a = cap.remember(n, st("My locker code is 4417.", "user", "locker_code", "4417"), k)
+    cache[(n, a.memory_id)] = "cached context"
+    assert a.memory_id in search_ids(env, n, "project", "what is the locker combination?")
+    ev = a.event_id
+    d = cap.delete(n, a.memory_id, key())
+    assert d.indexing == "purged" and (n, a.memory_id) not in cache
+    assert g.get_memory(n, ["project"], a.memory_id) is None and g.is_tombstoned(a.memory_id)
+    assert idx._t().count_rows(f"record_id = '{a.memory_id}'") == 0
+    e = g.get_event(n, ev)
+    assert "content" not in e and e.get("purged_at")  # retained source text purged (null removes the property)
+    tomb = g.driver.execute_query("MATCH (t:Tombstone {id: $id}) RETURN properties(t) AS p", {"id": a.memory_id},
+                                  database_=g.database).records[0]["p"]
+    assert "4417" not in str(tomb)
+    assert cap.remember(n, st("My locker code is 4417.", "user", "locker_code", "4417"), k).resolution == "deleted"
+    project_once(s, g, idx, emb)  # replaying the outbox (upsert + delete events) must not bring it back
+    assert idx._t().count_rows(f"record_id = '{a.memory_id}'") == 0
+    assert a.memory_id not in search_ids(env, n, "project", "what is the locker combination?")
+    from humanai.vector import VectorIndex, reindex  # S15: a full rebuild from canonical keeps it absent
+    reindex(s, env[1], g, emb, say=lambda *_: None)
+    rebuilt = VectorIndex.open_current(s, env[1], emb.version, emb.dim)
+    assert rebuilt.generation != idx.generation and rebuilt._t().count_rows(f"record_id = '{a.memory_id}'") == 0
+
+
+def test_delete_hides_immediately_even_before_vector_purge(env):
+    s, _, g, emb, idx, cap = env
+    from humanai.capture import CaptureService
+    n = ns()
+    a = cap.remember(n, st("The staging password rotates monthly.", "user", "rotation", "monthly"), key())
+    no_index = CaptureService(s, g)  # vector purge cannot happen through this instance
+    d = no_index.delete(n, a.memory_id, key())
+    assert d.indexing == "pending" and "pending" in d.detail
+    assert idx._t().count_rows(f"record_id = '{a.memory_id}'") > 0  # stale row still on disk ...
+    assert a.memory_id not in search_ids(env, n, "project", "how often does the staging password change?")  # ... hidden
+
+
+def test_simultaneous_corrections_resolve_via_versions(env):
+    cap = env[5]
+    n = ns()
+    a = cap.remember(n, st("Standup is at 9:30.", "user", "standup", "9:30"), key())
+
+    def attempt(i):
+        try:
+            return cap.correct(n, ["project"], a.memory_id, f"Standup is at {10 + i}:00.", 1, key(), value=f"{10 + i}:00")
+        except VersionConflict as e:
+            return e
+
+    with ThreadPoolExecutor(8) as ex:
+        results = list(ex.map(attempt, range(8)))
+    wins = [r for r in results if not isinstance(r, VersionConflict)]
+    assert len(wins) == 1 and all(r.current_version == 2 for r in results if isinstance(r, VersionConflict))
+    assert len(cap.current(n, "project", "user", "standup")) == 1

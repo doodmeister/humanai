@@ -109,10 +109,40 @@ class Access(Contract):
     access_count: int = Field(ge=0)
 
 
+class RevisionKind(StrEnum):
+    correction = "correction"  # the earlier value was wrong
+    change_over_time = "change_over_time"  # the earlier value was true until valid_to
+
+
 class Revision(Contract):
     supersedes: list[UUID] = []
     superseded_by: UUID | None = None
+    kind: RevisionKind | None = None  # why this record was superseded / supersedes
     contradicts: list[UUID] = []
+
+
+class AttributionMode(StrEnum):
+    direct = "direct"  # the source asserts it as true
+    quoted = "quoted"  # the source repeats someone's words
+    reported = "reported"  # the source reports what someone else believes/said, paraphrased
+    hypothetical = "hypothetical"  # "what if", plans, simulations, dream output
+    fictional = "fictional"  # stories, examples, role-play
+
+
+class Attribution(Contract):
+    """Who holds the content and how: never lost between capture and recall (SPEC 5)."""
+    mode: AttributionMode
+    speaker: str | None = None  # who said it, for quoted/reported
+    about: NonEmpty = "user"  # whose fact it is: "user", "assistant", or another entity
+
+
+class AssertionKey(Contract):
+    """Structured key for belief revision: same subject+predicate+qualifier compete; others coexist."""
+    subject: NonEmpty
+    predicate: NonEmpty
+    value: NonEmpty
+    negated: bool = False
+    qualifier: str | None = None  # narrower situation, e.g. "tutorials"; a qualified value overrides, not erases
 
 
 class Indexing(Contract):
@@ -130,7 +160,7 @@ class Retention(Contract):
 
 
 class MemoryRecord(Contract):
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     id: UUID
     schema_version: Literal[1] = 1
     record_version: int = Field(ge=1)
@@ -156,9 +186,14 @@ class MemoryRecord(Contract):
     revision: Revision
     indexing: Indexing
     retention: Retention
+    attribution: Attribution
+    assertion: AssertionKey | None = None
 
     @model_validator(mode="after")
     def _check(self) -> MemoryRecord:
+        if (self.attribution.mode in (AttributionMode.hypothetical, AttributionMode.fictional)
+                and self.epistemic_status != EpistemicStatus.hypothetical):
+            raise ValueError(f"{self.attribution.mode} content must have epistemic_status hypothetical")
         if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
             raise ValueError("valid_to precedes valid_from")
         if self.id in self.revision.supersedes or self.id in self.revision.contradicts:

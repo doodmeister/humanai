@@ -22,7 +22,7 @@ def memory(**kw):
         epistemic_status="user_asserted", confidence=0.9, importance=0.5, salience=0.5,
         access={"access_count": 0}, lifecycle="active", revision={},
         indexing={"content_version": 1, "status": "pending"},
-        retention={"sensitivity": "normal", "protected": False},
+        retention={"sensitivity": "normal", "protected": False}, attribution={"mode": "direct"},
     )
     d.update(kw)
     return c.MemoryRecord(**d)

@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from .cognition import PendingRequest, PublicationState, TaskState
-from .core import (Contract, EvidenceId, Goal, GoalStatus, IndexingStatus, MemoryKind,
+from .core import (AssertionKey, Attribution, Contract, EvidenceId, Goal, GoalStatus, IndexingStatus, MemoryKind,
                    MemoryRecord, NonEmpty, Scope, SourceActor, UtcDatetime)
 
 
@@ -114,10 +114,12 @@ class ExperienceEvent(Contract):
     scope: Scope | None = None
     evidence: str | None = None
     tags: list[str] = []
+    attribution: Attribution | None = None  # None = direct statement by source_actor about the user
+    assertion: AssertionKey | None = None  # structured key enables belief revision for explicit capture
 
 
 class ExperienceRecordIn(Contract):
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     event: ExperienceEvent
     idempotency_key: NonEmpty
 

@@ -151,14 +151,18 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: cognition, MCP, daemon.
 
 ### WP-07 Daemon, API, CLI, client profiles
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-06
 Owns: `src/humanai/daemon`, `src/humanai/api`, `src/humanai/cli`, `src/humanai/auth`, `tests/daemon`
 Spec: 3 (process model, entrypoints), 9 (client profile auth)
 Scenarios: S1 (restart through daemon), S14, S20
 Deliver: single daemon owning vector handles and workers; loopback authenticated HTTP/SSE; client profiles and revocable tokens; CLI entrypoints (`serve`, `status`, `pause`, `resume`, `chat`, `reindex`, `doctor`) as thin clients; duplicate-owner detection; graceful drain on shutdown (called by `off`), per-process CPU/RAM in `status`; idle tracker and idle auto-shutdown (SPEC 3.3) using hold conditions supplied by the ledger and goals packets; shutdown reason and cold-start time in `status`.
 Exit: with a short idle window and a controlled clock the daemon and app-owned Neo4j stop only when no hold condition applies, and a user-managed Neo4j is untouched; graceful drain records in-flight work as interrupted; idle CPU is near zero; two clients from different working directories reach one daemon with one vector owner; revoked token gets `unauthenticated`; second daemon fails cleanly; stopping one client leaves the other working.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/daemon -q` -> 0 failed. Unit (controlled clock): idle tracker stops only when the window has elapsed with no counted activity and every hold (in-flight work, outbox backlog, registered ledger/goal holds) is clear; `status`/health calls and background work do not count as activity; drain records unfinished work as interrupted; profile store keeps only token hashes, token files user-only, revoked/missing/unknown token -> `unauthenticated`, scope arguments only narrow. Integration on isolated installs (root with a space, `ü`, `漢`; free ports; real Neo4j + MiniLM + LanceDB): `start` launches Neo4j then the daemon (registered, loopback, authenticated) and `status` shows daemon pid, source hash, cold-start times (neo4j ready, embedding loaded, daemon ready), per-process CPU/RSS and the single vector owner; two CLI clients from different working directories (one with a space and non-ASCII) reach the same daemon pid and vector owner pid; `experience_record` -> `stop`/`start` -> `context_get` recalls it with its source event (S1 through the daemon); replayed idempotency key returns the original ids and a stale `expected_version` returns the `version_conflict` envelope with the current version (S14); a revoked profile's token gets `unauthenticated`; a second `serve` exits nonzero naming the owner with no new process; two SSE subscribers, one killed, the other keeps receiving and the API keeps answering; idle daemon CPU < 2% over 5 s; `stop` drains and records the shutdown reason; with `idle_shutdown_minutes` set short the daemon and owned Neo4j stop by themselves (reason `idle`, state stays `on`), and in an external-Neo4j install the daemon idles out while the user-managed Neo4j keeps running.
+2. `uv run pytest tests/lifecycle -q` (from PowerShell), `uv run pytest tests/contracts tests/graph tests/vector -q`, `uv run pytest tests/capture -q`, `uv run pytest tests/retrieval -q` -> 0 failed each (lifecycle `start` now also launches the daemon; doctor probes go through the daemon API).
+3. `powershell -NoProfile -ExecutionPolicy Bypass -File scriptsootstrap.ps1 -SkipSync` -> 0 fail; `uv run humanai start; uv run humanai status; uv run humanai doctor --live; uv run humanai off; uv run humanai on` -> status shows the daemon; doctor `N pass, 0 fail, N warn` with "daemon up, source hash matches", "client token file permissions", "service loopback-only" and "projection lag" passing; `off` -> `owned processes remaining: 0`, `owned ports listening: 0`.
 Non-goals: MCP protocol, cognition.
 
 ### WP-08 MCP bridge and client registration

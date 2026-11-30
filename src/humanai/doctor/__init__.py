@@ -201,102 +201,105 @@ def _live_graph(ctx: Ctx) -> Result:
     return PASS, f"schema v{v}: all constraints and indexes present"
 
 
+@check("daemon up, source hash matches", live=True)
+def _live_daemon(ctx: Ctx) -> Result:
+    from humanai.daemon.client import ApiCallError, DaemonDown, call
+    try:
+        st = call(ctx.layout, "GET", "/v1/status", timeout=ctx.s.daemon.client_timeout_seconds)
+    except (DaemonDown, ApiCallError) as e:
+        return FAIL, f"{e}; run `humanai start`"
+    disk = source_hash()
+    if st["source_hash"] != disk:
+        return FAIL, (f"stale daemon pid {st['pid']} runs source {st['source_hash']}, disk has {disk}; "
+                      "run `humanai stop` then `humanai start`")
+    return PASS, f"pid {st['pid']} on {ctx.s.daemon.host}:{st['port']}, source {disk}, vector owner pid {st['vector_owner_pid']}"
+
+
+def _api(ctx: Ctx, method: str, path: str, body: dict | None = None):
+    """Call the daemon as doctor's temporary probe profile (namespace = ctx.namespace, removed at cleanup)."""
+    from humanai.auth import ProfileStore
+    from humanai.contracts import ClientKind, Scope
+    from humanai.daemon.client import call
+    if not hasattr(ctx, "probe"):
+        store = ProfileStore(ctx.s, ctx.layout)
+        p, _ = store.create(ClientKind.cli, ctx.namespace, list(Scope), ["operator"], label="doctor-probe")
+        ctx.probe = (str(p.profile_id), store.read_token(str(p.profile_id)))
+        ctx.cleanup(lambda: store.remove(ctx.probe[0]))
+        ctx.residue(lambda: ["doctor probe profile left"] if store.get(ctx.probe[0]) else [])
+    return call(ctx.layout, method, path, body, token=ctx.probe[1], timeout=ctx.s.daemon.client_timeout_seconds)
+
+
+def _err(fn) -> dict:
+    from humanai.daemon.client import ApiCallError
+    try:
+        return {"ok": fn()}
+    except ApiCallError as e:
+        return e.body
+
+
 @check("memory store/retrieve/delete", live=True)
 def _live_memory(ctx: Ctx) -> Result:
-    """Through the single write door (capture): remember, replay, retrieve, stale correction, delete."""
-    from datetime import datetime, timezone
-
-    from humanai.capture import CaptureService, Statement
-    from humanai.contracts import AssertionKey
-    from humanai.embedding import EmbeddingUnavailable, shared
-    from humanai.graph import GraphStore, VersionConflict
-    from humanai.vector import VectorIndex, reject_stale
-
-    try:
-        emb = shared(ctx.s, ctx.layout)
-    except EmbeddingUnavailable as e:
-        return FAIL, f"embeddings unavailable: {e}"
-    with GraphStore.open(ctx.s, ctx.layout) as g:
-        idx = VectorIndex.open_current(ctx.s, ctx.layout, emb.version, emb.dim)
-        cap = CaptureService(ctx.s, g, idx, emb)
-        ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
-        ctx.residue(lambda: [f"{n} vector row(s) left" for n in
-                             [idx._t().count_rows(f"namespace = '{ctx.namespace}'")] if n])
-        st = Statement(content="doctor probe: the preflight prefers green checkmarks", scope="session",
-                       occurred_at=datetime.now(timezone.utc), source_actor="system", source_type="doctor",
-                       assertion=AssertionKey(subject="doctor", predicate="prefers", value="green checkmarks"))
-        a = cap.remember(ctx.namespace, st, "doctor-probe")
-        if not a.committed or a.indexing != "indexed":
-            return FAIL, f"remember not acknowledged as committed+indexed: {a}"
-        if cap.remember(ctx.namespace, st, "doctor-probe").memory_id != a.memory_id:
-            return FAIL, "replayed capture created a second record"
-        q = emb.embed(["what does the preflight prefer?"], query=True)[0]
-        hits = reject_stale(g, ctx.namespace, ["session"], idx.search(q, ctx.namespace, ["session"], 3).candidates)
-        if a.memory_id not in [str(c.record_id) for c, _ in hits.accepted]:
-            return FAIL, "stored memory not retrieved by a paraphrased query"
-        try:
-            cap.correct(ctx.namespace, ["session"], a.memory_id, "stale", expected_version=a.version + 5,
-                        idempotency_key="doctor-stale", source_actor="system")
-            return FAIL, "correction at a stale version was accepted"
-        except VersionConflict:
-            pass
-        d = cap.delete(ctx.namespace, a.memory_id, "doctor-probe")
-        gone = (g.get_memory(ctx.namespace, ["session"], a.memory_id) is None and g.is_tombstoned(a.memory_id)
-                and a.memory_id not in [c.record_id for c in idx.search(q, ctx.namespace, ["session"], 3).candidates])
-        if not gone or d.indexing != "purged":
-            return FAIL, f"delete did not hide+purge: {d}"
-        if cap.remember(ctx.namespace, st, "doctor-probe").resolution != "deleted":
-            return FAIL, "replayed capture resurrected a deleted memory"
+    """Through the daemon API (single write door = capture): remember, replay, retrieve, stale correction, delete."""
+    now = "2026-01-01T00:00:00Z"
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    rec = {"event": {"content": "doctor probe: the preflight prefers green checkmarks", "occurred_at": now,
+                     "source_actor": "system", "scope": "session",
+                     "assertion": {"subject": "doctor", "predicate": "prefers", "value": "green checkmarks"}},
+           "idempotency_key": "doctor-probe"}
+    a = _api(ctx, "POST", "/v1/tools/experience_record", rec)
+    if len(a["memory_ids"]) != 1 or a["indexing_status"] != "indexed":
+        return FAIL, f"capture not acknowledged as committed+indexed: {a}"
+    mid = a["memory_ids"][0]
+    again = _api(ctx, "POST", "/v1/tools/experience_record", rec)
+    if not again["replayed"] or again["memory_ids"] != [mid]:
+        return FAIL, f"replayed capture was not idempotent: {again}"
+    hits = _api(ctx, "POST", "/v1/tools/memory_search", {"query": "what does the preflight prefer?", "scope": "session"})
+    if mid not in [h["record"]["id"] for h in hits["hits"]]:
+        return FAIL, "stored memory not retrieved by a paraphrased query"
+    stale = _err(lambda: _api(ctx, "POST", "/v1/tools/memory_correct",
+                              {"memory_id": mid, "correction": "stale", "expected_version": 6}))
+    if stale.get("error", {}).get("code") != "version_conflict" or stale["error"]["details"].get("current_version") != 1:
+        return FAIL, f"correction at a stale version was not refused with version_conflict: {stale}"
+    d = _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid, "idempotency_key": "doctor-probe"})
+    got = _api(ctx, "POST", "/v1/tools/memory_get", {"ids": [mid]})
+    hits = _api(ctx, "POST", "/v1/tools/memory_search", {"query": "what does the preflight prefer?", "scope": "session"})
+    if d["indexing_status"] != "purged" or got["records"] or mid in [h["record"]["id"] for h in hits["hits"]]:
+        return FAIL, f"delete did not hide+purge: {d}"
+    if _api(ctx, "POST", "/v1/tools/experience_record", rec)["memory_ids"]:
+        return FAIL, "replayed capture resurrected a deleted memory"
     return PASS, "remember (indexed) -> replay -> paraphrase retrieval -> stale correction refused -> delete purged"
+
 
 @check("context retrieval", live=True)
 def _live_retrieval(ctx: Ctx) -> Result:
-    """Hybrid packet through the shared retrieval service: scope isolation, cache, eviction on delete."""
-    from datetime import datetime, timezone
-
-    from humanai.capture import CaptureService, Statement
-    from humanai.embedding import EmbeddingUnavailable, shared
-    from humanai.graph import GraphStore
-    from humanai.retrieval import Query, RetrievalService, View
-    from humanai.vector import VectorIndex
-
+    """Hybrid packet through the daemon: scope narrowing, evidence and reasons, eviction on delete."""
+    now = "2026-01-01T00:00:00Z"
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    ids = []
     try:
-        emb = shared(ctx.s, ctx.layout)
-    except EmbeddingUnavailable as e:
-        return FAIL, f"embeddings unavailable: {e}"
-    with GraphStore.open(ctx.s, ctx.layout) as g:
-        idx = VectorIndex.open_current(ctx.s, ctx.layout, emb.version, emb.dim)
-        cap = CaptureService(ctx.s, g, idx, emb)
-        svc = RetrievalService(ctx.s, g, idx, emb, capture=cap)
-        ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
-        try:
-            now = datetime.now(timezone.utc)
-            vis = cap.remember(ctx.namespace, Statement(content="doctor probe: the retrieval check uses a teal mug",
-                                                        scope="project", occurred_at=now, source_actor="system",
-                                                        source_type="doctor"), "doctor-retrieval-visible")
-            hid = cap.remember(ctx.namespace, Statement(content="doctor probe: the session scope hides a teal mug",
-                                                        scope="session", occurred_at=now, source_actor="system",
-                                                        source_type="doctor"), "doctor-retrieval-hidden")
-            q = Query("what colour is the retrieval check's mug?", View(ctx.namespace, ("project",)),
-                      event_id="doctor-retrieval")
-            pkt = svc.context(q)
-            got = [str(i.memory_id) for i in pkt.items]
-            if pkt.degraded:
-                return FAIL, f"retrieval degraded: {pkt.degraded}"
-            if vis.memory_id not in got or vis.event_id not in pkt.evidence_ids or not pkt.items[0].reason:
-                return FAIL, f"probe memory not in packet with evidence and reason: {pkt}"
-            if hid.memory_id in got:
-                return FAIL, "session-scoped memory leaked into a project-scoped packet"
-            if svc.context(q) is not pkt:
-                return FAIL, "same foreground event was not served from the packet cache"
-            for a in (vis, hid):
-                cap.delete(ctx.namespace, a.memory_id, f"doctor-retrieval-{a.memory_id}")
-            if svc.context(q).items:
-                return FAIL, "deleted memory still served (cache not evicted)"
-            mode = svc.search(Query("teal mug", View(ctx.namespace, ("project",)))).mode
-        finally:
-            svc.close()
-    return PASS, f"hybrid packet ({mode} dense + full-text + graph), scope isolation, cache, delete eviction"
+        for scope, text in (("project", "doctor probe: the retrieval check uses a teal mug"),
+                            ("session", "doctor probe: the session scope hides a teal mug")):
+            a = _api(ctx, "POST", "/v1/tools/experience_record",
+                     {"event": {"content": text, "occurred_at": now, "source_actor": "system", "scope": scope},
+                      "idempotency_key": f"doctor-retrieval-{scope}"})
+            ids.append((a["memory_ids"][0], a["event_id"]))
+        (vis, vis_ev), (hid, _) = ids
+        q = {"query": "what colour is the retrieval check's mug?", "scope": "project"}
+        pkt = _api(ctx, "POST", "/v1/tools/context_get", q)
+        got = [i["memory_id"] for i in pkt["items"]]
+        if pkt["degraded"]:
+            return FAIL, f"retrieval degraded: {pkt['degraded']}"
+        if vis not in got or vis_ev not in pkt["evidence_ids"] or not pkt["items"][0]["reason"]:
+            return FAIL, f"probe memory not in packet with evidence and reason: {pkt}"
+        if hid in got:
+            return FAIL, "session-scoped memory leaked into a project-scoped packet"
+    finally:
+        for mid, _ in ids:
+            _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid})
+    if _api(ctx, "POST", "/v1/tools/context_get", q)["items"]:
+        return FAIL, "deleted memory still served"
+    mode = _api(ctx, "POST", "/v1/tools/memory_search", {"query": "teal mug", "scope": "project"})["mode"]
+    return PASS, f"hybrid packet ({mode} dense + full-text + graph) via daemon, scope narrowing, delete eviction"
 
 
 def g_count(ctx: Ctx) -> int:
@@ -310,38 +313,66 @@ def _not_built(what: str, packet: str) -> Callable[[Ctx], Result]:
     return lambda ctx: (WARN, f"{what}: not built yet ({packet})")
 
 
-check("daemon up, source hash matches", live=True)(
-    lambda ctx: (WARN, f"daemon not built yet (WP-07); source hash on disk {source_hash()}"))
 @check("embedding + vector index health", live=True)
 def _live_vector(ctx: Ctx) -> Result:
-    from humanai.embedding import EmbeddingUnavailable, shared
-    from humanai.vector import VectorIndex
-
-    try:
-        emb = shared(ctx.s, ctx.layout)
-        v = emb.embed(["doctor embedding probe"], query=True)
-    except EmbeddingUnavailable as e:
-        return FAIL, f"embeddings unavailable: {e}"
-    if v.shape != (1, emb.dim) or abs(float((v ** 2).sum()) - 1) > 1e-4:
-        return FAIL, f"embedding probe returned shape {v.shape}, norm^2 {float((v ** 2).sum()):.4f}"
-    h = VectorIndex.open_current(ctx.s, ctx.layout, emb.version, emb.dim).health()
-    if not h.healthy:
-        return FAIL, f"vector index degraded ({h.generation}): {h.detail}"
-    return PASS, f"{emb.version} dim {emb.dim}; vector {h.generation}: {h.detail}"
+    h = _api(ctx, "GET", "/v1/health/vector")
+    if not h["embedding_ok"]:
+        return FAIL, f"embedding probe failed: {h['embedding_detail']}"
+    if not h["healthy"]:
+        return FAIL, f"vector index degraded ({h['generation']}): {h['detail']}"
+    return PASS, f"{h['embedding_version']} dim {h['dim']}; vector {h['generation']}: {h['detail']} (daemon-owned)"
 
 
 @check("projection lag", live=True)
 def _live_lag(ctx: Ctx) -> Result:
     from humanai.graph import GraphStore
+    import time
+    deadline = time.monotonic() + 2 * ctx.s.daemon.tick_seconds  # the checks above just wrote outbox events
     with GraphStore.open(ctx.s, ctx.layout) as g:
-        lag = g.outbox_pending_count()
+        while (lag := g.outbox_pending_count()) and time.monotonic() < deadline:
+            time.sleep(1)
     if lag:
-        return WARN, f"{lag} outbox events not yet projected (the daemon runs the projector, WP-07)"
+        return WARN, f"{lag} outbox events still pending after {2 * ctx.s.daemon.tick_seconds:g}s (see `humanai status`)"
     return PASS, "0 outbox events pending"
 
+
+@check("client token file permissions", live=True)
+def _live_tokens(ctx: Ctx) -> Result:
+    from humanai.auth import ProfileStore
+    store = ProfileStore(ctx.s, ctx.layout)
+    files = [ctx.layout.profiles_file] + [store.token_file(p.profile_id) for p, _ in store.list()
+                                          if p.revoked_at is None and store.token_file(p.profile_id).exists()]
+    if not ctx.layout.profiles_file.exists():
+        return FAIL, f"{ctx.layout.profiles_file} missing; run `humanai install`"
+    bad = [f"{f.name}: {detail}" for f in files for ok, detail in [secrets.user_only(f)] if not ok]
+    return (FAIL, "; ".join(bad)) if bad else (PASS, f"{len(files)} file(s) (profiles + active tokens) readable only by the current user")
+
+
+@check("service loopback-only", live=True)
+def _live_loopback(ctx: Ctx) -> Result:
+    import psutil
+
+    from humanai.daemon import LOOPBACK
+    from humanai.daemon.client import DaemonDown, call, endpoint
+    try:
+        meta = endpoint(ctx.layout)
+    except DaemonDown as e:
+        return FAIL, str(e)
+    loop = set(LOOPBACK) | {"::ffff:127.0.0.1"}
+    conns = psutil.Process(meta["pid"]).net_connections(kind="inet")
+    listen = sorted({f"{c.laddr.ip}:{c.laddr.port}" for c in conns if c.status == psutil.CONN_LISTEN})
+    bad = [f"listening on {c.laddr.ip}:{c.laddr.port}" for c in conns if c.status == psutil.CONN_LISTEN and c.laddr.ip not in loop]
+    bad += [f"connection to {c.raddr.ip}:{c.raddr.port}" for c in conns if c.raddr and c.raddr.ip not in loop]
+    if bad:
+        return FAIL, "; ".join(bad)
+    unauth = _err(lambda: call(ctx.layout, "GET", "/v1/status", token="not-a-token", timeout=5))
+    if unauth.get("error", {}).get("code") != "unauthenticated":
+        return FAIL, f"daemon answered an unauthenticated request: {unauth}"
+    return PASS, f"daemon listening only on {listen}, no non-loopback connections, bad token -> unauthenticated"
+
+
 check("providers reachable by model id", live=True)(_not_built("provider adapters", "WP-13/WP-14"))
-check("client token file permissions", live=True)(_not_built("client tokens", "WP-07"))
-check("service loopback + MCP stdout protocol-only", live=True)(_not_built("daemon/MCP bridge", "WP-07/WP-08"))
+check("MCP stdout protocol-only", live=True)(_not_built("MCP bridge", "WP-08"))
 check("no_egress blocks egress; single-door tests", live=True)(_not_built("egress door", "WP-10"))
 
 

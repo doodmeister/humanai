@@ -13,10 +13,12 @@ dependencies = [
     "numpy>=2.5.5",
     "onnxruntime>=1.32.0",
     "tokenizers>=0.23.3",
+    "fastapi>=0.165.0",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
-humanai = "humanai.lifecycle.cli:main"
+humanai = "humanai.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=9.2.0"]

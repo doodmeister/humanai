@@ -1,0 +1,202 @@
+"""The `humanai` CLI (SPEC 3). Lifecycle commands work from the registry and state files alone;
+everything else is a thin authenticated HTTP client of the daemon (no store handles here)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from humanai import doctor
+from humanai.lifecycle import autostart, control, neo4j
+from humanai.lifecycle.state import StartKind
+from humanai.settings import load
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(prog="humanai")
+    ap.add_argument("--root", type=Path, help="data root (default: %%LOCALAPPDATA%%\\HumanAILocal or $HUMANAI_HOME)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("install", help="provision Neo4j (pinned, checksummed), config, credentials")
+    st = sub.add_parser("start", help="start the stack in the background (Neo4j, then the daemon)")
+    g = st.add_mutually_exclusive_group()
+    g.add_argument("--login", action="store_true", help="invoked by the login-startup entry")
+    g.add_argument("--on-demand", action="store_true", help="invoked by a client request")
+    g.add_argument("--scheduled", action="store_true", help="invoked by a scheduled task")
+    st.add_argument("--neo4j-only", action="store_true", help="start only Neo4j (store maintenance, component tests)")
+    sv = sub.add_parser("serve", help="run the daemon in the foreground (clears `stopped`)")
+    sv.add_argument("--spawned", action="store_true", help=argparse.SUPPRESS)  # launched by `start`
+    sub.add_parser("stop", help="graceful stop; persistent `stopped` state")
+    sub.add_parser("off", help="kill switch; persistent `off` state")
+    o = sub.add_parser("on", help="clear `off`")
+    o.add_argument("--start", action="store_true")
+    sub.add_parser("status")
+    d = sub.add_parser("doctor")
+    d.add_argument("--live", action="store_true")
+    a = sub.add_parser("autostart", help="opt-in login startup (user-level)")
+    a.add_argument("action", choices=["enable", "disable", "status", "remove"])
+    sub.add_parser("pause", help="pause scheduled cognition (memory keeps serving)")
+    sub.add_parser("resume", help="resume scheduled cognition")
+    sub.add_parser("reindex", help="rebuild the vector index into a new directory; switch after validation")
+    c = sub.add_parser("chat", help="foreground turns against the daemon (one message, or stdin lines)")
+    c.add_argument("message", nargs="?")
+    t = sub.add_parser("tool", help="call an MCP companion tool as this CLI's profile")
+    t.add_argument("name")
+    t.add_argument("json", help="tool input as JSON")
+    pr = sub.add_parser("profile", help="client profiles and revocable tokens")
+    prs = pr.add_subparsers(dest="action", required=True)
+    pc = prs.add_parser("create")
+    pc.add_argument("--kind", required=True, choices=["claude_code", "codex", "cli", "ui"])
+    pc.add_argument("--namespace", default=None)
+    pc.add_argument("--scopes", default="user,project,session")
+    pc.add_argument("--roles", default="companion")
+    pc.add_argument("--label", default="")
+    prs.add_parser("list")
+    prv = prs.add_parser("revoke")
+    prv.add_argument("profile_id")
+    args = ap.parse_args(argv)
+
+    s, layout = load(args.root)
+    if args.cmd == "install":
+        layout.ensure()
+        try:
+            neo4j.install(s, layout)
+        except neo4j.Neo4jError as e:
+            print(f"install failed: {e}")
+            return 1
+        from humanai.auth import ProfileStore
+        p = ProfileStore(s, layout).cli_profile()
+        print(f"install: CLI client profile {p.profile_id} (token file user-only)")
+        print("install: done")
+        return 0
+    if args.cmd == "start":
+        kind = (StartKind.LOGIN if args.login else StartKind.ON_DEMAND if args.on_demand
+                else StartKind.SCHEDULED if args.scheduled else StartKind.EXPLICIT)
+        return control.start(s, layout, kind, daemon_too=not args.neo4j_only)
+    if args.cmd == "serve":
+        return _serve(s, layout, args.spawned)
+    if args.cmd == "stop":
+        return control.stop(s, layout)
+    if args.cmd == "off":
+        return control.off(s, layout)
+    if args.cmd == "on":
+        return control.on(s, layout, args.start)
+    if args.cmd == "status":
+        rc = control.status(s, layout)
+        _daemon_status(s, layout)
+        return rc
+    if args.cmd == "doctor":
+        return doctor.run(s, layout, args.live)
+    if args.cmd == "autostart":
+        name = autostart.entry_name(s, layout)
+        if args.action == "enable":
+            if autostart.status(name) == "absent":
+                autostart.install(name, autostart.command(layout))
+            else:
+                autostart.enable(name)
+        elif args.action == "disable" and autostart.status(name) != "absent":
+            autostart.disable(name)
+        elif args.action == "remove":
+            autostart.remove(name)
+        print(f"autostart {name}: {autostart.status(name)}")
+        return 0
+    if args.cmd == "profile":
+        return _profile(s, layout, args)
+    if args.cmd == "pause":
+        return _client(s, layout, "POST", "/v1/pause")
+    if args.cmd == "resume":
+        return _client(s, layout, "POST", "/v1/resume")
+    if args.cmd == "reindex":
+        return _client(s, layout, "POST", "/v1/reindex", timeout=s.daemon.reindex_timeout_seconds)
+    if args.cmd == "tool":
+        try:
+            body = json.loads(args.json)
+        except ValueError as e:
+            print(f"invalid JSON: {e}", file=sys.stderr)
+            return 2
+        return _client(s, layout, "POST", f"/v1/tools/{args.name}", body)
+    if args.cmd == "chat":
+        msgs = [args.message] if args.message else (line.strip() for line in sys.stdin)
+        rc = 0
+        for m in msgs:
+            if m:
+                rc = _client(s, layout, "POST", "/v1/chat", {"message": m}) or rc
+        return rc
+    return 2
+
+
+def _client(s, layout, method: str, path: str, body: dict | None = None, timeout: float | None = None) -> int:
+    from humanai.daemon.client import ApiCallError, DaemonDown, call, cli_token
+    try:
+        out = call(layout, method, path, body, token=cli_token(s, layout), timeout=timeout or s.daemon.client_timeout_seconds)
+    except DaemonDown as e:
+        print(f"unavailable: {e}", file=sys.stderr)
+        return 3
+    except ApiCallError as e:
+        print(json.dumps(e.body, ensure_ascii=False))
+        return 1
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _daemon_status(s, layout) -> None:
+    from humanai.daemon.client import ApiCallError, DaemonDown, call
+    try:
+        st = call(layout, "GET", "/v1/status", timeout=s.daemon.client_timeout_seconds)
+    except (DaemonDown, ApiCallError) as e:
+        print(f"daemon: {e}")
+        return
+    stale = "" if st["source_hash"] == st["source_hash_on_disk"] else f" STALE (disk {st['source_hash_on_disk']})"
+    print(f"daemon: pid {st['pid']} on {s.daemon.host}:{st['port']}, source {st['source_hash']}{stale}, "
+          f"up {st['uptime_seconds']}s, paused {st['paused']}")
+    print(f"  cold start: {st['cold_start']}")
+    print(f"  vector owner: pid {st['vector_owner_pid']} ({st['vector_generation']}); projection lag {st['projection_lag']}")
+    idle = st["idle_shutdown_minutes"]
+    print(f"  idle: {st['idle_seconds']}s since last client request; idle shutdown "
+          + (f"after {idle} min, holds: {st['holds'] or 'none'}" if idle else "disabled"))
+    print(f"  in flight: {st['in_flight'] or 'nothing'}; SSE subscribers {st['subscribers']}")
+    print("  " + json.dumps({"status_json": st}, ensure_ascii=False))
+
+
+def _serve(s, layout, spawned: bool) -> int:
+    from humanai.daemon import Daemon, DaemonBusy
+    if not spawned:  # foreground debugging run: same guard and Neo4j startup as `start`, then run here
+        rc = control.start(s, layout, StartKind.SERVE)
+        if rc:
+            return rc
+    try:
+        return Daemon(s, layout).run()
+    except DaemonBusy as e:
+        print(f"serve: {e}", file=sys.stderr)
+        return control.EXIT_FAIL
+
+
+def _profile(s, layout, args) -> int:
+    from humanai.auth import ProfileStore
+    from humanai.contracts import ClientKind, Scope
+    store = ProfileStore(s, layout)
+    if args.action == "create":
+        layout.ensure()
+        p, path = store.create(ClientKind(args.kind), args.namespace or s.auth.default_namespace,
+                               [Scope(x) for x in args.scopes.split(",") if x], [r for r in args.roles.split(",") if r],
+                               label=args.label)
+        print(json.dumps({"profile_id": str(p.profile_id), "token_file": str(path), "namespace": p.namespace,
+                          "allowed_scopes": [x.value for x in p.allowed_scopes], "roles": p.roles}, ensure_ascii=False))
+        return 0
+    if args.action == "list":
+        for p, label in store.list():
+            print(f"{p.profile_id} {p.client_kind.value:12} ns={p.namespace} scopes={[x.value for x in p.allowed_scopes]} "
+                  f"roles={p.roles} label={label or '-'} {'REVOKED ' + p.revoked_at.isoformat() if p.revoked_at else 'active'}")
+        return 0
+    try:
+        p = store.revoke(args.profile_id)
+    except KeyError:
+        print(f"no such profile {args.profile_id}", file=sys.stderr)
+        return 1
+    print(f"revoked {p.profile_id} at {p.revoked_at.isoformat()}; its token file was deleted")
+    return 0

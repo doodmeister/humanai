@@ -121,3 +121,21 @@ max_goals = 5
 workers = 4                               # bounded thread pool for blocking native calls (ONNX, LanceDB, Bolt)
 query_cache_size = 1024                   # query embeddings keyed by normalized text + model version
 packet_cache_size = 256                   # context packets keyed by foreground event; evicted on revision/deletion
+
+[daemon]                                  # WP-07 (SPEC 3, 3.1, 3.3): one daemon owns vector handles and workers
+host = "127.0.0.1"                        # loopback only; anything else is refused at startup
+port = 0                                  # 0 = OS-assigned free port, published in run/daemon.json
+ready_timeout_seconds = 120               # `start` waits this long for the daemon (model load included)
+drain_timeout_seconds = 20                # graceful drain of in-flight work; what is left is recorded interrupted
+http_stop_timeout_seconds = 5             # stop/off: graceful shutdown request; forced stop follows its own timeout
+tick_seconds = 10                         # background loop period (projection pass when backlog, idle check)
+maintain_interval_seconds = 600           # ANN maintenance step period
+client_timeout_seconds = 60               # CLI -> daemon request timeout
+reindex_timeout_seconds = 3600            # CLI waits this long for `reindex`
+sse_keepalive_seconds = 15                # SSE comment line period for idle subscribers
+sse_queue_size = 256                      # per-subscriber event buffer; a slow subscriber drops oldest events
+
+[auth]                                    # WP-07 (SPEC 9): client profiles and revocable bearer tokens
+default_namespace = "default"             # namespace of the local CLI profile
+user_namespace = "user"                   # the user's global preferences, visible through the `user` scope
+token_bytes = 32                          # random bytes per bearer token (URL-safe base64)

@@ -1,0 +1,332 @@
+"""Loopback HTTP/SSE API of the daemon (SPEC 3, 9). Every route is authenticated.
+
+Principals: a client profile (bearer token from `config/tokens/`), or the daemon's control token
+(from the user-only `run/daemon.json`), which may only read status and request shutdown.
+Errors always use the SPEC 9 envelope.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import time
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ValidationError
+
+from humanai.auth import ScopeDenied, narrow
+from humanai.contracts import (MCP_TOOLS, ClientProfile, ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut,
+                               MemoryGetOut, MemorySearchOut, Scope, SearchHit, SearchMode)
+from humanai.lifecycle.state import update_state
+
+CONTROL = "control"
+STATUS_CODES = {"unauthenticated": 401, "scope_denied": 403, "not_found": 404, "invalid_argument": 422,
+                "version_conflict": 409, "unavailable": 503, "degraded": 503, "budget_exceeded": 429, "disabled": 503}
+NOT_BUILT = {"goal_upsert": ("goal controller", "WP-11"), "goal_status": ("goal controller", "WP-11"),
+             "outcome_record": ("outcome recording", "WP-10"), "cognition_request": ("cognitive controller", "WP-10"),
+             "cognition_status": ("cognitive controller", "WP-10"), "cognition_cancel": ("cognitive controller", "WP-10")}
+
+
+class ApiError(Exception):
+    def __init__(self, code: str, message: str, retryable: bool = False, details: dict | None = None):
+        super().__init__(message)
+        self.code, self.message, self.retryable, self.details = code, message, retryable, details or {}
+
+
+def envelope(code: str, message: str, retryable: bool = False, details: dict | None = None) -> JSONResponse:
+    body = ErrorEnvelope.model_validate({"error": {"code": code, "message": message, "retryable": retryable,
+                                                   "details": details or {}}})
+    return JSONResponse(body.model_dump(mode="json"), status_code=STATUS_CODES[code])
+
+
+def _map(e: Exception) -> ApiError:
+    from humanai.embedding import EmbeddingUnavailable
+    from humanai.graph import GraphUnavailable, InvalidWrite, NotFound, VersionConflict
+    from humanai.vector import VectorUnavailable
+    if isinstance(e, ApiError):
+        return e
+    if isinstance(e, VersionConflict):
+        return ApiError("version_conflict", str(e), False, {"current_version": e.current_version})
+    if isinstance(e, NotFound):
+        return ApiError("not_found", "no such record in this client's scope")
+    if isinstance(e, ScopeDenied):
+        return ApiError("scope_denied", str(e))
+    if isinstance(e, GraphUnavailable):
+        return ApiError("unavailable", f"canonical store unavailable: {e}; nothing was written", True,
+                        {"component": "neo4j"})
+    if isinstance(e, (EmbeddingUnavailable, VectorUnavailable)):
+        return ApiError("degraded", str(e), True, {"missing_capability": "semantic_search"})
+    if isinstance(e, (ValidationError, InvalidWrite, ValueError)):
+        return ApiError("invalid_argument", str(e))
+    return ApiError("unavailable", f"internal error: {type(e).__name__}: {e}", True)
+
+
+class ShutdownIn(BaseModel):
+    reason: str = "stop"
+
+
+class ChatIn(BaseModel):
+    message: str
+    scope: Scope | None = None
+
+
+class DeleteIn(BaseModel):
+    memory_id: str
+    idempotency_key: str | None = None
+
+
+def create_app(d, ready_t0: float | None = None) -> FastAPI:
+    s = d.s
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        d.loop = asyncio.get_running_loop()
+        task = asyncio.create_task(d.background_loop())
+        if ready_t0 is not None:
+            d.cold_start["daemon_ready_seconds"] = round(time.monotonic() - ready_t0, 2)
+        try:
+            yield
+        finally:
+            if d.exit_reason is None:
+                d.exit_reason = "signal"
+            task.cancel()
+            deadline = d.clock() + s.daemon.drain_timeout_seconds
+            await asyncio.to_thread(d.finish, deadline)
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.exception_handler(ApiError)
+    async def _api_error(_req, e: ApiError):
+        return envelope(e.code, e.message, e.retryable, e.details)
+
+    @app.exception_handler(RequestValidationError)
+    async def _bad_request(_req, e: RequestValidationError):
+        return envelope("invalid_argument", str(e.errors()))
+
+    def principal(req: Request) -> ClientProfile | str:
+        h = req.headers.get("authorization", "")
+        token = h[7:] if h.lower().startswith("bearer ") else None
+        if token and _eq(token, d.control_token):
+            return CONTROL
+        p = d.profiles.authenticate(token)
+        if p is None:
+            raise ApiError("unauthenticated", "missing, unknown or revoked token")
+        return p
+
+    def profile(req: Request, role: str | None = None, activity: bool = True) -> ClientProfile:
+        p = principal(req)
+        if p == CONTROL:
+            raise ApiError("scope_denied", "the control token may only read status or request shutdown")
+        if role and role not in p.roles:
+            raise ApiError("scope_denied", f"requires role {role!r}")
+        if activity:
+            d.idle.touch()  # an authenticated client request or foreground turn (not status/health)
+        return p
+
+    async def call(kind: str, fn, *a):
+        """Run blocking service code in a worker thread, tracked so drain sees it until it really ends."""
+        def tracked():
+            with d.work.track(kind):
+                return fn(*a)
+        try:
+            return await asyncio.to_thread(tracked)
+        except Exception as e:
+            raise _map(e) from e
+
+    # ----- status / control -----
+
+    @app.get("/v1/status")
+    async def status(req: Request):
+        principal(req)  # status never counts as activity
+        return await asyncio.to_thread(d.status)
+
+    @app.get("/v1/health/vector")
+    async def vector_health(req: Request):
+        principal(req)
+
+        def _probe():
+            v = d.embedder.embed(["doctor embedding probe"], query=True)
+            norm = float((v ** 2).sum())
+            h = d.index.health()
+            return {"embedding_version": d.embedder.version, "dim": d.embedder.dim,
+                    "embedding_ok": v.shape == (1, d.embedder.dim) and abs(norm - 1) <= 1e-4,
+                    "embedding_detail": f"shape {v.shape}, norm^2 {norm:.4f}", "healthy": h.healthy,
+                    "detail": h.detail, "generation": h.generation, "mode": h.mode}
+        return await asyncio.to_thread(_probe)
+
+    @app.post("/v1/shutdown")
+    async def shutdown(req: Request, body: ShutdownIn):
+        if principal(req) != CONTROL:
+            raise ApiError("scope_denied", "shutdown is a lifecycle operation (stop/off)")
+        d.request_exit(body.reason)
+        return {"ok": True, "reason": d.exit_reason}
+
+    @app.post("/v1/pause")
+    async def pause(req: Request):
+        profile(req, "operator")
+        update_state(d.layout, paused=True)
+        d.publish({"type": "paused", "paused": True})
+        return {"paused": True, "note": "scheduled cognition paused; memory keeps serving"}
+
+    @app.post("/v1/resume")
+    async def resume(req: Request):
+        profile(req, "operator")
+        update_state(d.layout, paused=False)
+        d.publish({"type": "paused", "paused": False})
+        return {"paused": False}
+
+    @app.post("/v1/reindex")
+    async def reindex(req: Request):
+        profile(req, "operator")
+        from humanai.vector import reindex as _reindex
+        lines: list[str] = []
+        gen = await call("reindex", lambda: _reindex(s, d.layout, d.graph, d.embedder, say=lines.append))
+        d.swap_index(gen)
+        return {"generation": gen, "log": lines}
+
+    @app.post("/v1/chat")
+    async def chat(req: Request, body: ChatIn):
+        p = profile(req)
+        pkt = await call("chat", lambda: _context(d, p, body.message, body.scope, None))
+        return {"reply": None, "context": pkt.model_dump(mode="json"),
+                "degraded": pkt.degraded + ["reasoner: no cognitive controller yet (WP-10); "
+                                            "context retrieved, no reply generated"]}
+
+    @app.post("/v1/memory/delete")
+    async def delete(req: Request, body: DeleteIn):
+        p = profile(req, "operator")
+
+        def _do():
+            if d.graph.get_memory(p.namespace, p.allowed_scopes, body.memory_id) is None:
+                raise ApiError("not_found", "no such record in this client's scope")
+            ack = d.capture.delete(p.namespace, body.memory_id, f"{p.namespace}:{body.idempotency_key or body.memory_id}")
+            d.publish({"type": "memory", "op": "delete", "id": body.memory_id})
+            return {"memory_id": body.memory_id, "deleted": ack.committed, "indexing_status": ack.indexing.value,
+                    "detail": ack.detail}
+        return await call("delete", _do)
+
+    # ----- MCP companion tools -----
+
+    @app.post("/v1/tools/{name}")
+    async def tool(req: Request, name: str):
+        if name not in MCP_TOOLS:
+            raise ApiError("invalid_argument", f"unknown tool {name!r}")
+        p = profile(req)
+        if name in NOT_BUILT:
+            what, wp = NOT_BUILT[name]
+            raise ApiError("unavailable", f"{name}: the {what} is not built yet ({wp}); nothing was done", False,
+                           {"component": what})
+        try:
+            inp = MCP_TOOLS[name][0].model_validate(await req.json())
+        except (ValidationError, json.JSONDecodeError) as e:
+            raise ApiError("invalid_argument", str(e)) from e
+        out = await call(name, lambda: TOOLS[name](d, p, inp))
+        if name in ("experience_record", "memory_correct"):
+            d.publish({"type": "memory", "op": name})
+        return out.model_dump(mode="json")
+
+    # ----- events -----
+
+    @app.get("/v1/events")
+    async def events(req: Request):
+        profile(req, activity=False)
+        q: asyncio.Queue = asyncio.Queue(maxsize=s.daemon.sse_queue_size)
+        d.subscribers.add(q)
+
+        async def gen():
+            try:
+                yield f"data: {json.dumps({'type': 'hello', 'pid': os.getpid()})}\n\n"
+                while d.exit_reason is None:
+                    try:
+                        ev = await asyncio.wait_for(q.get(), s.daemon.sse_keepalive_seconds)
+                    except TimeoutError:
+                        yield ": keepalive\n\n"
+                        continue
+                    if ev is None:
+                        break
+                    yield f"data: {json.dumps(ev)}\n\n"
+            finally:
+                d.subscribers.discard(q)
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    return app
+
+
+def _eq(a: str, b: str) -> bool:
+    import hmac
+    return hmac.compare_digest(a.encode(), b.encode())
+
+
+# ---------------- tool implementations (blocking; run in worker threads) ----------------
+
+def _view(d, p: ClientProfile, scopes: list[Scope]):
+    from humanai.retrieval import View
+    return View(p.namespace, tuple(scopes), user_namespace=d.s.auth.user_namespace)
+
+
+def _context(d, p: ClientProfile, query: str, scope: Scope | None, budget: int | None):
+    from humanai.retrieval import Query
+    return d.retrieval.context(Query(query, _view(d, p, narrow(p, scope)), token_budget=budget))
+
+
+def t_context_get(d, p, inp):
+    return _context(d, p, inp.query, inp.scope, inp.token_budget)
+
+
+def t_memory_search(d, p, inp):
+    from humanai.retrieval import Query
+    tr = (inp.time_range.start, inp.time_range.end) if inp.time_range else None
+    res = d.retrieval.search(Query(inp.query, _view(d, p, narrow(p, inp.scope)),
+                                   kinds=tuple(inp.kinds) if inp.kinds else None, time_range=tr))
+    if res.mode not in SearchMode.__members__:
+        raise ApiError("degraded", f"no search mode available: {res.degraded}", True,
+                       {"missing_capability": "search"})
+    hits = [SearchHit(record=h.record, score=round(h.score, 6), reason="; ".join(h.reasons) or "match")
+            for h in res.hits[:inp.limit or d.s.retrieval.max_items]]
+    return MemorySearchOut(hits=hits, mode=SearchMode(res.mode), degraded=res.degraded)
+
+
+def t_memory_get(d, p, inp):
+    ids = [str(i) for i in inp.ids]
+    got = d.graph.get_memories(p.namespace, p.allowed_scopes, ids)
+    if Scope.user in p.allowed_scopes and d.s.auth.user_namespace != p.namespace:
+        got.update(d.graph.get_memories(d.s.auth.user_namespace, [Scope.user],
+                                        [i for i in ids if i not in got]))
+    return MemoryGetOut(records=list(got.values()), not_found=[i for i in inp.ids if str(i) not in got])
+
+
+def t_experience_record(d, p, inp):
+    from humanai.capture import Statement
+    from humanai.contracts import Attribution, AttributionMode, MemoryKind
+    ev = inp.event
+    allowed = p.allowed_scopes
+    scope = narrow(p, ev.scope)[0] if ev.scope else (Scope.project if Scope.project in allowed else allowed[0])
+    st = Statement(content=ev.content, scope=scope, occurred_at=ev.occurred_at, kind=ev.kind_hint or MemoryKind.episodic,
+                   source_actor=ev.source_actor, source_type=f"mcp:{p.client_kind.value}",
+                   attribution=ev.attribution or Attribution(mode=AttributionMode.direct),
+                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags)
+    ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}")
+    return ExperienceRecordOut(event_id=ack.event_id, memory_ids=[ack.memory_id] if ack.committed and ack.memory_id else [],
+                               indexing_status=ack.indexing, extraction_pending=d.capture.reasoner is None,
+                               replayed=ack.event_replayed or ack.resolution == "replayed")
+
+
+def t_memory_correct(d, p, inp):
+    key = hashlib.sha256(f"{inp.memory_id}|{inp.expected_version}|{inp.correction}".encode()).hexdigest()[:32]
+    ack = d.capture.correct(p.namespace, p.allowed_scopes, str(inp.memory_id), inp.correction, inp.expected_version,
+                            idempotency_key=f"{p.namespace}:correct:{key}", evidence=inp.evidence,
+                            occurred_at=datetime.now(timezone.utc))
+    if not ack.committed or not ack.memory_id:
+        raise ApiError("unavailable", f"correction not committed: {ack.detail or ack.resolution}", True)
+    return MemoryCorrectOut(memory_id=ack.memory_id, supersedes=inp.memory_id, record_version=ack.version,
+                            indexing_status=ack.indexing)
+
+
+TOOLS: dict[str, Any] = {"context_get": t_context_get, "memory_search": t_memory_search, "memory_get": t_memory_get,
+                         "experience_record": t_experience_record, "memory_correct": t_memory_correct}

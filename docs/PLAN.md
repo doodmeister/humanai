@@ -151,7 +151,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: cognition, MCP, daemon.
 
 ### WP-07 Daemon, API, CLI, client profiles
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-06
 Owns: `src/humanai/daemon`, `src/humanai/api`, `src/humanai/cli`, `src/humanai/auth`, `tests/daemon`

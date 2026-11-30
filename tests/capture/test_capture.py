@@ -78,8 +78,8 @@ def test_orion_preference_restart_override_and_correction(env, root):
     v = cap.remember(n, st("For project Vega, give detailed answers.", "project:vega", "answer_style", "detailed"), key())
     assert (a.resolution, v.resolution) == ("new", "different_subject")
 
-    for cmd in ("stop", "start"):  # S1: service restart, fresh objects, no re-seeding
-        code, out = run_cli(root, cmd)
+    for cmd in (("stop",), ("start", "--neo4j-only")):  # S1: service restart, fresh objects, no re-seeding
+        code, out = run_cli(root, *cmd)
         assert code == 0, out
     fresh = open_env(root)
     try:

@@ -92,9 +92,9 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
     assert unrelated_java.poll() is None
     before = java_pids()
 
-    # start: only the app-owned Neo4j, authenticated readiness
+    # start: the app-owned Neo4j (authenticated readiness), then the daemon (WP-07); no other java process
     rc, out = cli(root, "start")
-    assert rc == 0 and "authenticated" in out, out
+    assert rc == 0 and "authenticated" in out and "daemon: ready" in out, out
     owned = registry.alive(layout, "neo4j")
     assert {e.role for e in owned} == {"neo4j", "neo4j-jvm"}, owned
     assert java_pids() - before == {e.pid for e in owned}, "start launched a java process it does not own"
@@ -109,7 +109,7 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
     rc, out = cli(root, "doctor", "--live")
     assert rc == 0, out
     assert "✓ neo4j local-only network: listening only on ['127.0.0.1:" in out, out
-    assert "✓ neo4j authenticated" in out and "! daemon up, source hash matches: daemon not built yet" in out, out
+    assert "✓ neo4j authenticated" in out and "✓ daemon up, source hash matches" in out, out
     assert "✓ memory store/retrieve/delete" in out and " 0 fail" in out, out  # built by WP-05
 
     # stop: graceful by console control event, never forced; unrelated java untouched
@@ -134,7 +134,8 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
     rc, out = cli(root, "start", "--on-demand")
     assert rc == 0, out  # already running: on-demand is satisfied without a second start
 
-    # a registered Job-Object child, and an enabled login entry, then `off` with no daemon present
+    # a registered Job-Object child, and an enabled login entry, then `off` with the daemon absent (dead)
+    procs.force_kill(registry.alive(layout, "daemon"))  # by registry PID + start time
     child = procs.ChildJob().spawn(layout, [sys.executable, "-c", "import time; time.sleep(600)"])
     name = autostart.entry_name(s, layout)
     autostart.install(name, autostart.command(layout))

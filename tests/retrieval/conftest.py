@@ -63,11 +63,13 @@ def root(tmp_path_factory) -> Path:
         shutil.copytree(src, model_dir(layout, m))
     else:
         provision(s, layout, s.embedding.active)
-    for cmd in ("install", "start"):
-        code, out = cli(r, cmd)
-        assert code == 0, out
-    yield r
-    cli(r, "off", timeout=180)
+    try:  # `off` even when setup fails half-way, so no owned Neo4j outlives the test
+        for cmd in (("install",), ("start", "--neo4j-only")):  # stores are opened in-process: no daemon
+            code, out = cli(r, *cmd)
+            assert code == 0, out
+        yield r
+    finally:
+        cli(r, "off", timeout=180)
 
 
 @pytest.fixture(scope="session")

@@ -64,6 +64,7 @@ class Ack:
     question: str | None = None
     extraction_pending: bool = False
     detail: str = ""
+    event_replayed: bool = False  # the idempotency key was seen before (the original event was returned)
 
 
 def epistemic_for(st: Statement) -> EpistemicStatus:
@@ -106,7 +107,8 @@ class CaptureService:
         w = self.store.record_event(namespace, scope, uuid.uuid4(), occurred_at, SourceActor(source_actor).value,
                                     source_type, content, idempotency_key=f"event:{idempotency_key}")
         return Ack(True, "event_only", event_id=w.record_id, extraction_pending=self.reasoner is None,
-                   detail="no reasoner configured: extraction pending" if self.reasoner is None else "")
+                   detail="no reasoner configured: extraction pending" if self.reasoner is None else "",
+                   event_replayed=w.replayed)
 
     # ---------- explicit remember ----------
 
@@ -119,9 +121,9 @@ class CaptureService:
             try:
                 ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
             except Resurrection:
-                return Ack(False, "deleted", memory_id=str(rec.id), event_id=ev.event_id,
+                return Ack(False, "deleted", memory_id=str(rec.id), event_id=ev.event_id, event_replayed=ev.event_replayed,
                            indexing=IndexingStatus.purged, detail="this capture was deleted; it is not recreated")
-        ack.event_id = ev.event_id
+        ack.event_id, ack.event_replayed = ev.event_id, ev.event_replayed
         if ack.committed and ack.memory_id and self.store.is_tombstoned(ack.memory_id):
             return Ack(False, "deleted", memory_id=ack.memory_id, event_id=ev.event_id,
                        indexing=IndexingStatus.purged, detail="this capture was deleted; it is not recreated")

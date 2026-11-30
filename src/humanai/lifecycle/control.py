@@ -1,6 +1,9 @@
-"""start / stop / off / on / status (SPEC 3, 3.1, 3.3). Works from the registry alone: no daemon needed."""
+"""start / stop / off / on / status (SPEC 3, 3.1, 3.3). Stopping works from the registry alone: the
+daemon's HTTP shutdown is only the graceful first step, never required."""
 from __future__ import annotations
 
+import os
+import sys
 import time
 
 import psutil
@@ -12,22 +15,29 @@ from humanai.settings import Layout, Settings
 EXIT_OK, EXIT_FAIL, EXIT_REFUSED, EXIT_BUSY = 0, 1, 3, 4
 
 
-def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say=print) -> int:
+def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say=print, daemon_too: bool = True) -> int:
+    """Neo4j (owned, or a validated external one), then the daemon. `serve` passes SERVE and runs the
+    daemon itself in the foreground once this returns. `daemon_too=False` (`start --neo4j-only`) starts only
+    Neo4j, for store maintenance and component tests that open the stores in-process."""
     layout.ensure()
     try:
         with registry.lifecycle_lock(layout):
             guard(layout, kind)  # inside the lock so a concurrent `off` cannot race us
             live = registry.prune(layout)
-            if any(e.role.startswith("neo4j") for e in live):
+            owned_neo = [e for e in live if e.role.startswith("neo4j")]
+            daemon = [e for e in live if e.role == "daemon"]
+            if (daemon or not daemon_too) and (owned_neo or (s.neo4j.mode != "owned" and daemon)):
                 if kind in (StartKind.EXPLICIT, StartKind.SERVE):
-                    say("start: already running (owned Neo4j pid " + ", ".join(str(e.pid) for e in live if e.role == "neo4j")
+                    say("start: already running (" + ", ".join(f"{e.role} pid {e.pid}" for e in daemon or owned_neo)
                         + "); nothing started")
                     return EXIT_FAIL
                 return EXIT_OK
             if kind in (StartKind.EXPLICIT, StartKind.SERVE):
                 update_state(layout, mode=Mode.ON.value)
             ready = 0.0
-            if s.neo4j.mode == "owned":
+            if s.neo4j.mode == "owned" and owned_neo:
+                say(f"neo4j: already running (owned pid {owned_neo[0].pid})")
+            elif s.neo4j.mode == "owned":
                 proc, warns = neo4j.launch(s, layout, say)
                 for w in warns:
                     say(f"warning: {w}")
@@ -47,8 +57,11 @@ def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say
                     say(f"neo4j (external, not owned): not reachable: {detail}")
                     return EXIT_FAIL
                 say(f"neo4j (external, not owned): {detail}")
-            say("daemon: not built yet (WP-07); only Neo4j was started")
             update_state(layout, last_start={"kind": kind.value, "at": time.time(), "neo4j_ready_seconds": round(ready, 2)})
+            if kind is StartKind.SERVE or not daemon_too:
+                return EXIT_OK
+            pid, secs = launch_daemon(s, layout)
+            say(f"daemon: ready in {secs:.1f}s (pid {pid}, loopback, authenticated)")
             return EXIT_OK
     except Refused as e:
         say(f"refused: {e}")
@@ -56,40 +69,94 @@ def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say
     except registry.LockBusy as e:
         say(f"start: {e}; try again shortly")
         return EXIT_BUSY
-    except neo4j.Neo4jError as e:
+    except (neo4j.Neo4jError, DaemonStartError) as e:
         say(f"start failed: {e}")
         return EXIT_FAIL
 
 
-def shutdown(s: Settings, layout: Layout, timeout: float, say=print) -> dict:
-    """Graceful first (console control event for Neo4j, terminate for children), forced only after
-    `timeout`. Only registry entries whose PID+start time still match are touched."""
-    entries = registry.prune(layout)
-    procs_by_pid = {e.pid: p for e in entries if (p := e.process())}
-    mem = sum(_rss(p) for p in procs_by_pid.values())
+class DaemonStartError(Exception):
+    pass
+
+
+def launch_daemon(s: Settings, layout: Layout) -> tuple[int, float]:
+    """Detached daemon (hidden console, breakaway from the caller's job where allowed), registered
+    before it is waited on. Returns (daemon pid, seconds to ready)."""
+    from humanai.daemon.client import ApiCallError, DaemonDown, call
+
+    log = layout.logs / "daemon.log"
+    procs.rotate_log(log, s.paths.log_keep_files)
+    argv = [sys.executable, "-m", "humanai", "--root", str(layout.root), "serve", "--spawned"]
+    t0 = time.monotonic()
+    proc, _warns = procs.launch_detached_console(argv, layout.root, dict(os.environ, PYTHONIOENCODING="utf-8"), log)
+    # a venv python.exe is a redirector whose child is the real daemon; the daemon registers itself as `daemon`
+    registry.add(layout, registry.owned_from(psutil.Process(proc.pid), "daemon-launcher", stop="wait",
+                                             argv0="humanai serve"))
+    while True:
+        try:
+            st = call(layout, "GET", "/v1/status", timeout=2)
+            return st["pid"], time.monotonic() - t0
+        except (DaemonDown, ApiCallError, KeyError):
+            pass
+        if proc.poll() is not None:
+            registry.prune(layout)
+            raise DaemonStartError(f"daemon exited with {proc.returncode} before ready; log {log}:\n{_tail(log)}")
+        if time.monotonic() - t0 > s.daemon.ready_timeout_seconds:
+            procs.force_kill(registry.alive(layout, "daemon"))
+            registry.prune(layout)
+            raise DaemonStartError(f"daemon not ready after {s.daemon.ready_timeout_seconds}s; log {log}:\n{_tail(log)}")
+        time.sleep(0.2)
+
+
+def _tail(path, lines: int = 20) -> str:
+    try:
+        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+    except OSError:
+        return ""
+
+
+def shutdown(s: Settings, layout: Layout, timeout: float, say=print, exclude_pids: set[int] = frozenset()) -> dict:
+    """Daemon first (it drains and closes its store handles), then Neo4j and children. Graceful first
+    (HTTP shutdown request for the daemon, console control event for Neo4j, terminate for children),
+    forced only after `timeout`. Only registry entries whose PID+start time still match are touched."""
+    entries = [e for e in registry.prune(layout) if e.pid not in exclude_pids]
     report = {"stopped": [], "graceful": [], "forced": [], "remaining": [], "events": [],
-              "mem_released_mb": round(mem / 2**20, 1), "ports": sorted({pt for e in entries for pt in e.ports})}
-    for e in entries:
-        if e.stop == "console_ctrl":
-            ok, detail = procs.send_console_interrupt(e.pid, s.lifecycle.ctrl_event_timeout_seconds)
-            report["events"].append(f"{e.role} pid {e.pid}: {detail}")
-        elif e.role != "neo4j-jvm" and (p := procs_by_pid.get(e.pid)):  # JVMs stop with their console
-            try:
-                p.terminate()
-            except psutil.Error:
-                pass
-    _, alive = psutil.wait_procs(list(procs_by_pid.values()), timeout=timeout)
-    still = {p.pid for p in alive}
-    gone = [e for e in entries if e.pid not in still]
-    report["graceful"] = [f"{e.role}:{e.pid}" for e in gone]
-    if still:
-        survivors = procs.force_kill([e for e in entries if e.pid in still])
-        report["forced"] = [f"{e.role}:{e.pid}" for e in entries if e.pid in still and e not in survivors]
-        report["remaining"] = [f"{e.role}:{e.pid}" for e in survivors]
+              "mem_released_mb": round(sum(_rss(p) for e in entries if (p := e.process())) / 2**20, 1),
+              "ports": sorted({pt for e in entries for pt in e.ports})}
+    reason = read_state(layout).get("last_shutdown_reason", "stop")
+    daemons = [e for e in entries if e.role.startswith("daemon")]
+    for phase in (daemons, [e for e in entries if e not in daemons]):
+        procs_by_pid = {e.pid: p for e in phase if (p := e.process())}
+        for e in phase:
+            if e.stop == "http":
+                report["events"].append(f"{e.role} pid {e.pid}: {_http_stop(s, layout, reason)}")
+            elif e.stop == "console_ctrl":
+                ok, detail = procs.send_console_interrupt(e.pid, s.lifecycle.ctrl_event_timeout_seconds)
+                report["events"].append(f"{e.role} pid {e.pid}: {detail}")
+            elif e.stop == "terminate" and e.role != "neo4j-jvm" and (p := procs_by_pid.get(e.pid)):
+                try:  # JVMs stop with their console; `wait` entries (daemon launcher) exit with their child
+                    p.terminate()
+                except psutil.Error:
+                    pass
+        _, alive = psutil.wait_procs(list(procs_by_pid.values()), timeout=timeout)
+        still = {p.pid for p in alive}
+        report["graceful"] += [f"{e.role}:{e.pid}" for e in phase if e.pid not in still]
+        if still:
+            survivors = procs.force_kill([e for e in phase if e.pid in still])
+            report["forced"] += [f"{e.role}:{e.pid}" for e in phase if e.pid in still and e not in survivors]
+            report["remaining"] += [f"{e.role}:{e.pid}" for e in survivors]
     report["stopped"] = report["graceful"] + report["forced"]
     registry.prune(layout)
     report["listening_ports"] = listening_on(report["ports"])
     return report
+
+
+def _http_stop(s: Settings, layout: Layout, reason: str) -> str:
+    from humanai.daemon.client import ApiCallError, DaemonDown, call
+    try:
+        call(layout, "POST", "/v1/shutdown", {"reason": reason}, timeout=s.daemon.http_stop_timeout_seconds)
+        return f"graceful shutdown requested (reason {reason})"
+    except (DaemonDown, ApiCallError, OSError) as e:
+        return f"graceful request failed ({e}); forced stop follows the timeout"
 
 
 def listening_on(ports: list[int]) -> list[int]:
@@ -118,7 +185,7 @@ def stop(s: Settings, layout: Layout, say=print) -> int:
     layout.ensure()
     try:
         with registry.lifecycle_lock(layout, s.lifecycle.lock_wait_seconds):
-            update_state(layout, mode=Mode.STOPPED.value, last_shutdown_reason="stop")  # persist first
+            update_state(layout, mode=Mode.STOPPED.value, last_shutdown_reason="stop", last_shutdown_at=time.time())  # persist first
             r = shutdown(s, layout, s.lifecycle.stop_timeout_seconds, say)
     except registry.LockBusy as e:
         say(f"stop: {e}")
@@ -135,7 +202,7 @@ def off(s: Settings, layout: Layout, say=print) -> int:
 
     def _do() -> dict:
         prev_mode = read_state(layout)["mode"]
-        changes = {"mode": Mode.OFF.value, "last_shutdown_reason": "off"}
+        changes = {"mode": Mode.OFF.value, "last_shutdown_reason": "off", "last_shutdown_at": time.time()}
         if prev_mode != Mode.OFF.value:  # remember prior mode and login entry only on the first `off`
             changes["mode_before_off"] = prev_mode
             st = autostart.status(name)

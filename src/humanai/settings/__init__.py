@@ -145,6 +145,26 @@ class RetrievalS(_S):
     packet_cache_size: int
 
 
+class DaemonS(_S):
+    host: str
+    port: int
+    ready_timeout_seconds: float
+    drain_timeout_seconds: float
+    http_stop_timeout_seconds: float
+    tick_seconds: float
+    maintain_interval_seconds: float
+    client_timeout_seconds: float
+    reindex_timeout_seconds: float
+    sse_keepalive_seconds: float
+    sse_queue_size: int
+
+
+class AuthS(_S):
+    default_namespace: str
+    user_namespace: str
+    token_bytes: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -157,6 +177,8 @@ class Settings(_S):
     vector: VectorS
     projector: ProjectorS
     retrieval: RetrievalS
+    daemon: DaemonS
+    auth: AuthS
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -195,6 +217,10 @@ class Layout:
     state_file = property(lambda s: s.root / "run" / "state.json")
     registry_file = property(lambda s: s.root / "run" / "registry.json")
     lock_file = property(lambda s: s.root / "run" / "lifecycle.lock")
+    daemon_lock_file = property(lambda s: s.root / "run" / "daemon.lock")
+    daemon_file = property(lambda s: s.root / "run" / "daemon.json")
+    profiles_file = property(lambda s: s.root / "config" / "profiles.json")
+    tokens = property(lambda s: s.root / "config" / "tokens")
 
     def ensure(self) -> None:
         for d in (self.config, self.data, self.vector, self.models, self.logs, self.run, self.cache):

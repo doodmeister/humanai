@@ -42,11 +42,13 @@ def root(tmp_path_factory) -> Path:
         shutil.copytree(src, model_dir(layout, m))
     else:
         provision(s, layout, s.embedding.active)
-    for cmd in ("install", "start"):
-        code, out = run_cli(r, cmd)
-        assert code == 0, out
-    yield r
-    run_cli(r, "off", timeout=180)
+    try:  # `off` even when setup fails half-way, so no owned Neo4j outlives the test
+        for cmd in (("install",), ("start", "--neo4j-only")):  # stores are opened in-process: no daemon
+            code, out = run_cli(r, *cmd)
+            assert code == 0, out
+        yield r
+    finally:
+        run_cli(r, "off", timeout=180)
 
 
 def open_env(root: Path):

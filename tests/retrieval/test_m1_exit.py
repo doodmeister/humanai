@@ -30,8 +30,8 @@ def test_m1_store_restart_retrieve_correct_delete(root):
     finally:
         e1.close()
 
-    for cmd in ("stop", "start"):
-        code, out = cli(root, cmd)
+    for cmd in (("stop",), ("start", "--neo4j-only")):
+        code, out = cli(root, *cmd)
         assert code == 0, out
 
     e2 = Env(root)  # fresh objects after the restart: nothing re-seeded

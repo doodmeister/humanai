@@ -1,0 +1,334 @@
+"""The single application daemon (SPEC 3, 3.1, 3.3).
+
+One process per data root owns the graph driver, the embedding model, the LanceDB handles, the projector
+and every background worker. CLI and MCP bridges are HTTP clients of it. Ownership is an OS lock on
+`run/daemon.lock` held for the daemon's lifetime, so a second daemon fails cleanly. Endpoint metadata
+(port, pid, control token) is published in the user-only `run/daemon.json`.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import secrets as _rand
+import socket
+import sys
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+import psutil
+
+from humanai.lifecycle import registry, secrets
+from humanai.lifecycle.state import read_state, update_state
+from humanai.settings import Layout, Settings
+
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+class DaemonBusy(Exception):
+    """Another daemon owns this data root."""
+
+
+# ---------------- idle tracking (pure; controlled clock in tests) ----------------
+
+class IdleTracker:
+    """Idle auto-shutdown decision (SPEC 3.3): the window must have elapsed since the last counted
+    activity AND every hold must be clear. Status/health and background work never call `touch`."""
+
+    def __init__(self, window_seconds: float, clock: Callable[[], float] = time.monotonic):
+        self.window, self.clock = window_seconds, clock
+        self.last = clock()
+
+    def touch(self) -> None:
+        self.last = self.clock()
+
+    def idle_for(self) -> float:
+        return self.clock() - self.last
+
+    def decide(self, holds: dict[str, Callable[[], str | None]]) -> tuple[bool, list[str]]:
+        if self.window <= 0:
+            return False, ["idle shutdown disabled"]
+        if self.idle_for() < self.window:
+            return False, [f"last activity {self.idle_for():.0f}s ago (< {self.window:.0f}s)"]
+        held = []
+        for name, fn in holds.items():
+            try:
+                why = fn()
+            except Exception as e:  # a hold that cannot be evaluated holds: never stop on a guess
+                why = f"check failed: {type(e).__name__}: {e}"
+            if why:
+                held.append(f"{name}: {why}")
+        return not held, held
+
+
+# ---------------- in-flight work and drain ----------------
+
+@dataclass
+class WorkItem:
+    kind: str
+    detail: str
+    started_at: float = field(default_factory=time.time)
+
+
+class Work:
+    """Everything the daemon is doing right now; drain waits for it and reports what did not finish."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
+        self._items: dict[str, WorkItem] = {}
+        self._lock = threading.Lock()
+        self.completed = 0
+        self.clock, self.sleep = clock, sleep
+
+    @contextmanager
+    def track(self, kind: str, detail: str = ""):
+        wid = uuid.uuid4().hex
+        with self._lock:
+            self._items[wid] = WorkItem(kind, detail)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._items.pop(wid, None)
+                self.completed += 1
+
+    def active(self) -> list[WorkItem]:
+        with self._lock:
+            return list(self._items.values())
+
+    def drain(self, deadline: float, poll: float = 0.1) -> list[WorkItem]:
+        """Wait until nothing is in flight or `deadline` (clock time) passes; return what is left."""
+        while self.active() and self.clock() < deadline:
+            self.sleep(poll)
+        return self.active()
+
+
+# ---------------- the daemon ----------------
+
+class Daemon:
+    def __init__(self, s: Settings, layout: Layout, clock: Callable[[], float] = time.monotonic):
+        if s.daemon.host not in LOOPBACK:
+            raise ValueError(f"daemon.host {s.daemon.host!r} is not loopback; refusing to listen on it")
+        self.s, self.layout, self.clock = s, layout, clock
+        self.idle = IdleTracker(s.lifecycle.idle_shutdown_minutes * 60, clock)
+        self.work = Work(clock)
+        self.holds: dict[str, Callable[[], str | None]] = {
+            "in-flight work": lambda: ", ".join(sorted({w.kind for w in self.work.active()})) or None,
+            "outbox backlog": self._backlog,
+        }  # WP-10 (ledger tasks, approvals, maintenance batches) and WP-11 (commitments) register more
+        self.control_token = _rand.token_urlsafe(s.auth.token_bytes)
+        self.started = time.time()
+        self.cold_start: dict[str, float] = {}
+        self.exit_reason: str | None = None
+        self.server = None
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.subscribers: set[asyncio.Queue] = set()
+        self.port = 0
+        self.graph = self.embedder = self.index = self.capture = self.retrieval = None
+        self.last_background: dict = {}
+        self.vector_generation = ""
+        from humanai.auth import ProfileStore
+        self.profiles = ProfileStore(s, layout)
+
+    # ----- services -----
+
+    def open_services(self) -> None:
+        from humanai.capture import CaptureService
+        from humanai.embedding import shared
+        from humanai.graph import GraphStore
+        from humanai.retrieval import RetrievalService
+        from humanai.vector import VectorIndex, current_generation
+
+        t0 = time.monotonic()
+        self.graph = GraphStore.open(self.s, self.layout)  # applies pending migrations
+        t1 = time.monotonic()
+        self.embedder = shared(self.s, self.layout)
+        self.embedder.embed(["warm-up"], query=True)  # the model is loaded and usable, not just constructed
+        t2 = time.monotonic()
+        self.index = VectorIndex.open_current(self.s, self.layout, self.embedder.version, self.embedder.dim)
+        self.vector_generation = current_generation(self.layout)
+        self.capture = CaptureService(self.s, self.graph, self.index, self.embedder)
+        self.retrieval = RetrievalService(self.s, self.graph, self.index, self.embedder, capture=self.capture)
+        self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
+
+    def close_services(self) -> None:
+        if self.retrieval:
+            self.retrieval.close()
+        if self.graph:
+            self.graph.close()
+
+    def swap_index(self, gen: str) -> None:
+        from humanai.vector import VectorIndex
+        new = VectorIndex.open_current(self.s, self.layout, self.embedder.version, self.embedder.dim)
+        self.index = self.capture.index = self.retrieval.index = new
+        self.vector_generation = gen
+
+    def _backlog(self) -> str | None:
+        n = self.graph.outbox_pending_count() if self.graph else 0
+        return f"{n} outbox events pending" if n else None
+
+    # ----- events (SSE) -----
+
+    def publish(self, event: dict) -> None:
+        """Thread-safe: deliver to every subscriber; a full queue drops its oldest event."""
+        if self.loop is None:
+            return
+
+        def _put():
+            for q in list(self.subscribers):
+                if q.full():
+                    q.get_nowait()
+                q.put_nowait(event)
+        self.loop.call_soon_threadsafe(_put)
+
+    # ----- background loop -----
+
+    def background_pass(self, maintain: bool) -> None:
+        """Bounded, non-activity work: one projection pass when there is backlog, ANN maintenance when due."""
+        from humanai.projector import project_once
+        with self.work.track("background", "projection/maintenance"):
+            out = {}
+            if self.graph.outbox_pending_count():
+                st = project_once(self.s, self.graph, self.index, self.embedder)
+                out["projection"] = {"events": st.events, "acked": st.acked, "failed": st.failed}
+            if maintain:
+                from humanai.projector import PROJECTION_LOCK
+                with PROJECTION_LOCK:
+                    out["maintenance"] = self.index.maintain()
+            if out:
+                self.last_background = {"at": time.time(), **out}
+
+    async def background_loop(self) -> None:
+        next_maint = self.clock() + self.s.daemon.maintain_interval_seconds
+        while self.exit_reason is None:
+            await asyncio.sleep(self.s.daemon.tick_seconds)
+            if self.exit_reason is not None:
+                break
+            due = self.clock() >= next_maint
+            if due:
+                next_maint = self.clock() + self.s.daemon.maintain_interval_seconds
+            try:
+                await asyncio.to_thread(self.background_pass, due)
+            except Exception as e:  # reported in status; the next tick retries (outbox is durable)
+                self.last_background = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
+            stop, _ = await asyncio.to_thread(self.idle.decide, self.holds)
+            if stop:
+                self.request_exit("idle")
+
+    # ----- lifecycle -----
+
+    def request_exit(self, reason: str) -> None:
+        if self.exit_reason is None:
+            self.exit_reason = reason
+        self.publish({"type": "shutdown", "reason": self.exit_reason})
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self._end_streams)
+        if self.server is not None:
+            self.server.should_exit = True
+
+    def _end_streams(self) -> None:
+        for q in list(self.subscribers):
+            if q.full():
+                q.get_nowait()
+            q.put_nowait(None)  # sentinel: SSE generators finish so the server can drain
+
+    def finish(self, deadline: float) -> None:
+        """Drain (bounded), record what was interrupted, close stores; on idle also stop the owned Neo4j."""
+        left = self.work.drain(deadline)
+        reason = self.exit_reason or "signal"
+        update_state(self.layout, last_drain={
+            "at": time.time(), "reason": reason, "completed": self.work.completed,
+            "interrupted": [{"kind": w.kind, "detail": w.detail, "started_at": w.started_at} for w in left]})
+        self.close_services()
+        if reason == "idle":
+            self._idle_stop_stack()
+        meta = secrets.read(self.layout.daemon_file)
+        if meta.get("pid") == os.getpid():
+            secrets.write(self.layout.daemon_file, {**meta, "clean_exit": reason, "exited_at": time.time()})
+
+    def _idle_stop_stack(self) -> None:
+        """Idle stop is not `stop`: the mode stays `on` and the login entry is untouched. A user-managed
+        Neo4j is never in the registry, so it is never stopped."""
+        from humanai.lifecycle import control
+        try:
+            with registry.lifecycle_lock(self.layout, self.s.lifecycle.lock_wait_seconds):
+                update_state(self.layout, last_shutdown_reason="idle", last_shutdown_at=time.time())
+                control.shutdown(self.s, self.layout, self.s.lifecycle.stop_timeout_seconds,
+                                 say=lambda m: print(m, file=sys.stderr),
+                                 exclude_pids={os.getpid(), os.getppid()})  # self and its venv launcher
+        except registry.LockBusy:
+            print("idle stop: lifecycle lock busy; Neo4j left running (stop/off will handle it)", file=sys.stderr)
+
+    def _note_crash(self) -> None:
+        prev = secrets.read(self.layout.daemon_file)
+        st = read_state(self.layout)
+        if prev and not prev.get("clean_exit") and st.get("last_shutdown_at", 0) < prev.get("started_at", 0):
+            update_state(self.layout, last_shutdown_reason="crash", last_shutdown_at=time.time())
+
+    def status(self) -> dict:
+        from humanai.doctor import source_hash
+        st = read_state(self.layout)
+        p = psutil.Process()
+        _, holds = self.idle.decide(self.holds) if self.idle.window > 0 else (False, [])
+        return {
+            "pid": os.getpid(), "port": self.port, "source_hash": self.source_hash, "source_hash_on_disk": source_hash(),
+            "started_at": self.started, "uptime_seconds": round(time.time() - self.started, 1),
+            "cold_start": {**st.get("last_start", {}), **self.cold_start},
+            "paused": bool(st.get("paused")), "vector_owner_pid": os.getpid(), "vector_generation": self.vector_generation,
+            "idle_shutdown_minutes": self.s.lifecycle.idle_shutdown_minutes,
+            "idle_seconds": round(self.idle.idle_for(), 1), "holds": holds,
+            "in_flight": [w.kind for w in self.work.active()],
+            "projection_lag": self.graph.outbox_pending_count() if self.graph else None,
+            "last_background": self.last_background, "subscribers": len(self.subscribers),
+            "cpu_percent": p.cpu_percent(interval=None), "rss_mb": round(p.memory_info().rss / 2**20, 1),
+            "packet_cache_hits": getattr(self.retrieval, "cache_hits", 0),
+        }
+
+    def run(self) -> int:
+        """Foreground daemon. Returns a process exit code."""
+        import uvicorn
+
+        from humanai.api import create_app
+        from humanai.doctor import source_hash
+
+        self.layout.ensure()
+        fd = os.open(self.layout.daemon_lock_file, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            registry._lock(fd)
+        except OSError:
+            os.close(fd)
+            owner = secrets.read(self.layout.daemon_file).get("pid", "?")
+            raise DaemonBusy(f"another daemon (pid {owner}) owns {self.layout.root}; not starting a second one")
+        try:
+            self._note_crash()
+            me = psutil.Process()
+            if not any(e.pid == me.pid for e in registry.prune(self.layout)):  # foreground `serve` registers itself
+                registry.add(self.layout, registry.owned_from(me, "daemon", stop="http", argv0="humanai serve"))
+            self.source_hash = source_hash()
+            t0 = time.monotonic()
+            self.open_services()
+            sock = socket.socket(socket.AF_INET6 if ":" in self.s.daemon.host else socket.AF_INET)
+            sock.bind((self.s.daemon.host, self.s.daemon.port))
+            self.port = sock.getsockname()[1]
+            entries = registry.load(self.layout)
+            for e in entries:
+                if e.pid == me.pid:
+                    e.ports = [self.port]
+            registry.save(self.layout, entries)
+            secrets.write(self.layout.daemon_file, {
+                "pid": me.pid, "create_time": me.create_time(), "host": self.s.daemon.host, "port": self.port,
+                "control_token": self.control_token, "source_hash": self.source_hash, "started_at": self.started})
+            app = create_app(self, ready_t0=t0)
+            cfg = uvicorn.Config(app, log_level="warning", access_log=False, lifespan="on",
+                                 timeout_graceful_shutdown=max(1, int(self.s.daemon.drain_timeout_seconds)))
+            self.server = uvicorn.Server(cfg)
+            self.server.run(sockets=[sock])
+            return 0
+        finally:
+            try:
+                registry._unlock(fd)
+            except OSError:
+                pass
+            os.close(fd)

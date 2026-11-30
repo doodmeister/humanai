@@ -44,12 +44,14 @@ def root(tmp_path_factory) -> Path:
     if any(cache.glob("neo4j-community-*")):
         lines.append(f"download_cache = '{cache.as_posix()}'")
     (r / "config" / "settings.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    code, out = cli(r, "install")
-    assert code == 0, out
-    code, out = cli(r, "start")
-    assert code == 0, out
-    yield r
-    cli(r, "off", timeout=180)
+    try:  # `off` even when setup fails half-way, so no owned Neo4j outlives the test
+        code, out = cli(r, "install")
+        assert code == 0, out
+        code, out = cli(r, "start", "--neo4j-only")  # the store is driven in-process: no daemon
+        assert code == 0, out
+        yield r
+    finally:
+        cli(r, "off", timeout=180)
 
 
 @pytest.fixture(scope="module")

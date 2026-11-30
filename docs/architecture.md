@@ -17,7 +17,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 ```
 
 - Exactly one daemon owns the runtime; CLI, MCP bridges and UI are clients and never schedule work themselves (SPEC 3).
-- Neo4j and every child process the app starts are recorded in the ownership registry (PID + start time) inside a Job Object / process group, so `off` and `stop` can terminate only what the app owns (SPEC 3.3, WP-01).
+- Neo4j, the daemon and every child process the app starts are recorded in the ownership registry (PID + start time), so `off` and `stop` terminate only what the app owns. Short-lived children (provider runs, tool subprocesses) run in a Job Object or process group; Neo4j is not in one and stops gracefully by console Ctrl-C, forced only after a timeout (SPEC 3.3, decisions.md #10, WP-01).
 - All ports bind to loopback; the daemon endpoint is token-authenticated (SPEC 3, WP-07).
 - Persistent user data lives in a per-user app data directory outside the source tree (SPEC intro, WP-01 settings).
 

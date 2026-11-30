@@ -55,7 +55,7 @@ Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\boots
 ## Checkpoint: Milestone 1 exit (2026-11-28, WP-06, claude-opus-5-5)
 
 SPEC 12 M1 exit met, by commands run in this session (Windows PowerShell, workspace root):
-- `powershell -NoProfile -ExecutionPolicy Bypass -File scriptsootstrap.ps1 -SkipSync` -> `9 pass, 0 fail, 0 warn`, exit 0.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -SkipSync` -> `9 pass, 0 fail, 0 warn`, exit 0.
 - `uv run humanai start` -> Neo4j ready; `uv run humanai doctor --live` -> `17 pass, 0 fail, 6 warn` (warnings are components of later packets: daemon, providers, tokens, MCP, egress door, projection lag until the daemon projects).
 - Store -> restart -> retrieve -> correct -> delete: `tests/retrieval/test_m1_exit.py` on an isolated native install (CLI `doctor`, CLI `stop`/`start`, fresh objects, real Neo4j + LanceDB + MiniLM; gone from retrieval in every mode, vector rows 0, packet cache evicted, tombstones kept).
 - Outbox crash/duplicate/out-of-order: `uv run pytest tests/contracts tests/graph tests/vector tests/lifecycle -q` -> 86 passed (WP-04 projector tests included).

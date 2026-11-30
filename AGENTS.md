@@ -25,17 +25,19 @@ If these disagree, the code and a test you just ran win over a document; fix the
 
 ## Session start (every session, in order)
 
-1. Read this file, `docs/PLAN.md`, and the last 3 entries of `docs/HANDOFF.md`.
+1. Read this file, `docs/PLAN.md`, and the last 3 entries of `docs/HANDOFF.md`. Then search HANDOFF for your packet's id and read every `Needs:` and `Open:` line that names it: requests addressed to a later packet fall out of the last three entries and would otherwise be lost.
 2. Run `python scripts/check_plan.py` (once WP-00 has built it) and the exit command of any packet marked `in_progress` that you did not claim, to see what is really true.
 3. Pick your packet: the one assigned to you, else the first `todo` packet whose dependencies are all `verified`. Claim it: set `claimed` and your agent name in PLAN.md and commit.
 4. Read only that packet's listed SPEC sections, plus SPEC sections 1, 2.1 and 13 (always). Do not load the rest of SPEC.
 
 ## Rules
 
-- **One packet at a time per agent.** Stay inside the packet's *Owns* paths and *Non-goals*. Need a change elsewhere? Use the owner's public interface, or write the request in HANDOFF under `Needs:` and continue with something else.
+- **One packet at a time per agent.** Stay inside the packet's *Owns* paths and *Non-goals*. Need a change elsewhere? Use the owner's public interface, or write the request in HANDOFF under `Needs:` and continue with something else. Exception, incidents: if your exit run exposes a real defect in another packet's code, you may fix it there. Add a regression test and a `docs/decisions.md` entry titled `incident`, re-run the owner's exit commands, and list the files in HANDOFF `Open:`.
 - **Contracts first.** `src/humanai/contracts` (WP-02) is the shared vocabulary. Changing a contract means bumping its version, regenerating `docs/contracts.md`, and listing affected packets in HANDOFF.
 - **Done means verified.** A packet is `verified` only when its *Exit* command was run by you in this session, passed, and the command plus the relevant output lines are pasted in HANDOFF. "It should work" and model self-reports are not evidence. Tests the packet's own exit relies on must use real components per SPEC section 11.1; mocks live in a separately labeled unit suite.
 - **Preflight.** Once WP-01 has built `doctor --live` (SPEC 3.2), run it after every change to shared code, contracts, prompts or settings and before marking any packet `verified`; paste its summary line (`N pass, N fail, N warn`) in HANDOFF. Every packet adds the live checks for what it owns, and every real incident gets a new check.
+- **Windows shell and interpreter.** Run exit commands, lifecycle/daemon tests and anything that starts the stack from PowerShell, not Git Bash: the console Ctrl-C used to stop Neo4j gracefully needs a real console (decisions.md). Use `uv run ...` for Python; the interpreter is pinned by `.python-version`, so never pass `--python`.
+- **Test hygiene.** Any test or fixture that starts the stack tears it down with `off` in a `finally`/finalizer and asserts no owned process remains. Never leave a failed setup running.
 - **No untracked processes.** Every process the application starts is registered in the ownership registry (SPEC 3.3) so `off` can stop it. Never spawn detached or unregistered background processes, and never stop anything by image name.
 - **Named constants.** No magic numbers in logic: every default from SPEC is a named key in the versioned settings/policy file.
 - **Honest statuses.** `todo`, `claimed`, `in_progress`, `blocked`, `verified`, `unverified-external` (code and local tests done, but a credential/binary/network gap prevents the live check; record the exact remaining command in `docs/status.md`). Never turn `unverified-external` into `verified` without running the live check.

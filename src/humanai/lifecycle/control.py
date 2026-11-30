@@ -15,13 +15,15 @@ from humanai.settings import Layout, Settings
 EXIT_OK, EXIT_FAIL, EXIT_REFUSED, EXIT_BUSY = 0, 1, 3, 4
 
 
-def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say=print, daemon_too: bool = True) -> int:
+def start(s: Settings, layout: Layout, kind: StartKind = StartKind.EXPLICIT, say=print, daemon_too: bool = True,
+          lock_wait: float = 0.0) -> int:
     """Neo4j (owned, or a validated external one), then the daemon. `serve` passes SERVE and runs the
     daemon itself in the foreground once this returns. `daemon_too=False` (`start --neo4j-only`) starts only
-    Neo4j, for store maintenance and component tests that open the stores in-process."""
+    Neo4j, for store maintenance and component tests that open the stores in-process. `lock_wait` > 0
+    (on-demand start) waits for a concurrent starter instead of failing busy, then finds the stack running."""
     layout.ensure()
     try:
-        with registry.lifecycle_lock(layout):
+        with registry.lifecycle_lock(layout, lock_wait):
             guard(layout, kind)  # inside the lock so a concurrent `off` cannot race us
             live = registry.prune(layout)
             owned_neo = [e for e in live if e.role.startswith("neo4j")]

@@ -371,8 +371,25 @@ def _live_loopback(ctx: Ctx) -> Result:
     return PASS, f"daemon listening only on {listen}, no non-loopback connections, bad token -> unauthenticated"
 
 
+@check("MCP stdout protocol-only", live=True)
+def _live_mcp(ctx: Ctx) -> Result:
+    """Real bridge process as the probe profile: initialize, tools/list, one tool call through the daemon;
+    every stdout line must be JSON-RPC (logs go to stderr)."""
+    from humanai.mcp.register import bridge_argv, handshake
+    _api(ctx, "GET", "/v1/status")  # creates the probe profile
+    h = handshake(ctx.s, bridge_argv(ctx.layout, ctx.probe[0]),
+                  [("memory_search", {"query": "doctor probe mcp bridge"})])
+    if not h["ok"]:
+        return FAIL, f"bridge exit {h['rc']}: {'; '.join(h['problems'])}; stderr: {h['stderr'][-300:]}"
+    res = h["responses"][2].get("result", {})
+    if res.get("isError"):
+        return FAIL, f"memory_search through the bridge failed: {res.get('structuredContent')}"
+    n = len(h["responses"][1]["result"]["tools"])
+    return PASS, (f"bridge handshake (protocol {h['protocol']}), {n} tools, memory_search via daemon, "
+                  f"{len(h['responses'])} stdout lines all JSON-RPC")
+
+
 check("providers reachable by model id", live=True)(_not_built("provider adapters", "WP-13/WP-14"))
-check("MCP stdout protocol-only", live=True)(_not_built("MCP bridge", "WP-08"))
 check("no_egress blocks egress; single-door tests", live=True)(_not_built("egress door", "WP-10"))
 
 

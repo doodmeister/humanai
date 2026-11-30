@@ -50,7 +50,8 @@ Closed 2026-11-27 (WP-01): Neo4j Community 2026.10.2 installed by `scripts\boots
 | Unstructured extraction with a reasoner; reversible entity merges; stale-marking of derived summaries on correction/delete (SPEC 5, 5.1) | WP-05 builds the pipeline without a reasoner (`extraction_pending`), never merges entities (exact subject keys), and exposes `CaptureService.invalidators` for caches; derived summaries/chapters do not exist yet. | WP-15/WP-16: extraction through the reasoner lands in `remember`; WP-12: propagate correction/delete to derivatives via the invalidator hook. |
 
 | Idle shutdown under a controlled clock inside the detached daemon | The decision (`IdleTracker`, holds, drain) is unit-tested with a controlled clock; the subprocess daemon is tested with a short real window. Holds from tasks/approvals/commitments do not exist until WP-10/WP-11 register them in `Daemon.holds`. | WP-10/WP-11: register holds; S30 in WP-17. |
-| On-demand start from CLI commands | CLI commands that need the daemon report `unavailable: daemon is not running; run humanai start` instead of starting it; on-demand start (one start for many callers, bounded wait, breakaway) is WP-08. | WP-08 exit commands. |
+| On-demand start initiated by a client whose own job forbids breakaway (real Claude Code / Codex job flags) | Verified with test-made kill-on-close jobs (with and without breakaway) and with a real `claude -p` that started the stack and exited; Claude Code's and Codex's actual job-object flags on Windows were not inspected. A nested job that forbids breakaway is detected by a probe process and answered `unavailable` with `humanai start`. | Run a client that sets a job without breakaway, then a tool call with the stack down: expect `unavailable` naming `humanai start` (covered by `tests/mcp/test_bridge_stack.py::test_job_without_breakaway_reports_start_command`). |
+| Registration into the operator's real Claude Code / Codex configs | Tested only in isolated `CLAUDE_CONFIG_DIR` / `CODEX_HOME` with the real CLIs; the operator's own configs were deliberately not modified. | `uv run humanai register claude_code; uv run humanai register codex; uv run humanai diagnose claude_code; uv run humanai diagnose codex` |
 
 ## Checkpoint: Milestone 1 exit (2026-11-28, WP-06, claude-opus-5-5)
 
@@ -61,3 +62,12 @@ SPEC 12 M1 exit met, by commands run in this session (Windows PowerShell, worksp
 - Outbox crash/duplicate/out-of-order: `uv run pytest tests/contracts tests/graph tests/vector tests/lifecycle -q` -> 86 passed (WP-04 projector tests included).
 - Retrieval quality: held-out hybrid recall@5 0.931, nDCG@10 0.835, scope leaks 0 (decisions.md #21).
 Unverified at M1: native Linux (above), external Neo4j reuse (above), interrupted ANN maintenance (above). M2 (WP-07, WP-08) is next.
+
+## Checkpoint: Milestone 2 exit (2026-11-30, WP-08, claude-opus-5-5)
+
+SPEC 12 M2 exit met, by commands run in this session (Windows PowerShell, workspace root):
+- Two MCP clients from different working directories (one with a space and `ü 漢`) reach one daemon; `context_get`, `memory_search`, `experience_record`, `memory_correct` end to end through real bridge processes on an isolated native install: `uv run pytest tests/mcp -q -m "not live"` -> 22 passed (also: `disabled` while stopped/off, ten simultaneous calls after an idle stop -> one start, CLI on-demand start, job without breakaway -> `unavailable`, daemon survives the client's job being closed).
+- With each installed client: `uv run pytest tests/mcp -q -m live` -> 2 passed: real Claude Code 2.1.332 recorded a fact through the bridge (`source_type mcp:claude_code`), real Codex CLI 0.167.0 recalled it with `context_get` through the same daemon; a real `claude -p` started the stack on demand, exited, and the daemon kept running.
+- Registration/unregistration for each installed client without touching unrelated config: `tests/mcp/test_register.py` with the real `claude` / `codex` CLIs in isolated config homes (unrelated servers and keys unchanged, foreign same-name entry refused and kept, unregister removes only ours).
+- Regression: daemon 19, lifecycle 30, contracts+graph+vector 56, capture 12, retrieval 10 passed; `doctor --live` 22 pass, 0 fail, 2 warn (provider adapters WP-13/14, egress door WP-10).
+Unverified at M2: registration into the operator's own client configs (not modified by design; command above), real clients' job-object flags (above), plus the M1 items. M3 (WP-09) is next.

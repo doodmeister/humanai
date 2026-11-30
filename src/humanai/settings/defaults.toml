@@ -139,3 +139,12 @@ sse_queue_size = 256                      # per-subscriber event buffer; a slow 
 default_namespace = "default"             # namespace of the local CLI profile
 user_namespace = "user"                   # the user's global preferences, visible through the `user` scope
 token_bytes = 32                          # random bytes per bearer token (URL-safe base64)
+
+[mcp]                                     # WP-08 (SPEC 9, 3.3): stdio bridge and client registration
+server_name = "humanai"                   # MCP server name registered in Claude Code / Codex
+protocol_versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]  # newest first; the client's is echoed if listed
+max_concurrent_calls = 16                 # bridge worker threads for overlapping tools/call requests
+handshake_timeout_seconds = 60            # diagnose/doctor bridge handshake (initialize, tools/list, one call)
+client_cli_timeout_seconds = 60           # `claude mcp ...` / `codex mcp ...` calls during register/unregister/diagnose
+claude_code_exe = ""                      # path override for the `claude` executable ("" = resolve on PATH)
+codex_exe = ""                            # path override for the `codex` executable ("" = resolve on PATH)

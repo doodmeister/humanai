@@ -77,6 +77,39 @@ def launch_detached_console(argv: list[str], cwd: Path, env: dict, log_path: Pat
         log.close()
 
 
+def breakaway_blocked() -> str | None:
+    """Why a process started from here would die with our caller's job object, or None (SPEC 3.3).
+    Jobs nest (the venv python.exe redirector adds its own), and only the innermost one can be queried,
+    so this asks the OS directly: a suspended probe is created with CREATE_BREAKAWAY_FROM_JOB and
+    terminated before it ever runs; refused, or still inside a job, means breakaway is not possible."""
+    if not WIN:
+        return None
+    import pywintypes
+    import win32api
+    import win32con
+    import win32job
+    import win32process
+    if not win32job.IsProcessInJob(win32api.GetCurrentProcess(), None):
+        return None
+    why = ("the calling client runs this process in a job object that forbids breakaway, so a daemon "
+           "started here would be killed with the client")
+    try:
+        hp, ht, _pid, _tid = win32process.CreateProcess(
+            None, subprocess.list2cmdline([sys.executable, "-c", "pass"]), None, None, False,
+            win32con.CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB | win32process.CREATE_NO_WINDOW,
+            None, None, win32process.STARTUPINFO())
+    except pywintypes.error as e:
+        if e.winerror == ERROR_ACCESS_DENIED:
+            return why
+        raise
+    try:
+        return why if win32job.IsProcessInJob(hp, None) else None
+    finally:
+        win32process.TerminateProcess(hp, 1)
+        ht.Close()
+        hp.Close()
+
+
 def send_console_interrupt(pid: int, timeout: float) -> tuple[bool, str]:
     """Graceful stop request: Ctrl-C into the target's own console (Windows) or SIGTERM to its
     process group (Linux). Returns (delivered, detail)."""

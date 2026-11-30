@@ -165,6 +165,16 @@ class AuthS(_S):
     token_bytes: int
 
 
+class McpS(_S):
+    server_name: str
+    protocol_versions: list[str]
+    max_concurrent_calls: int
+    handshake_timeout_seconds: float
+    client_cli_timeout_seconds: float
+    claude_code_exe: str
+    codex_exe: str
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -179,6 +189,7 @@ class Settings(_S):
     retrieval: RetrievalS
     daemon: DaemonS
     auth: AuthS
+    mcp: McpS
 
 
 def _merge(base: dict, over: dict) -> dict:

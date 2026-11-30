@@ -166,7 +166,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: MCP protocol, cognition.
 
 ### WP-08 MCP bridge and client registration
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-07
 Owns: `src/humanai/mcp`, `scripts/register_*`, `docs/integrations.md` (MCP part), `tests/mcp`

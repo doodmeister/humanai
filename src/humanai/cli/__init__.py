@@ -59,6 +59,14 @@ def main(argv: list[str] | None = None) -> int:
     prs.add_parser("list")
     prv = prs.add_parser("revoke")
     prv.add_argument("profile_id")
+    m = sub.add_parser("mcp", help="stdio MCP bridge (launched by Claude Code / Codex; stdout is protocol only)")
+    m.add_argument("--profile", required=True, help="client profile id; its token is read from config/tokens/")
+    for name, hlp in (("register", "register the MCP bridge with an installed coding client (native config)"),
+                      ("unregister", "remove only this application's MCP entry and revoke its profile"),
+                      ("diagnose", "client executable, version, MCP entry, profile and a bridge handshake")):
+        r = sub.add_parser(name, help=hlp)
+        r.add_argument("client", choices=["claude_code", "codex"])
+        r.add_argument("--exe", help="path override for the client executable")
     args = ap.parse_args(argv)
 
     s, layout = load(args.root)
@@ -105,6 +113,12 @@ def main(argv: list[str] | None = None) -> int:
             autostart.remove(name)
         print(f"autostart {name}: {autostart.status(name)}")
         return 0
+    if args.cmd == "mcp":
+        from humanai import mcp
+        return mcp.main(s, layout, args.profile)
+    if args.cmd in ("register", "unregister", "diagnose"):
+        from humanai.mcp import register
+        return getattr(register, args.cmd)(s, layout, args.client, args.exe)
     if args.cmd == "profile":
         return _profile(s, layout, args)
     if args.cmd == "pause":
@@ -131,9 +145,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _client(s, layout, method: str, path: str, body: dict | None = None, timeout: float | None = None) -> int:
-    from humanai.daemon.client import ApiCallError, DaemonDown, call, cli_token
-    try:
-        out = call(layout, method, path, body, token=cli_token(s, layout), timeout=timeout or s.daemon.client_timeout_seconds)
+    from humanai.daemon.client import ApiCallError, DaemonDown, StartRefused, call_starting, cli_token
+    try:  # starts the stack on demand when it is not running (never while stopped/off)
+        out = call_starting(s, layout, method, path, body, cli_token(s, layout),
+                            timeout or s.daemon.client_timeout_seconds, say=lambda m: print(m, file=sys.stderr))
+    except StartRefused as e:
+        print(f"{e.code}: {e.message}", file=sys.stderr)
+        return 3
     except DaemonDown as e:
         print(f"unavailable: {e}", file=sys.stderr)
         return 3

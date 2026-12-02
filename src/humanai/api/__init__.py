@@ -272,7 +272,9 @@ def _view(d, p: ClientProfile, scopes: list[Scope]):
 
 def _context(d, p: ClientProfile, query: str, scope: Scope | None, budget: int | None):
     from humanai.retrieval import Query
-    return d.retrieval.context(Query(query, _view(d, p, narrow(p, scope)), token_budget=budget))
+    view = _view(d, p, narrow(p, scope))
+    pkt = d.retrieval.context(Query(query, view, token_budget=budget))
+    return pkt.model_copy(update={"continuity": d.selfstate.projection({ns for ns, _ in view.groups()}, pkt)})
 
 
 def t_context_get(d, p, inp):

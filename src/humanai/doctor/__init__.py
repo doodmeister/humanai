@@ -302,6 +302,22 @@ def _live_retrieval(ctx: Ctx) -> Result:
     return PASS, f"hybrid packet ({mode} dense + full-text + graph) via daemon, scope narrowing, delete eviction"
 
 
+@check("working self", live=True)
+def _live_self(ctx: Ctx) -> Result:
+    """WP-09: the daemon owns one persisted identity; the context packet carries its working-self projection."""
+    import json as _json
+    st = _api(ctx, "GET", "/v1/status").get("self")
+    if not st:
+        return FAIL, "daemon reports no working self"
+    disk = _json.loads(ctx.layout.selfstate_file.read_text(encoding="utf-8"))
+    if disk["identity"]["id"] != st["identity_id"] or not disk.get("updated_at"):
+        return FAIL, f"persisted identity {disk['identity']['id']} != daemon {st['identity_id']} or no timestamp"
+    cont = _api(ctx, "POST", "/v1/tools/context_get", {"query": "doctor probe: who is answering?"})["continuity"]
+    if st["identity_id"] not in cont or st["display_name"] not in cont:
+        return FAIL, f"context packet continuity lacks the identity: {cont!r}"
+    return PASS, f"{st['display_name']} {st['identity_id']} v{st['identity_version']}, persisted, projected into context"
+
+
 def g_count(ctx: Ctx) -> int:
     from humanai.graph import GraphStore
     with GraphStore.open(ctx.s, ctx.layout) as g:

@@ -148,3 +148,47 @@ handshake_timeout_seconds = 60            # diagnose/doctor bridge handshake (in
 client_cli_timeout_seconds = 60           # `claude mcp ...` / `codex mcp ...` calls during register/unregister/diagnose
 claude_code_exe = ""                      # path override for the `claude` executable ("" = resolve on PATH)
 codex_exe = ""                            # path override for the `codex` executable ("" = resolve on PATH)
+
+[selfstate]                               # WP-09 (SPEC 7.1, 7.2): working self, drives, appraisal, attention
+half_life_minutes = 30                    # SPEC 7.2: transient appraisal/drive state decays toward neutral
+trace_max = 200                           # bounded "what changed and why" trace kept in the persisted state
+policy_version = 1                        # bump when weights/thresholds below change (recorded with every score)
+clarify_uncertainty = 0.6                 # uncertainty at/above this -> retrieve evidence, then clarify, instead of respond
+repeat_failure_count = 2                  # this many failures of one error type -> revise the plan / retrieve prior fixes
+defer_background_load = 0.7               # load at/above this defers deep background work
+min_relevance_to_interrupt = 0.3          # novelty below this relevance never interrupts the user or starts a project
+min_salience = 0.15                       # attention defers context candidates below this salience
+load_tighten = 0.5                        # at load 1.0 the attention budget shrinks by this fraction (active request kept)
+priority_tier_bonus = 10.0                # active request / due commitment tier: always above any untiered total
+
+[selfstate.identity]                      # SPEC 7.1 engineering defaults; editing these appends an identity version
+display_name = "HumanAI"
+values = ["accuracy", "honesty about uncertainty", "respect for user intent", "usefulness", "continuity"]
+traits = { warmth = 0.6, directness = 0.7, curiosity = 0.6, diligence = 0.8, openness = 0.6 }
+
+[selfstate.score]                         # SPEC 7.2 initial scoring: benefit - cost + alignment + urgency + drive
+benefit = 1.0
+cost = 1.0
+alignment = 1.0
+urgency = 1.0
+drive = 0.5
+
+[selfstate.salience]                      # attention: request relevance, commitments, goals, conflict, novelty
+relevance = 1.0
+due_commitment = 0.8
+active_goal = 0.4
+conflict = 0.5
+novelty = 0.2                             # multiplied by relevance: novelty without relevance adds nothing
+
+[selfstate.events]                        # signal -> additive deltas on appraisal/drive fields (then clamped)
+question = { uncertainty = 0.3, understanding = 0.4 }
+conflict = { uncertainty = 0.3, tension = 0.3, understanding = 0.3, valence = -0.1 }
+missing_evidence = { uncertainty = 0.25, understanding = 0.3 }
+success = { valence = 0.3, tension = -0.2, uncertainty = -0.1, competence = -0.2, coherence = 0.1 }
+failure = { valence = -0.3, tension = 0.3, uncertainty = 0.15, competence = 0.4 }
+user_request = { connection = 0.5 }
+preference = { connection = 0.2 }
+commitment_pending = { connection = 0.3, coherence = 0.3 }
+authorized_step = { autonomy = 0.4 }
+goal_progress = { coherence = 0.2, valence = 0.1 }
+novelty = { novelty = 0.4 }

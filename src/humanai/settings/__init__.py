@@ -175,6 +175,29 @@ class McpS(_S):
     codex_exe: str
 
 
+class SelfIdentityS(_S):
+    display_name: str
+    values: list[str]
+    traits: dict[str, float]
+
+
+class SelfStateS(_S):
+    half_life_minutes: float
+    trace_max: int
+    policy_version: int
+    clarify_uncertainty: float
+    repeat_failure_count: int
+    defer_background_load: float
+    min_relevance_to_interrupt: float
+    min_salience: float
+    load_tighten: float
+    priority_tier_bonus: float
+    identity: SelfIdentityS
+    score: dict[str, float]
+    salience: dict[str, float]
+    events: dict[str, dict[str, float]]
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -190,6 +213,7 @@ class Settings(_S):
     daemon: DaemonS
     auth: AuthS
     mcp: McpS
+    selfstate: SelfStateS
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -232,6 +256,7 @@ class Layout:
     daemon_file = property(lambda s: s.root / "run" / "daemon.json")
     profiles_file = property(lambda s: s.root / "config" / "profiles.json")
     tokens = property(lambda s: s.root / "config" / "tokens")
+    selfstate_file = property(lambda s: s.root / "data" / "selfstate.json")
 
     def ensure(self) -> None:
         for d in (self.config, self.data, self.vector, self.models, self.logs, self.run, self.cache):

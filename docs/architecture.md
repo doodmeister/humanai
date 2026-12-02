@@ -57,6 +57,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 
 | Store | Role | Authority |
 | --- | --- | --- |
-| Neo4j Community 2026.10.x | Memory, beliefs, goals, identity, procedures, outbox | Authoritative |
+| Neo4j Community 2026.10.x | Memory (incl. self-model memories), beliefs, goals, procedures, outbox | Authoritative |
+| `data/selfstate.json` | Application identity (UUID, versioned values/traits) and the working self (appraisal, drives, attention, trace), with timestamps; daemon is the only writer (decisions.md #27) | Authoritative for identity/working self; WP-12 backs it up |
 | LanceDB (embedded dir) | Vectors projected from the outbox | Derived; rebuildable via `reindex` |
 | SQLite | Tasks, leases, budgets, receipts, provider sessions | Operational only; never a belief store |

@@ -126,7 +126,7 @@ class Daemon:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.subscribers: set[asyncio.Queue] = set()
         self.port = 0
-        self.graph = self.embedder = self.index = self.capture = self.retrieval = None
+        self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
         self.last_background: dict = {}
         self.vector_generation = ""
         from humanai.auth import ProfileStore
@@ -151,6 +151,8 @@ class Daemon:
         self.vector_generation = current_generation(self.layout)
         self.capture = CaptureService(self.s, self.graph, self.index, self.embedder)
         self.retrieval = RetrievalService(self.s, self.graph, self.index, self.embedder, capture=self.capture)
+        from humanai.selfstate import SelfState
+        self.selfstate = SelfState(self.s, self.layout)  # WP-09: identity + working self, loaded with decay
         self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
 
     def close_services(self) -> None:
@@ -284,6 +286,7 @@ class Daemon:
             "last_background": self.last_background, "subscribers": len(self.subscribers),
             "cpu_percent": p.cpu_percent(interval=None), "rss_mb": round(p.memory_info().rss / 2**20, 1),
             "packet_cache_hits": getattr(self.retrieval, "cache_hits", 0),
+            "self": self.selfstate.summary() if self.selfstate else None,
         }
 
     def run(self) -> int:

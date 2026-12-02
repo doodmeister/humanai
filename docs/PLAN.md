@@ -182,7 +182,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: cognition tools beyond enqueue/status; until WP-10 they return the `unavailable` error code saying the cognition controller is not built, never a fake success.
 
 ### WP-09 Working self, drives, appraisal, attention
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-06, WP-08
 Owns: `src/humanai/selfstate`, `tests/selfstate`

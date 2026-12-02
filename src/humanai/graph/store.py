@@ -8,6 +8,7 @@ This is the low-level repository: callers outside `capture` (WP-05) must not wri
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Callable, Collection
@@ -18,7 +19,7 @@ from typing import Any
 from neo4j import Driver, GraphDatabase, ManagedTransaction
 from neo4j.exceptions import ConstraintError, ServiceUnavailable, SessionExpired
 
-from humanai.contracts import Goal, MemoryKind, MemoryRecord, Scope
+from humanai.contracts import Access, Goal, Lifecycle, MemoryKind, MemoryRecord, Scope
 from humanai.lifecycle import neo4j as neo4j_proc
 from humanai.lifecycle import secrets
 from humanai.settings import Layout, Settings
@@ -66,6 +67,17 @@ class InvalidWrite(GraphError):
     pass
 
 
+class Protected(GraphError):
+    """A retention action was refused at commit time: the item is protected now (SPEC 5.1)."""
+    def __init__(self, record_id: str, rules: list[str]):
+        super().__init__(f"{record_id}: protected ({', '.join(rules)})")
+        self.record_id, self.rules = record_id, rules
+
+
+OPEN_GOALS = ("proposed", "active", "blocked", "paused")
+STALE_TAG = "stale"  # derived record whose source was corrected/deleted: lifecycle candidate until revalidated
+
+
 @dataclass(frozen=True)
 class WriteResult:
     record_id: str
@@ -99,6 +111,7 @@ def _memory_props(r: MemoryRecord) -> dict[str, Any]:
             "a_subject": r.assertion.subject if r.assertion else None,
             "a_predicate": r.assertion.predicate if r.assertion else None,
             "a_qualifier": r.assertion.qualifier if r.assertion else None,
+            "pinned": r.retention.protected,
             "doc": r.model_dump_json()}
 
 
@@ -117,8 +130,9 @@ def _ids(xs) -> list[str]:
 
 
 class GraphStore:
-    def __init__(self, driver: Driver, database: str):
+    def __init__(self, driver: Driver, database: str, stale_depth: int = 1):
         self.driver, self.database = driver, database
+        self.stale_depth = stale_depth  # open() passes retention.stale_max_depth
 
     @classmethod
     def open(cls, s: Settings, layout: Layout) -> GraphStore:
@@ -132,7 +146,7 @@ class GraphStore:
                                       # "label does not exist" on a young graph, and the pinned-version
                                       # deprecation of fulltext.queryNodes (status.md R5): stderr noise only
                                       notifications_disabled_classifications=["UNRECOGNIZED", "DEPRECATION"])
-        store = cls(driver, s.neo4j.database)
+        store = cls(driver, s.neo4j.database, s.retention.stale_max_depth)
         try:
             driver.verify_connectivity()
             store.applied_migrations = migrate(driver, s.neo4j.database)
@@ -272,7 +286,10 @@ class GraphStore:
             for *_, rec in out:  # link after all nodes exist, so new<->old relations resolve
                 self._link_memory(tx, rec)
             out = out[len(updates):] + out[:len(updates)] if creates else out
-            return [o[:4] for o in out]
+            corrected = [str(r.id) for r, _ in updates
+                         if r.lifecycle == Lifecycle.superseded and r.revision.kind == "correction"]
+            stale = self._mark_stale(tx, namespace, corrected, "corrected", {o[1] for o in out}) if corrected else []
+            return [o[:4] for o in out] + stale
         return self._write(namespace, idempotency_key, op)
 
     def find_by_key(self, namespace: str, scope: Scope, subject: str | None, predicate: str) -> list[MemoryRecord]:
@@ -314,6 +331,7 @@ class GraphStore:
 
         def op(tx):
             cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
+            stale = self._mark_stale(tx, namespace, [rid], "deleted", {rid})  # before the reverse links go
             # purge retained source text that no surviving memory still cites (SPEC 4 deletion)
             tx.run("MATCH (m:Memory {id: $id})-[:SUPPORTED_BY]->(e:Event) "
                    "WHERE NOT EXISTS { MATCH (o:Memory)-[:SUPPORTED_BY]->(e) WHERE o.id <> $id } "
@@ -322,8 +340,162 @@ class GraphStore:
             tx.run("CREATE (:Tombstone {id: $id, namespace: $ns, record_type: 'memory', kind: $kind,"
                    " last_version: $v, deleted_at: $t})", id=rid, ns=namespace, kind=cur["kind"], v=cur["v"],
                    t=_now()).consume()
-            return "memory", rid, cur["v"] + 1, "delete"
+            return [("memory", rid, cur["v"] + 1, "delete")] + stale
         return self._write(namespace, idempotency_key, op)
+
+    def _mark_stale(self, tx: ManagedTransaction, namespace: str, sources: list[str], why: str,
+                    skip: set[str]) -> list[tuple]:
+        """SPEC 5.1 reconsolidation: records derived from a corrected/deleted source (reverse DERIVED_FROM links,
+        bounded hops, never a graph scan) become `candidate` + `stale` tags in the SAME transaction, so normal
+        recall excludes them until regenerated or revalidated. A correction that supersedes its source is not stale."""
+        items, frontier, seen = [], list(sources), set(skip) | set(sources)
+        for _ in range(self.stale_depth):
+            rows = tx.run("UNWIND $src AS s MATCH (d:Memory {namespace: $ns})-[:DERIVED_FROM]->(m:Memory {id: s}) "
+                          "WHERE d.lifecycle IN ['active', 'disputed'] AND NOT (d)-[:SUPERSEDES]->(m) "
+                          "AND NOT d.id IN $seen SET d._lock = true "
+                          "RETURN DISTINCT d.id AS id, d.doc AS doc, d.record_version AS v",
+                          src=frontier, ns=namespace, seen=list(seen)).data()
+            frontier = []
+            for r in rows:
+                rec = MemoryRecord.model_validate_json(r["doc"])
+                tags = list(dict.fromkeys(rec.tags + [STALE_TAG, f"{STALE_TAG}:{why}:{sources[0]}"]))
+                new = _valid(rec.model_copy(update={"lifecycle": Lifecycle.candidate, "tags": tags,
+                                                     "record_version": r["v"] + 1}))
+                tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=r["id"], p=_memory_props(new)).consume()
+                items.append(("memory", r["id"], new.record_version, "upsert"))
+                frontier.append(r["id"])
+            seen |= set(frontier)
+            if not frontier:
+                break
+        return items
+
+    # ---------- retention (WP-12, SPEC 5.1); called only through the capture door ----------
+
+    @staticmethod
+    def _protections(tx: ManagedTransaction, namespace: str, ids: list[str], lock: bool) -> dict[str, list[str]]:
+        """Protection rules that hold NOW for each record: pinned, active commitment, unresolved contradiction,
+        supporting evidence of an open record, dependency of an open goal. `lock` (commit time) takes the open goals'
+        write locks first, so a concurrent goal update cannot slip between this check and the archive."""
+        rows = tx.run(
+            "UNWIND $ids AS i MATCH (m:Memory {id: i, namespace: $ns}) RETURN m.id AS id, "
+            "coalesce(m.pinned, false) AS pinned, (m.kind = 'prospective' AND m.lifecycle = 'active') AS commitment, "
+            "(m.lifecycle = 'disputed' OR EXISTS { MATCH (m)-[:CONTRADICTS]-(o:Memory) "
+            "  WHERE o.lifecycle IN ['active', 'disputed', 'candidate'] }) AS conflict, "
+            "EXISTS { MATCH (d:Memory)-[:DERIVED_FROM]->(m) WHERE d.lifecycle IN ['active', 'disputed'] "
+            "  AND NOT (d)-[:SUPERSEDES]->(m) } AS evidence", ids=ids, ns=namespace).data()
+        goals = tx.run("MATCH (g:Goal {namespace: $ns}) WHERE g.status IN $open "
+                       + ("SET g._lock = true " if lock else "") + "RETURN g.id AS id, g.doc AS doc",
+                       ns=namespace, open=list(OPEN_GOALS)).data()
+        refs: dict[str, str] = {}
+        for g in goals:
+            doc = json.loads(g["doc"])
+            for ref in doc.get("source_refs", []) + doc.get("authorization_refs", []) + doc.get("outcome_ids", []):
+                refs.setdefault(str(ref), g["id"])
+        out = {}
+        for r in rows:
+            rules = [name for name in ("pinned", "commitment", "conflict", "evidence") if r[name]]
+            rules = [{"pinned": "user-pinned", "commitment": "active commitment", "conflict": "unresolved contradiction",
+                      "evidence": "supporting evidence of an open record"}[x] for x in rules]
+            if goal := next((gid for ref, gid in refs.items() if r["id"] in ref), None):
+                rules.append(f"dependency of open goal {goal}")
+            out[r["id"]] = rules
+        return out
+
+    def protections(self, namespace: str, ids: Collection[str]) -> dict[str, list[str]]:
+        return self._tx(lambda tx: self._protections(tx, namespace, _ids(ids), lock=False), write=False)
+
+    def archive_memory(self, namespace: str, record_id: str, expected_version: int, reason: str,
+                       idempotency_key: str | None = None) -> WriteResult:
+        """active -> archived (out of ordinary recall, history kept). Protection is rechecked here, in the commit
+        transaction, against current canonical state: Protected/VersionConflict means nothing was written."""
+        rid = str(record_id)
+
+        def op(tx):
+            if self._tombstoned(tx, rid):
+                raise NotFound(rid)
+            cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
+            if cur["v"] != expected_version:
+                raise VersionConflict(rid, cur["v"])
+            rec = MemoryRecord.model_validate_json(
+                tx.run("MATCH (m:Memory {id: $id}) RETURN m.doc AS d", id=rid).single()["d"])
+            if rec.lifecycle != Lifecycle.active:
+                raise Protected(rid, [f"lifecycle is {rec.lifecycle.value}, not active"])
+            if rules := self._protections(tx, namespace, [rid], lock=True).get(rid):
+                raise Protected(rid, rules)
+            new = _valid(rec.model_copy(update={
+                "lifecycle": Lifecycle.archived, "record_version": cur["v"] + 1,
+                "retention": rec.retention.model_copy(update={"policy": f"archived: {reason}"})}))
+            tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=rid, p=_memory_props(new)).consume()
+            return "memory", rid, new.record_version, "upsert"
+        return self._write(namespace, idempotency_key, op)
+
+    def touch_access(self, namespaces: Collection[str], ids: Collection[str], at: datetime) -> int:
+        """Recall metadata only (last access, count): no version, no outbox, never confidence or support (SPEC 5.1).
+        ponytail: a concurrent full-record write may drop one increment; access is metadata, not canonical truth."""
+        def work(tx):
+            rows = tx.run("UNWIND $ids AS i MATCH (m:Memory {id: i}) WHERE m.namespace IN $nss SET m._lock = true "
+                          "RETURN m.id AS id, m.doc AS doc", ids=_ids(ids), nss=list(namespaces)).data()
+            for r in rows:
+                rec = MemoryRecord.model_validate_json(r["doc"])
+                acc = Access(last_access=at, access_count=rec.access.access_count + 1)
+                tx.run("MATCH (m:Memory {id: $id}) SET m.doc = $d, m.last_access = $t", id=r["id"],
+                       d=rec.model_copy(update={"access": acc}).model_dump_json(), t=at.isoformat()).consume()
+            return len(rows)
+        return self._tx(work, write=True)
+
+    def expire_event(self, namespace: str, event_id: str, reason: str, idempotency_key: str | None = None) -> WriteResult:
+        """Raw-trace expiry: the text goes, content-free metadata + SHA-256 stay so retained memories keep their
+        provenance. Refused (Protected) while it supports a pinned, disputed or active-commitment record."""
+        eid = str(event_id)
+
+        def op(tx):
+            row = tx.run("MATCH (e:Event {id: $id, namespace: $ns}) SET e._lock = true RETURN e.content AS c, "
+                         "EXISTS { MATCH (m:Memory)-[:SUPPORTED_BY]->(e) WHERE coalesce(m.pinned, false) "
+                         "OR m.lifecycle = 'disputed' OR (m.kind = 'prospective' AND m.lifecycle = 'active') } AS p",
+                         id=eid, ns=namespace).single()
+            if row is None:
+                raise NotFound(eid)
+            if row["p"]:
+                raise Protected(eid, ["supports a pinned, disputed or active-commitment record"])
+            if row["c"] is not None:
+                tx.run("MATCH (e:Event {id: $id}) SET e.content = null, e.content_sha256 = $h, e.purged_at = $t, "
+                       "e.purge_reason = $r", id=eid, h=hashlib.sha256(row["c"].encode()).hexdigest(), t=_now(),
+                       r=reason).consume()
+            return "event", eid, 1, None
+        return self._write(namespace, idempotency_key, op)
+
+    def memory_page(self, after: str, limit: int) -> list[MemoryRecord]:
+        """One page of canonical memories across namespaces, ordered by id (the retention cursor)."""
+        rows = self._tx(lambda tx: tx.run("MATCH (m:Memory) WHERE m.id > $a RETURN m.doc AS doc ORDER BY m.id LIMIT $n",
+                                          a=after, n=limit).data(), write=False)
+        return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
+    def event_page(self, after: str, limit: int) -> list[dict]:
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (e:Event) WHERE e.id > $a RETURN e.id AS id, e.namespace AS namespace, e.recorded_at AS recorded_at, "
+            "e.content IS NOT NULL AS has_text ORDER BY e.id LIMIT $n", a=after, n=limit).data(), write=False)
+        return [dict(r) for r in rows]
+
+    def compact_outbox(self, acked_before: datetime, limit: int) -> int:
+        """Derived-storage compaction: acknowledged outbox events older than the window (content-free)."""
+        return self._tx(lambda tx: tx.run(
+            "MATCH (o:Outbox) WHERE o.acked = true AND o.acked_at < $t WITH o LIMIT $n DELETE o RETURN count(*) AS n",
+            t=acked_before.isoformat(), n=limit).single()["n"], write=True)
+
+    def tombstones(self) -> list[dict]:
+        """The content-free deletion ledger as stored in the graph."""
+        rows = self._tx(lambda tx: tx.run("MATCH (t:Tombstone) RETURN properties(t) AS p ORDER BY t.id").data(),
+                        write=False)
+        return [dict(r["p"]) for r in rows]
+
+    def ensure_tombstone(self, entry: dict) -> bool:
+        """Restore: re-create a tombstone from the deletion ledger (True if it was missing)."""
+        return self._tx(lambda tx: tx.run(
+            "MERGE (t:Tombstone {id: $id}) ON CREATE SET t.namespace = $ns, t.record_type = $rt, t.kind = $k, "
+            "t.last_version = $v, t.deleted_at = $at, t.from_ledger = true, t._new = true "
+            "WITH t, coalesce(t._new, false) AS fresh REMOVE t._new RETURN fresh",
+            id=entry["id"], ns=entry["namespace"], rt=entry.get("record_type", "memory"), k=entry.get("kind"),
+            v=entry.get("last_version"), at=entry.get("deleted_at")).single()["fresh"], write=True)
 
     def get_memory(self, namespace: str, scopes: Collection[Scope], record_id: str) -> MemoryRecord | None:
         r = self._tx(lambda tx: tx.run(

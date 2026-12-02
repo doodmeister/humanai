@@ -256,7 +256,8 @@ class RetrievalService:
         now = datetime.now(timezone.utc)
         for h in hits:
             r = h.record
-            age_days = max(0.0, (now - r.event_time).total_seconds() / 86400)
+            seen = max(r.event_time, r.access.last_access or r.event_time)  # recall refreshes activation (SPEC 5.1)
+            age_days = max(0.0, (now - seen).total_seconds() / 86400)
             recency = math.exp(-math.log(2) * age_days / self.r.recency_half_life_days)
             h.score = (h.score / top + self.r.rerank_confidence * r.confidence
                        + self.r.rerank_importance * r.importance + self.r.rerank_recency * recency)

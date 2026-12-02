@@ -497,6 +497,46 @@ def _live_goals(ctx: Ctx) -> Result:
                   f"{before} -> {during} -> {after} after delete")
 
 
+@check("retention and backup", live=True)
+def _live_retention(ctx: Ctx) -> Result:
+    """WP-12 through the daemon: the policy is visible; a dry run over the probe namespace gives a reason for each
+    item (an old low-value episode -> archive; the same, pinned -> protected) and commits nothing; every completed
+    backup under the backup directory is intact (an interrupted staging directory is never counted as one)."""
+    from humanai import backup
+    pol = _api(ctx, "POST", "/v1/retention", {"action": "status"})["policy"]
+    if pol != ctx.s.retention.model_dump():
+        return FAIL, f"daemon retention policy {pol} differs from settings"
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    ids: list[str] = []
+    try:
+        for key in ("old", "pinned"):
+            a = _api(ctx, "POST", "/v1/tools/experience_record", {"idempotency_key": f"doctor-retention-{key}", "event": {
+                "content": f"doctor probe: an old low-value episode ({key})", "occurred_at": "2020-01-01T00:00:00Z",
+                "source_actor": "system", "scope": "session"}})
+            ids += a["memory_ids"]
+        _api(ctx, "POST", "/v1/memory/pin", {"memory_id": ids[1], "expected_version": 1})
+        by = {d["id"]: d for d in _api(ctx, "POST", "/v1/retention", {"action": "dry_run", "namespace_only": True})[
+            "decisions"]}
+        old, pinned = by.get(ids[0], {}), by.get(ids[1], {})
+        if old.get("action") != "archive" or pinned.get("reason") != "protected: user-pinned":
+            return FAIL, f"dry run decisions wrong: old={old} pinned={pinned}"
+        recs = _api(ctx, "POST", "/v1/tools/memory_get", {"ids": ids})["records"]
+        if sorted((r["lifecycle"], r["record_version"]) for r in recs) != [("active", 1), ("active", 2)]:
+            return FAIL, f"the dry run changed records: {[(r['lifecycle'], r['record_version']) for r in recs]}"
+    finally:
+        for mid in ids:
+            _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid})
+    listed = backup.list_backups(ctx.s, ctx.layout)
+    bad = [b for b in listed if not b["valid"] and not Path(b["path"]).name.startswith(backup.STAGING)]
+    if bad:
+        return FAIL, f"corrupt backup(s): {[(b['path'], b['problems']) for b in bad]}"
+    valid = [b for b in listed if b["valid"]]
+    last = f"{len(valid)} intact, latest {Path(valid[-1]['path']).name}" if valid else "none yet (`humanai backup`)"
+    return PASS, (f"half-life {pol['episode_half_life_days']:g}d, raw traces {pol['raw_trace_days']:g}d, logs "
+                  f"{pol['diagnostic_log_days']:g}d; dry run: old episode -> archive ({old['reason'][:40]}...), pinned "
+                  f"-> protected, nothing committed; backups: {last}")
+
+
 @check("no_egress blocks egress; single-door tests", live=True)
 def _live_egress(ctx: Ctx) -> Result:
     """The real egress door with no_egress on refuses before transmitting and audits the refusal; then the

@@ -228,7 +228,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: provider execution (steps run through the WP-10 local tool executor).
 
 ### WP-12 Retention, reconsolidation, backup and restore
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-10
 Owns: `src/humanai/retention`, `src/humanai/backup`, `tests/retention`

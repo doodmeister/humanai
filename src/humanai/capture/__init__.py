@@ -8,12 +8,14 @@ Unstructured text needs a reasoner to extract memories; without one the event is
 """
 from __future__ import annotations
 
+import json
 import threading
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from pydantic import Field
 
@@ -96,6 +98,7 @@ class CaptureService:
     def __init__(self, s: Settings, store: GraphStore, index=None, embedder=None, reasoner=None):
         self.s, self.store, self.index, self.embedder, self.reasoner = s, store, index, embedder, reasoner
         self.invalidators: list[Callable[[str, str], None]] = []  # caches register (namespace, memory_id) hooks
+        self.deletion_ledger: Path | None = None  # content-free deletion ledger (the daemon sets data/deletions.jsonl)
         # ponytail: per-key lock in this process; the daemon is the only writer process (WP-07)
         self._locks: dict[tuple, threading.Lock] = defaultdict(threading.Lock)
         self._locks_guard = threading.Lock()
@@ -243,6 +246,9 @@ class CaptureService:
         """Hide immediately (canonical node removed + tombstone, source text scrubbed, one transaction),
         then purge derived rows and registered caches. A failed purge is reported, never hidden."""
         w = self.store.delete_memory(namespace, str(memory_id), idempotency_key=f"del:{idempotency_key}")
+        if not w.replayed:
+            self._ledger_append({"id": str(memory_id), "namespace": namespace, "record_type": "memory",
+                                 "last_version": w.version - 1, "deleted_at": datetime.now(timezone.utc).isoformat()})
         purged = IndexingStatus.pending
         detail = "canonical deleted; vector purge pending (projector will apply the delete event)"
         if self.index is not None:
@@ -255,6 +261,60 @@ class CaptureService:
                 detail = f"canonical deleted; vector purge failed ({type(e).__name__}: {e}); projector will retry"
         self._invalidate(namespace, str(memory_id))
         return Ack(True, "deleted", str(memory_id), w.version, indexing=purged, detail=detail)
+
+    def _ledger_append(self, entry: dict) -> None:
+        """After the canonical commit (never before: a failed delete must not be replayed on restore). A crash in
+        between is reconciled from the graph's tombstones at the next backup (`backup.reconcile_ledger`)."""
+        if self.deletion_ledger is not None:
+            self.deletion_ledger.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.deletion_ledger, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, sort_keys=True) + "\n")
+
+    def apply_deletions(self, entries: list[dict]) -> dict[str, int]:
+        """Restore (SPEC 4): reapply a deletion ledger. A record that came back with an old backup is deleted again
+        (hidden, purged, tombstoned); a missing tombstone is re-created so replays cannot resurrect it."""
+        out = {"deleted_again": 0, "tombstones_added": 0, "already": 0}
+        for e in entries:
+            if self.store.get_memory(e["namespace"], list(Scope), e["id"]) is not None:
+                self.delete(e["namespace"], e["id"], f"restore-ledger:{e['id']}")
+                out["deleted_again"] += 1
+            elif self.store.ensure_tombstone(e):
+                out["tombstones_added"] += 1
+            else:
+                out["already"] += 1
+        return out
+
+    # ---------- retention (WP-12, SPEC 5.1): the policy lives in `humanai.retention`; writes come through here ----------
+
+    def archive(self, namespace: str, memory_id: str, expected_version: int, reason: str, idempotency_key: str) -> Ack:
+        """Out of ordinary recall, history kept. Raises graph.Protected if a protection holds at commit time."""
+        w = self.store.archive_memory(namespace, str(memory_id), expected_version, reason,
+                                      idempotency_key=f"archive:{idempotency_key}")
+        self._invalidate(namespace, str(memory_id))
+        return Ack(True, "replayed" if w.replayed else "archived", w.record_id, w.version, detail=reason)
+
+    def pin(self, namespace: str, scopes: list[Scope], memory_id: str, pinned: bool, expected_version: int,
+            idempotency_key: str) -> Ack:
+        """User pinning (retention.protected): protects from automatic archive/expiry, never from explicit deletion."""
+        from humanai.graph import NotFound
+        rec = self.store.get_memory(namespace, scopes, memory_id)
+        if rec is None:
+            raise NotFound(str(memory_id))
+        new = rec.model_copy(update={"retention": rec.retention.model_copy(update={"protected": pinned})})
+        w = self.store.update_memory(new, expected_version, idempotency_key=f"pin:{idempotency_key}")
+        self._invalidate(namespace, str(memory_id))
+        return Ack(True, "replayed" if w.replayed else ("pinned" if pinned else "unpinned"), w.record_id, w.version)
+
+    def record_access(self, namespaces: list[str], memory_ids: list[str], at: datetime | None = None) -> int:
+        """A useful recall updates access metadata only; it never raises confidence or adds support (SPEC 5.1)."""
+        return self.store.touch_access(namespaces, memory_ids, at or datetime.now(timezone.utc)) if memory_ids else 0
+
+    def expire_trace(self, namespace: str, event_id: str, reason: str, idempotency_key: str) -> Ack:
+        w = self.store.expire_event(namespace, event_id, reason, idempotency_key=f"expire:{idempotency_key}")
+        return Ack(True, "replayed" if w.replayed else "expired", event_id=w.record_id, detail=reason)
+
+    def compact_projection_log(self, acked_before: datetime, limit: int) -> int:
+        return self.store.compact_outbox(acked_before, limit)
 
     # ---------- reads used by acknowledgements and tests ----------
 

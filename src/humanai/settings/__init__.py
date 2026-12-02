@@ -245,6 +245,23 @@ class GoalsS(_S):
     max_commitments_per_pass: int
 
 
+class RetentionS(_S):
+    episode_half_life_days: float
+    raw_trace_days: float
+    diagnostic_log_days: float
+    archive_kinds: list[str]
+    archive_activation: float
+    significant_importance: float
+    batch_size: int
+    stale_max_depth: int
+    interval_minutes: float
+
+
+class BackupS(_S):
+    dir: str
+    admin_timeout_seconds: float
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -267,6 +284,8 @@ class Settings(_S):
     cognition: CognitionS
     tools: ToolsS
     goals: GoalsS
+    retention: RetentionS
+    backup: BackupS
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -311,6 +330,8 @@ class Layout:
     tokens = property(lambda s: s.root / "config" / "tokens")
     selfstate_file = property(lambda s: s.root / "data" / "selfstate.json")
     notifications_file = property(lambda s: s.root / "data" / "notifications.jsonl")  # WP-11 local notifications
+    deletions_file = property(lambda s: s.root / "data" / "deletions.jsonl")  # WP-12 content-free deletion ledger
+    retention_file = property(lambda s: s.root / "data" / "retention.json")  # WP-12 durable retention cursor
 
     def ensure(self) -> None:
         for d in (self.config, self.data, self.vector, self.models, self.logs, self.run, self.cache):

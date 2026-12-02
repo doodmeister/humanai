@@ -132,7 +132,7 @@ class Daemon:
         self.subscribers: set[asyncio.Queue] = set()
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
-        self.ledger = self.controller = self.scheduler = self.goals = None
+        self.ledger = self.controller = self.scheduler = self.goals = self.retention = None
         self.last_reconcile: dict = {}
         self.last_background: dict = {}
         self.vector_generation = ""
@@ -157,6 +157,9 @@ class Daemon:
         self.index = VectorIndex.open_current(self.s, self.layout, self.embedder.version, self.embedder.dim)
         self.vector_generation = current_generation(self.layout)
         self.capture = CaptureService(self.s, self.graph, self.index, self.embedder)
+        self.capture.deletion_ledger = self.layout.deletions_file  # WP-12: survives restore of an older backup
+        from humanai.retention import RetentionService
+        self.retention = RetentionService(self.s, self.layout, self.capture)
         self.retrieval = RetrievalService(self.s, self.graph, self.index, self.embedder, capture=self.capture)
         from humanai.selfstate import SelfState
         self.selfstate = SelfState(self.s, self.layout)  # WP-09: identity + working self, loaded with decay
@@ -224,8 +227,9 @@ class Daemon:
 
     # ----- background loop -----
 
-    def background_pass(self, maintain: bool) -> None:
-        """Bounded, non-activity work: one projection pass when there is backlog, ANN maintenance when due."""
+    def background_pass(self, maintain: bool, retain: bool = False) -> None:
+        """Bounded, non-activity work: one projection pass when there is backlog, ANN maintenance when due,
+        one retention batch when due (WP-12)."""
         from humanai.projector import project_once
         with self.work.track("background", "projection/maintenance"):
             out = {}
@@ -236,11 +240,16 @@ class Daemon:
                 from humanai.projector import PROJECTION_LOCK
                 with PROJECTION_LOCK:
                     out["maintenance"] = self.index.maintain()
+            if retain:
+                r = self.retention.run_batch()
+                out["retention"] = {"run": r["run"], "phase": r["phase"], "counts": r["counts"]}
             if out:
                 self.last_background = {"at": time.time(), **out}
 
     async def background_loop(self) -> None:
         next_maint = self.clock() + self.s.daemon.maintain_interval_seconds
+        retain_every = self.s.retention.interval_minutes * 60  # 0 = retention only on request
+        next_retain = self.clock() + retain_every
         while self.exit_reason is None:
             await asyncio.sleep(self.s.daemon.tick_seconds)
             if self.exit_reason is not None:
@@ -248,10 +257,13 @@ class Daemon:
             due = self.clock() >= next_maint
             if due:
                 next_maint = self.clock() + self.s.daemon.maintain_interval_seconds
+            retain = retain_every > 0 and self.clock() >= next_retain
             try:
-                await asyncio.to_thread(self.background_pass, due)
+                await asyncio.to_thread(self.background_pass, due, retain)
             except Exception as e:  # reported in status; the next tick retries (outbox is durable)
                 self.last_background = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
+            if retain:  # a run in progress continues one batch per tick; a new run waits for the interval
+                next_retain = self.clock() + (0 if self.retention.state().get("run") else retain_every)
             try:
                 await asyncio.to_thread(self.goals.tick)  # executive pass + due commitments; no model, no activity
             except Exception as e:
@@ -336,6 +348,7 @@ class Daemon:
             "self": self.selfstate.summary() if self.selfstate else None,
             "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
             "goals": self.goals.summary() if self.goals else None,
+            "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
         }
 
     def run(self) -> int:

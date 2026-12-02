@@ -51,8 +51,11 @@ def _map(e: Exception) -> ApiError:
         return e
     if isinstance(e, VersionConflict):
         return ApiError("version_conflict", str(e), False, {"current_version": e.current_version})
+    from humanai.graph import Protected
     if isinstance(e, NotFound):
         return ApiError("not_found", "no such record in this client's scope")
+    if isinstance(e, Protected):
+        return ApiError("invalid_argument", str(e), False, {"protected": e.rules})
     if isinstance(e, ScopeDenied):
         return ApiError("scope_denied", str(e))
     if isinstance(e, GraphUnavailable):
@@ -79,6 +82,18 @@ class ChatIn(BaseModel):
 class DeleteIn(BaseModel):
     memory_id: str
     idempotency_key: str | None = None
+
+
+class PinIn(BaseModel):
+    memory_id: str
+    expected_version: int
+    pinned: bool = True
+
+
+class RetentionIn(BaseModel):
+    action: str = "status"  # status | dry_run | run (a whole run, batch by batch)
+    limit: int | None = None
+    namespace_only: bool = False  # dry_run: only this client's namespace
 
 
 def create_app(d, ready_t0: float | None = None) -> FastAPI:
@@ -211,6 +226,32 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
                     "detail": ack.detail}
         return await call("delete", _do)
 
+    @app.post("/v1/memory/pin")
+    async def pin(req: Request, body: PinIn):
+        p = profile(req, "operator")
+
+        def _do():
+            ack = d.capture.pin(p.namespace, p.allowed_scopes, body.memory_id, body.pinned, body.expected_version,
+                                f"{p.namespace}:{body.memory_id}:{body.expected_version}:{body.pinned}")
+            return {"memory_id": body.memory_id, "pinned": body.pinned, "record_version": ack.version,
+                    "committed": ack.committed, "resolution": ack.resolution}
+        return await call("pin", _do)
+
+    @app.post("/v1/retention")
+    async def retention(req: Request, body: RetentionIn):
+        p = profile(req, "operator")
+        from dataclasses import asdict
+        if body.action == "status":
+            return await call("retention", d.retention.status)
+        if body.action == "dry_run":
+            ns = p.namespace if body.namespace_only else None
+            out = await call("retention", lambda: d.retention.dry_run(body.limit, ns))
+            return {"dry_run": True, "decisions": [asdict(x) for x in out],
+                    "summary": {a: sum(x.action == a for x in out) for a in ("archive", "expire", "keep")}}
+        if body.action == "run":
+            return await call("retention", d.retention.run_to_end)
+        raise ApiError("invalid_argument", "action must be status, dry_run or run")
+
     # ----- MCP companion tools -----
 
     @app.post("/v1/tools/{name}")
@@ -270,6 +311,7 @@ def _context(d, p: ClientProfile, query: str, scope: Scope | None, budget: int |
     from humanai.retrieval import Query
     view = _view(d, p, narrow(p, scope))
     pkt = d.retrieval.context(Query(query, view, token_budget=budget))
+    d.capture.record_access([ns for ns, _ in view.groups()], [str(i.memory_id) for i in pkt.items])  # SPEC 5.1
     return pkt.model_copy(update={"continuity": d.selfstate.projection({ns for ns, _ in view.groups()}, pkt)})
 
 
@@ -287,6 +329,7 @@ def t_memory_search(d, p, inp):
                        {"missing_capability": "search"})
     hits = [SearchHit(record=h.record, score=round(h.score, 6), reason="; ".join(h.reasons) or "match")
             for h in res.hits[:inp.limit or d.s.retrieval.max_items]]
+    d.capture.record_access(sorted({h.record.namespace for h in hits}), [str(h.record.id) for h in hits])
     return MemorySearchOut(hits=hits, mode=SearchMode(res.mode), degraded=res.degraded)
 
 

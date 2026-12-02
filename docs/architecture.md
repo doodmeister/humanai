@@ -44,7 +44,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | `selfstate` | WP-09 | Identity, working self, drives/appraisal/attention, focus-change door | S18 |
 | `ledger`, `scheduler`, `cognition` | WP-10 | SQLite ledger, scheduler, controller, handlers, critic, egress door, local tool executor, claim-vs-receipt check | S12, S16 |
 | `goals` | WP-11 | Goals, dependencies, commitments, replanning | S6, S25 |
-| `retention`, `backup` | WP-12 | Decay/archive/purge, reconsolidation, backup/restore | S12, S15, S24 |
+| `retention`, `backup` | WP-12 | Activation decay, archive with reasons and commit-time protection, raw-trace expiry, durable cursor (decisions.md #30); offline `neo4j-admin` dump backup with staging + atomic manifest + deletion ledger, isolated restore + vector rebuild | S12, S15, S24 |
 | `providers/base`, `providers/claude` | WP-13 | Adapter protocol, Claude Agent SDK adapter, approvals | S8, S11, S21 |
 | `providers/codex` | WP-14 | Codex SDK adapter | S8, S10, S11, S21 |
 | `learning` | WP-15 | Outcome verification, procedures, patterns, capability estimates, narrative | S9, S10, S23 |
@@ -61,4 +61,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | `data/selfstate.json` | Application identity (UUID, versioned values/traits) and the working self (appraisal, drives, attention, trace), with timestamps; daemon is the only writer (decisions.md #27) | Authoritative for identity/working self; WP-12 backs it up |
 | LanceDB (embedded dir) | Vectors projected from the outbox | Derived; rebuildable via `reindex` |
 | `data/notifications.jsonl` | Local notifications: delivered commitments and scheduled goal-check reports, one line per delivery task id (decisions.md #29) | Delivery artifact; the ledger task + receipt is the durable once-only record |
+| `data/deletions.jsonl` | Content-free deletion ledger (id, namespace, kind, version, time), appended after each canonical delete, reconciled with graph tombstones at backup (decisions.md #30) | Reapplied on every restore so an older backup cannot resurrect a deletion |
+| `data/retention.json` | Retention run cursor, phase, counts, last run (decisions.md #30) | Operational only |
+| `backups/<id>/` | `neo4j/neo4j.dump`, `operations.sqlite3`, data files, settings, `manifest.json` (written last); `.staging-*` is never valid | Point-in-time copies; vectors rebuilt on restore |
 | SQLite `data/operations.sqlite3` | Tasks, leases, heartbeats, retries, budget reservations, act results, receipts, egress audit, publication state (decisions.md #28); provider sessions later | Operational only; never a belief store |

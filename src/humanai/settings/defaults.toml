@@ -233,3 +233,18 @@ max_output_bytes = 65536                  # stdout/stderr kept in the receipt de
 check_seconds = 5                         # executive pass + commitment check interval (in-process, no model)
 max_goals_per_pass = 200                  # bounded pass over active/blocked/paused goals
 max_commitments_per_pass = 200            # bounded scan of active commitments per pass
+
+[retention]                               # WP-12 (SPEC 5.1): activation decay, archive, raw-trace expiry; visible before ingestion
+episode_half_life_days = 30               # SPEC 5.1: ordinary unpinned episode activation half-life
+raw_trace_days = 30                       # SPEC 5.1: transient raw interaction traces (source event text) retention window
+diagnostic_log_days = 14                  # SPEC 5.1: rotated diagnostic logs retention window
+archive_kinds = ["episodic", "working"]   # kinds whose low activation can archive them (beliefs, procedures, chapters never age out)
+archive_activation = 0.25                 # activation below this (two half-lives unused) makes a low-value item an archive candidate
+significant_importance = 0.7              # importance at/above this = significant: never archived by age
+batch_size = 100                          # records/events examined per incremental batch (durable cursor between batches)
+stale_max_depth = 3                       # derivative staleness follows reverse DERIVED_FROM links at most this many hops
+interval_minutes = 60                     # daemon runs one bounded retention batch at most this often (0 = only on request)
+
+[backup]                                  # WP-12 (SPEC 4): offline native dump backup and isolated restore
+dir = ""                                  # "" = <root>/backups
+admin_timeout_seconds = 900               # neo4j-admin dump/load timeout

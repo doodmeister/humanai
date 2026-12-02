@@ -43,6 +43,19 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("pause", help="pause scheduled cognition (memory keeps serving)")
     sub.add_parser("resume", help="resume scheduled cognition")
     sub.add_parser("reindex", help="rebuild the vector index into a new directory; switch after validation")
+    rt = sub.add_parser("retention", help="selective forgetting: policy/status, dry run with reasons, or run now")
+    rt.add_argument("action", choices=["status", "dry-run", "run"])
+    rt.add_argument("--limit", type=int, default=None, help="dry-run: at most this many decisions")
+    pn = sub.add_parser("pin", help="pin a memory (protected from automatic archive/expiry; deletion still wins)")
+    pn.add_argument("memory_id")
+    pn.add_argument("--version", type=int, required=True, help="the record version you are pinning")
+    pn.add_argument("--off", action="store_true", help="unpin")
+    bk = sub.add_parser("backup", help="offline native backup (quiesce, neo4j-admin dump, ledger, manifest)")
+    bk.add_argument("action", choices=["create", "list", "verify"], nargs="?", default="create")
+    bk.add_argument("path", nargs="?", type=Path, help="verify: the backup directory")
+    rs = sub.add_parser("restore", help="restore a backup into this (separate, installed) root; rebuild vectors")
+    rs.add_argument("backup", type=Path)
+    rs.add_argument("--deletions", type=Path, help="newer deletion ledger (default: the source root's)")
     c = sub.add_parser("chat", help="foreground turns against the daemon (one message, or stdin lines)")
     c.add_argument("message", nargs="?")
     t = sub.add_parser("tool", help="call an MCP companion tool as this CLI's profile")
@@ -127,6 +140,14 @@ def main(argv: list[str] | None = None) -> int:
         return _client(s, layout, "POST", "/v1/resume")
     if args.cmd == "reindex":
         return _client(s, layout, "POST", "/v1/reindex", timeout=s.daemon.reindex_timeout_seconds)
+    if args.cmd == "retention":
+        return _client(s, layout, "POST", "/v1/retention", {"action": args.action.replace("-", "_"), "limit": args.limit},
+                       timeout=s.daemon.reindex_timeout_seconds)
+    if args.cmd == "pin":
+        return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
+                                                             "expected_version": args.version, "pinned": not args.off})
+    if args.cmd in ("backup", "restore"):
+        return _backup(s, layout, args)
     if args.cmd == "tool":
         try:
             body = json.loads(args.json)
@@ -192,6 +213,25 @@ def _serve(s, layout, spawned: bool) -> int:
     except DaemonBusy as e:
         print(f"serve: {e}", file=sys.stderr)
         return control.EXIT_FAIL
+
+
+def _backup(s, layout, args) -> int:
+    from humanai import backup
+    try:
+        if args.cmd == "restore":
+            print(json.dumps(backup.restore(s, layout, args.backup, args.deletions), indent=2, ensure_ascii=False))
+        elif args.action == "list":
+            print(json.dumps(backup.list_backups(s, layout), indent=2, ensure_ascii=False))
+        elif args.action == "verify":
+            probs = backup.verify(args.path) if args.path else ["give the backup directory"]
+            print("valid" if not probs else "INVALID: " + "; ".join(probs))
+            return 0 if not probs else 1
+        else:
+            print(backup.create(s, layout))
+    except backup.BackupError as e:
+        print(f"{args.cmd} failed: {e}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _profile(s, layout, args) -> int:

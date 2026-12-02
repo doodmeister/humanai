@@ -21,16 +21,15 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from humanai.auth import ScopeDenied, narrow
-from humanai.contracts import (MCP_TOOLS, ClientProfile, ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut,
-                               MemoryGetOut, MemorySearchOut, Scope, SearchHit, SearchMode)
+from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestOut, CognitionStatusOut,
+                               ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut, MemoryGetOut, MemorySearchOut,
+                               OutcomeRecordOut, Scope, SearchHit, SearchMode)
 from humanai.lifecycle.state import update_state
 
 CONTROL = "control"
 STATUS_CODES = {"unauthenticated": 401, "scope_denied": 403, "not_found": 404, "invalid_argument": 422,
                 "version_conflict": 409, "unavailable": 503, "degraded": 503, "budget_exceeded": 429, "disabled": 503}
-NOT_BUILT = {"goal_upsert": ("goal controller", "WP-11"), "goal_status": ("goal controller", "WP-11"),
-             "outcome_record": ("outcome recording", "WP-10"), "cognition_request": ("cognitive controller", "WP-10"),
-             "cognition_status": ("cognitive controller", "WP-10"), "cognition_cancel": ("cognitive controller", "WP-10")}
+NOT_BUILT = {"goal_upsert": ("goal controller", "WP-11"), "goal_status": ("goal controller", "WP-11")}
 
 
 class ApiError(Exception):
@@ -195,7 +194,7 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         p = profile(req)
         pkt = await call("chat", lambda: _context(d, p, body.message, body.scope, None))
         return {"reply": None, "context": pkt.model_dump(mode="json"),
-                "degraded": pkt.degraded + ["reasoner: no cognitive controller yet (WP-10); "
+                "degraded": pkt.degraded + ["reasoner: none configured (provider adapters WP-13/WP-14); "
                                             "context retrieved, no reply generated"]}
 
     @app.post("/v1/memory/delete")
@@ -227,7 +226,7 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         except (ValidationError, json.JSONDecodeError) as e:
             raise ApiError("invalid_argument", str(e)) from e
         out = await call(name, lambda: TOOLS[name](d, p, inp))
-        if name in ("experience_record", "memory_correct"):
+        if name in ("experience_record", "memory_correct", "outcome_record"):
             d.publish({"type": "memory", "op": name})
         return out.model_dump(mode="json")
 
@@ -330,5 +329,68 @@ def t_memory_correct(d, p, inp):
                             indexing_status=ack.indexing)
 
 
+def _default_scope(p: ClientProfile, scope: Scope | None) -> tuple[Scope, list[Scope]]:
+    scopes = narrow(p, scope)
+    return (scope or (Scope.project if Scope.project in scopes else scopes[0])), scopes
+
+
+def _own_task(d, p: ClientProfile, task_id) -> dict:
+    t = d.ledger.get(str(task_id))
+    if t is None or t["namespace"] != p.namespace:
+        raise ApiError("not_found", "no such task for this client")
+    return t
+
+
+def t_cognition_request(d, p, inp):
+    from humanai.cognition import stimulus
+    from humanai.contracts import StimulusKind, TaskState
+    scope, scopes = _default_scope(p, inp.scope)
+    limits = inp.limits.model_dump(exclude_none=True) if inp.limits else {}
+    t, _ = d.scheduler.submit(p.namespace, stimulus(StimulusKind.user_turn, p.namespace, scope, inp.objective),
+                              {"scopes": [x.value for x in scopes], "limits": limits})
+    t = d.scheduler.run_foreground(t["id"])
+    return CognitionRequestOut(task_id=t["id"], state=TaskState(t["state"]))
+
+
+def t_cognition_status(d, p, inp):
+    from humanai.contracts import PublicationState, TaskState
+    t = _own_task(d, p, inp.task_id)
+    return CognitionStatusOut(task_id=t["id"], state=TaskState(t["state"]), publication=PublicationState(t["publication"]),
+                              act_result_ids=[a["result"].id for a in d.ledger.acts(t["id"])], summary=t["summary"])
+
+
+def t_cognition_cancel(d, p, inp):
+    from humanai.contracts import TaskState
+    _own_task(d, p, inp.task_id)
+    d.scheduler.cancel(str(inp.task_id))
+    return CognitionCancelOut(task_id=inp.task_id, state=TaskState(d.ledger.get(str(inp.task_id))["state"]))
+
+
+def t_outcome_record(d, p, inp):
+    """Commit the outcome's receipt locally first, then publish the episode to Neo4j idempotently (SPEC 4)."""
+    from humanai.cognition import receipt, stimulus
+    from humanai.contracts import OutcomeKind, PublicationState, ReceiptKind, StimulusKind, TaskState
+    scope, _ = _default_scope(p, None)
+    r = inp.result
+    content = (f"Outcome of run {inp.run_id}: {r.outcome.value}: {r.summary}"
+               + (f" (exit {r.exit_status})" if r.exit_status is not None else ""))
+    state = {OutcomeKind.success: TaskState.succeeded, OutcomeKind.cancelled: TaskState.cancelled}.get(
+        r.outcome, TaskState.failed)
+    rc = receipt(ReceiptKind.tool_run if r.exit_status is not None else ReceiptKind.provider_run, inp.run_id,
+                 r.exit_status)
+    publish = {"namespace": p.namespace, "scope": scope.value, "content": content, "source_actor": "provider",
+               "evidence": ", ".join(inp.evidence) or None}
+    t, created = d.ledger.record_outcome(p.namespace, stimulus(StimulusKind.tool_result, p.namespace, scope, content,
+                                                               inp.evidence), state, content, rc, publish,
+                                         f"{p.namespace}:outcome:{inp.idempotency_key}")
+    if t["publication"] == PublicationState.pending.value:
+        d.controller.publish(t)
+        t = d.ledger.get(t["id"])
+    return OutcomeRecordOut(outcome_id=t["id"], episode_id=t["episode_id"],
+                            publication=PublicationState(t["publication"]), replayed=not created)
+
+
 TOOLS: dict[str, Any] = {"context_get": t_context_get, "memory_search": t_memory_search, "memory_get": t_memory_get,
-                         "experience_record": t_experience_record, "memory_correct": t_memory_correct}
+                         "experience_record": t_experience_record, "memory_correct": t_memory_correct,
+                         "cognition_request": t_cognition_request, "cognition_status": t_cognition_status,
+                         "cognition_cancel": t_cognition_cancel, "outcome_record": t_outcome_record}

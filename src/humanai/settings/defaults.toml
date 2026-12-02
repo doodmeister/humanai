@@ -192,3 +192,39 @@ commitment_pending = { connection = 0.3, coherence = 0.3 }
 authorized_step = { autonomy = 0.4 }
 goal_progress = { coherence = 0.2, valence = 0.1 }
 novelty = { novelty = 0.4 }
+
+[scheduler]                               # WP-10 (SPEC 7.5): task ledger and background cycles
+eligibility_check_seconds = 60            # SPEC 7.5: cheap eligibility check (no model inference)
+max_background_tasks = 1                  # SPEC 7.5: one active background task
+model_cycle_interval_minutes = 15         # SPEC 7.5: at most one autonomous model-assisted cycle per 15 minutes
+lease_seconds = 300                       # a leased task not heartbeated within this is orphaned (reconciled)
+heartbeat_seconds = 15                    # the running cycle extends its lease at most this often
+max_attempts = 3                          # bounded retries per task
+backoff_base_seconds = 30                 # retry delay = base * 2**(attempt-1) ...
+backoff_max_seconds = 1800                # ... capped here
+defer_seconds = 900                       # a deferred task becomes eligible again after this
+request_wait_seconds = 20                 # cognition_request waits this long for its cycle, then returns the current state
+load_queue_capacity = 10                  # working-self load: due queued tasks / this = queue pressure
+load_recent_tasks = 20                    # working-self load: error rate over this many most recent finished tasks
+
+[budget]                                  # WP-10 (SPEC 7.5): per-cycle caps and the rolling-day background cap
+max_model_calls = 4
+max_tool_actions = 10
+cycle_seconds = 120
+cycle_tokens = 8000                       # model input + output tokens per cycle
+daily_background_tokens = 32000           # background model tokens per rolling 24 h
+chars_per_token = 3.5                     # conservative prompt estimate for reservations
+
+[egress]                                  # WP-10 (SPEC 3.2): the single external egress door
+no_egress = false                         # true = nothing leaves the machine; the door refuses with a clear error
+autonomous_model_calls = false            # SPEC 7.5: background model calls stay off until a provider is explicitly enabled
+
+[cognition]                               # WP-10 (SPEC 7.3)
+max_repair_turns = 2                      # SPEC 7.3: at most two short repair turns for schema-invalid output
+response_max_tokens = 1024                # output cap requested per respond/reflect call
+
+[tools]                                   # WP-10 (SPEC 7.5): production local tool executor; user authorization policy
+allowed_roots = []                        # directories a run may be granted (empty = no local tool execution)
+allowlist = []                            # executables a run may be granted, by name or absolute path
+timeout_seconds = 60                      # default per-command timeout
+max_output_bytes = 65536                  # stdout/stderr kept in the receipt detail (the hash covers all output)

@@ -198,6 +198,47 @@ class SelfStateS(_S):
     events: dict[str, dict[str, float]]
 
 
+class SchedulerS(_S):
+    eligibility_check_seconds: float
+    max_background_tasks: int
+    model_cycle_interval_minutes: float
+    lease_seconds: float
+    heartbeat_seconds: float
+    max_attempts: int
+    backoff_base_seconds: float
+    backoff_max_seconds: float
+    defer_seconds: float
+    request_wait_seconds: float
+    load_queue_capacity: int
+    load_recent_tasks: int
+
+
+class BudgetS(_S):
+    max_model_calls: int
+    max_tool_actions: int
+    cycle_seconds: float
+    cycle_tokens: int
+    daily_background_tokens: int
+    chars_per_token: float
+
+
+class EgressS(_S):
+    no_egress: bool
+    autonomous_model_calls: bool
+
+
+class CognitionS(_S):
+    max_repair_turns: int
+    response_max_tokens: int
+
+
+class ToolsS(_S):
+    allowed_roots: list[str]
+    allowlist: list[str]
+    timeout_seconds: float
+    max_output_bytes: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -214,6 +255,11 @@ class Settings(_S):
     auth: AuthS
     mcp: McpS
     selfstate: SelfStateS
+    scheduler: SchedulerS
+    budget: BudgetS
+    egress: EgressS
+    cognition: CognitionS
+    tools: ToolsS
 
 
 def _merge(base: dict, over: dict) -> dict:

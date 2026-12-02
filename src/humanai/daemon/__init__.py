@@ -53,15 +53,20 @@ class IdleTracker:
             return False, ["idle shutdown disabled"]
         if self.idle_for() < self.window:
             return False, [f"last activity {self.idle_for():.0f}s ago (< {self.window:.0f}s)"]
-        held = []
-        for name, fn in holds.items():
-            try:
-                why = fn()
-            except Exception as e:  # a hold that cannot be evaluated holds: never stop on a guess
-                why = f"check failed: {type(e).__name__}: {e}"
-            if why:
-                held.append(f"{name}: {why}")
+        held = active_holds(holds)
         return not held, held
+
+
+def active_holds(holds: dict[str, Callable[[], str | None]]) -> list[str]:
+    held = []
+    for name, fn in holds.items():
+        try:
+            why = fn()
+        except Exception as e:  # a hold that cannot be evaluated holds: never stop on a guess
+            why = f"check failed: {type(e).__name__}: {e}"
+        if why:
+            held.append(f"{name}: {why}")
+    return held
 
 
 # ---------------- in-flight work and drain ----------------
@@ -127,6 +132,8 @@ class Daemon:
         self.subscribers: set[asyncio.Queue] = set()
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
+        self.ledger = self.controller = self.scheduler = None
+        self.last_reconcile: dict = {}
         self.last_background: dict = {}
         self.vector_generation = ""
         from humanai.auth import ProfileStore
@@ -153,9 +160,21 @@ class Daemon:
         self.retrieval = RetrievalService(self.s, self.graph, self.index, self.embedder, capture=self.capture)
         from humanai.selfstate import SelfState
         self.selfstate = SelfState(self.s, self.layout)  # WP-09: identity + working self, loaded with decay
+        from humanai.cognition import Controller
+        from humanai.ledger import Ledger
+        from humanai.scheduler import Scheduler
+        self.ledger = Ledger(self.layout.ledger)  # WP-10: tasks, leases, budgets, receipts, egress audit
+        self.controller = Controller(self.s, self.layout, self.ledger, capture=self.capture, retrieval=self.retrieval,
+                                     selfstate=self.selfstate, reasoner=None)  # reasoner: provider adapters (WP-13)
+        self.scheduler = Scheduler(self.s, self.ledger, self.controller, hold_reason=self._sched_hold,
+                                   selfstate=self.selfstate, clock=self.clock)
+        self.holds.update(self.scheduler.holds())
+        self.last_reconcile = self.scheduler.startup()  # tasks cut off by a crash/kill; pending publications
         self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
 
     def close_services(self) -> None:
+        if self.ledger:
+            self.ledger.close()
         if self.retrieval:
             self.retrieval.close()
         if self.graph:
@@ -166,6 +185,15 @@ class Daemon:
         new = VectorIndex.open_current(self.s, self.layout, self.embedder.version, self.embedder.dim)
         self.index = self.capture.index = self.retrieval.index = new
         self.vector_generation = gen
+
+    def _sched_hold(self) -> str | None:
+        """No scheduling while paused, stopped, off or shutting down (memory keeps serving)."""
+        st = read_state(self.layout)
+        if self.exit_reason is not None:
+            return f"shutting down ({self.exit_reason})"
+        if st.get("mode", "on") != "on":
+            return f"mode {st['mode']}"
+        return "paused" if st.get("paused") else None
 
     def _backlog(self) -> str | None:
         n = self.graph.outbox_pending_count() if self.graph else 0
@@ -215,6 +243,10 @@ class Daemon:
                 await asyncio.to_thread(self.background_pass, due)
             except Exception as e:  # reported in status; the next tick retries (outbox is durable)
                 self.last_background = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
+            try:
+                await asyncio.to_thread(self.scheduler.tick)  # cheap eligibility check; never counts as activity
+            except Exception as e:
+                self.scheduler.last_check = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             stop, _ = await asyncio.to_thread(self.idle.decide, self.holds)
             if stop:
                 self.request_exit("idle")
@@ -238,11 +270,13 @@ class Daemon:
 
     def finish(self, deadline: float) -> None:
         """Drain (bounded), record what was interrupted, close stores; on idle also stop the owned Neo4j."""
+        workers = self.scheduler.stop(deadline) if self.scheduler else []  # cancels running cycles first
         left = self.work.drain(deadline)
         reason = self.exit_reason or "signal"
         update_state(self.layout, last_drain={
             "at": time.time(), "reason": reason, "completed": self.work.completed,
-            "interrupted": [{"kind": w.kind, "detail": w.detail, "started_at": w.started_at} for w in left]})
+            "interrupted": [{"kind": w.kind, "detail": w.detail, "started_at": w.started_at} for w in left]
+            + [{"kind": "cognition", "detail": n} for n in workers]})
         self.close_services()
         if reason == "idle":
             self._idle_stop_stack()
@@ -273,7 +307,7 @@ class Daemon:
         from humanai.doctor import source_hash
         st = read_state(self.layout)
         p = psutil.Process()
-        _, holds = self.idle.decide(self.holds) if self.idle.window > 0 else (False, [])
+        holds = active_holds(self.holds)  # what would keep the stack up right now (idle shutdown or not)
         return {
             "pid": os.getpid(), "port": self.port, "source_hash": self.source_hash, "source_hash_on_disk": source_hash(),
             "started_at": self.started, "uptime_seconds": round(time.time() - self.started, 1),
@@ -287,6 +321,7 @@ class Daemon:
             "cpu_percent": p.cpu_percent(interval=None), "rss_mb": round(p.memory_info().rss / 2**20, 1),
             "packet_cache_hits": getattr(self.retrieval, "cache_hits", 0),
             "self": self.selfstate.summary() if self.selfstate else None,
+            "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
         }
 
     def run(self) -> int:

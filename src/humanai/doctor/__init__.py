@@ -406,7 +406,93 @@ def _live_mcp(ctx: Ctx) -> Result:
 
 
 check("providers reachable by model id", live=True)(_not_built("provider adapters", "WP-13/WP-14"))
-check("no_egress blocks egress; single-door tests", live=True)(_not_built("egress door", "WP-10"))
+
+
+@check("cognitive controller", live=True)
+def _live_cognition(ctx: Ctx) -> Result:
+    """WP-10 through the daemon: a foreground cycle (ledger task, retrieval act with receipt, model act `waiting`
+    without a reasoner), status/cancel, and outcome_record (receipt first, then idempotent publication)."""
+    from humanai.ledger import Ledger
+
+    def purge():
+        with _closing(Ledger(ctx.layout.ledger)) as led:
+            led.purge_namespace(ctx.namespace)
+
+    def left() -> list[str]:
+        with _closing(Ledger(ctx.layout.ledger)) as led:
+            return [f"{n} ledger task(s) left" for n in [led.namespace_rows(ctx.namespace)] if n]
+    ctx.cleanup(purge)
+    ctx.residue(left)
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    r = _api(ctx, "POST", "/v1/tools/cognition_request",
+             {"objective": "doctor probe: what does the preflight check?", "scope": "session"})
+    st = _api(ctx, "POST", "/v1/tools/cognition_status", {"task_id": r["task_id"]})
+    if st["state"] not in ("waiting", "succeeded") or not st["act_result_ids"]:
+        return FAIL, f"foreground cycle did not run to a stable state: {st}"
+    no_reasoner = st["state"] == "waiting" and "no reasoner" in (st["summary"] or "")
+    c = _api(ctx, "POST", "/v1/tools/cognition_cancel", {"task_id": r["task_id"]})
+    want = "cancelled" if st["state"] == "waiting" else st["state"]  # a finished task keeps its state
+    if c["state"] != want:
+        return FAIL, f"cancel of a {st['state']} task gave {c['state']}, expected {want}"
+    body = {"run_id": "doctor-probe-run", "result": {"outcome": "success", "summary": "doctor probe outcome",
+                                                     "exit_status": 0}, "idempotency_key": "doctor-probe"}
+    o1 = _api(ctx, "POST", "/v1/tools/outcome_record", body)
+    o2 = _api(ctx, "POST", "/v1/tools/outcome_record", body)
+    try:
+        if o1["publication"] != "published" or not o1["episode_id"] or not o2["replayed"] or \
+                o2["episode_id"] != o1["episode_id"]:
+            return FAIL, f"outcome not published once and replayed idempotently: {o1} / {o2}"
+    finally:
+        if o1.get("episode_id"):
+            _api(ctx, "POST", "/v1/memory/delete", {"memory_id": o1["episode_id"]})
+    return PASS, (f"cycle -> {st['state']} with {len(st['act_result_ids'])} act(s)"
+                  f"{' (no reasoner: model acts wait)' if no_reasoner else ''}; cancel -> {c['state']}; "
+                  "outcome receipt -> published once, replay idempotent")
+
+
+@check("no_egress blocks egress; single-door tests", live=True)
+def _live_egress(ctx: Ctx) -> Result:
+    """The real egress door with no_egress on refuses before transmitting and audits the refusal; then the
+    single-door bypass guard tests (canonical writes, egress, focus) run from the source tree."""
+    import subprocess
+
+    from humanai.cognition.egress import Budget, EgressRefused, Reply, send
+    from humanai.ledger import Ledger
+
+    class Probe:
+        provider, model, sent = "probe", "probe-model", 0
+
+        def transmit(self, prompt, *, max_tokens, schema=None):
+            Probe.sent += 1
+            return Reply("should never happen")
+    s = ctx.s.model_copy(update={"egress": ctx.s.egress.model_copy(update={"no_egress": True})})
+    with _closing(Ledger(":memory:")) as led:
+        try:
+            send(Probe(), "doctor egress probe", s=s, budget=Budget(s, led, None, "foreground"), purpose="doctor")
+            return FAIL, "egress door sent with no_egress on"
+        except EgressRefused:
+            pass
+        audit = led.egress_log()
+    if Probe.sent or [a["outcome"] for a in audit] != ["refused: no_egress"]:
+        return FAIL, f"transmit called {Probe.sent}x or refusal not audited: {audit}"
+    real = (_api(ctx, "GET", "/v1/status").get("cognition") or {}).get("no_egress")
+    tests = Path(humanai.__file__).resolve().parents[2] / "tests"
+    guards = [tests / "capture" / "test_single_door.py", tests / "cognition" / "test_guards.py",
+              tests / "selfstate" / "test_unit.py"]
+    if not all(g.exists() for g in guards):
+        return WARN, "no_egress refusal verified; guard tests not present in this install (source tree only)"
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *map(str, guards), "-k",
+                        "door or guard or egress or only_capture or bypass"], capture_output=True, text=True,
+                       cwd=tests.parent, timeout=300, stdin=subprocess.DEVNULL)
+    last = (r.stdout.strip().splitlines() or ["no output"])[-1]
+    if r.returncode != 0:
+        return FAIL, f"single-door guard tests failed: {last}"
+    return PASS, f"no_egress -> refused before transmit, audited (daemon no_egress={real}); guards: {last}"
+
+
+def _closing(x):
+    from contextlib import closing
+    return closing(x)
 
 
 # ---------------- runner ----------------

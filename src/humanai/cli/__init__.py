@@ -176,7 +176,7 @@ def _daemon_status(s, layout) -> None:
     print(f"  vector owner: pid {st['vector_owner_pid']} ({st['vector_generation']}); projection lag {st['projection_lag']}")
     idle = st["idle_shutdown_minutes"]
     print(f"  idle: {st['idle_seconds']}s since last client request; idle shutdown "
-          + (f"after {idle} min, holds: {st['holds'] or 'none'}" if idle else "disabled"))
+          + (f"after {idle} min" if idle else "disabled") + f"; holds: {st['holds'] or 'none'}")
     print(f"  in flight: {st['in_flight'] or 'nothing'}; SSE subscribers {st['subscribers']}")
     print("  " + json.dumps({"status_json": st}, ensure_ascii=False))
 

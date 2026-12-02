@@ -239,6 +239,12 @@ class ToolsS(_S):
     max_output_bytes: int
 
 
+class GoalsS(_S):
+    check_seconds: float
+    max_goals_per_pass: int
+    max_commitments_per_pass: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -260,6 +266,7 @@ class Settings(_S):
     egress: EgressS
     cognition: CognitionS
     tools: ToolsS
+    goals: GoalsS
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -303,6 +310,7 @@ class Layout:
     profiles_file = property(lambda s: s.root / "config" / "profiles.json")
     tokens = property(lambda s: s.root / "config" / "tokens")
     selfstate_file = property(lambda s: s.root / "data" / "selfstate.json")
+    notifications_file = property(lambda s: s.root / "data" / "notifications.jsonl")  # WP-11 local notifications
 
     def ensure(self) -> None:
         for d in (self.config, self.data, self.vector, self.models, self.logs, self.run, self.cache):

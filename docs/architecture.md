@@ -60,4 +60,5 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | Neo4j Community 2026.10.x | Memory (incl. self-model memories), beliefs, goals, procedures, outbox | Authoritative |
 | `data/selfstate.json` | Application identity (UUID, versioned values/traits) and the working self (appraisal, drives, attention, trace), with timestamps; daemon is the only writer (decisions.md #27) | Authoritative for identity/working self; WP-12 backs it up |
 | LanceDB (embedded dir) | Vectors projected from the outbox | Derived; rebuildable via `reindex` |
+| `data/notifications.jsonl` | Local notifications: delivered commitments and scheduled goal-check reports, one line per delivery task id (decisions.md #29) | Delivery artifact; the ledger task + receipt is the durable once-only record |
 | SQLite `data/operations.sqlite3` | Tasks, leases, heartbeats, retries, budget reservations, act results, receipts, egress audit, publication state (decisions.md #28); provider sessions later | Operational only; never a belief store |

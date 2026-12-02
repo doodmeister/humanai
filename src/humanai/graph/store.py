@@ -474,6 +474,8 @@ class GraphStore:
                 if cur["v"] != expected_version:
                     raise VersionConflict(gid, cur["v"])
                 new = goal.model_copy(update={"version": cur["v"] + 1})
+                tx.run("MATCH (g:Goal {id: $id}) CREATE (:GoalVersion {goal_id: g.id, namespace: g.namespace, "
+                       "version: g.version, doc: g.doc})", id=gid).consume()  # history is kept, never rewritten
                 tx.run("MATCH (g:Goal {id: $id}) SET g += $p", id=gid, p=_goal_props(new)).consume()
             tx.run("MATCH (g:Goal {id: $id})-[x:DEPENDS_ON|ADVANCES]->() DELETE x", id=gid).consume()
             tx.run("MATCH (g:Goal {id: $id}) UNWIND $ids AS t MATCH (d:Goal {id: t, namespace: g.namespace}) "
@@ -488,6 +490,32 @@ class GraphStore:
             "MATCH (g:Goal {id: $id, namespace: $ns}) WHERE g.scope IN $scopes RETURN g.doc AS doc",
             id=str(goal_id), ns=namespace, scopes=[Scope(x).value for x in scopes]).single(), write=False)
         return Goal.model_validate_json(r["doc"]) if r else None
+
+    def get_goals(self, namespace: str, ids: Collection[str]) -> dict[str, Goal]:
+        """Goals by id in one namespace, any scope (reference checks); missing ids are absent."""
+        rows = self._tx(lambda tx: tx.run("MATCH (g:Goal) WHERE g.id IN $ids AND g.namespace = $ns RETURN g.doc AS doc",
+                                          ids=_ids(ids), ns=namespace).data(), write=False)
+        goals = [Goal.model_validate_json(r["doc"]) for r in rows]
+        return {str(g.id): g for g in goals}
+
+    def goals_by_status(self, statuses: Collection[str], limit: int) -> list[Goal]:
+        """Across namespaces (the executive pass), highest priority first."""
+        rows = self._tx(lambda tx: tx.run("MATCH (g:Goal) WHERE g.status IN $st RETURN g.doc AS doc "
+                                          "ORDER BY g.priority DESC, g.id LIMIT $n", st=list(statuses), n=limit).data(),
+                        write=False)
+        return [Goal.model_validate_json(r["doc"]) for r in rows]
+
+    def goal_versions(self, namespace: str, goal_id: str) -> list[Goal]:
+        """Earlier versions of a goal, oldest first (the current one is `get_goal`)."""
+        rows = self._tx(lambda tx: tx.run("MATCH (v:GoalVersion {goal_id: $id, namespace: $ns}) RETURN v.doc AS doc "
+                                          "ORDER BY v.version", id=str(goal_id), ns=namespace).data(), write=False)
+        return [Goal.model_validate_json(r["doc"]) for r in rows]
+
+    def active_commitments(self, limit: int) -> list[MemoryRecord]:
+        """Active prospective memories across namespaces (commitment delivery and holds)."""
+        rows = self._tx(lambda tx: tx.run("MATCH (m:Commitment) WHERE m.lifecycle = 'active' RETURN m.doc AS doc "
+                                          "ORDER BY m.id LIMIT $n", n=limit).data(), write=False)
+        return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
 
     # ---------- outbox (consumed by the projector, WP-04) ----------
 

@@ -228,3 +228,8 @@ allowed_roots = []                        # directories a run may be granted (em
 allowlist = []                            # executables a run may be granted, by name or absolute path
 timeout_seconds = 60                      # default per-command timeout
 max_output_bytes = 65536                  # stdout/stderr kept in the receipt detail (the hash covers all output)
+
+[goals]                                   # WP-11 (SPEC 7.6, 7.4, 3.3): executive goals and commitments
+check_seconds = 5                         # executive pass + commitment check interval (in-process, no model)
+max_goals_per_pass = 200                  # bounded pass over active/blocked/paused goals
+max_commitments_per_pass = 200            # bounded scan of active commitments per pass

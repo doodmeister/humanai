@@ -23,13 +23,12 @@ from pydantic import BaseModel, ValidationError
 from humanai.auth import ScopeDenied, narrow
 from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestOut, CognitionStatusOut,
                                ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut, MemoryGetOut, MemorySearchOut,
-                               OutcomeRecordOut, Scope, SearchHit, SearchMode)
+                               GoalStatusOut, GoalUpsertOut, OutcomeRecordOut, Scope, SearchHit, SearchMode)
 from humanai.lifecycle.state import update_state
 
 CONTROL = "control"
 STATUS_CODES = {"unauthenticated": 401, "scope_denied": 403, "not_found": 404, "invalid_argument": 422,
                 "version_conflict": 409, "unavailable": 503, "degraded": 503, "budget_exceeded": 429, "disabled": 503}
-NOT_BUILT = {"goal_upsert": ("goal controller", "WP-11"), "goal_status": ("goal controller", "WP-11")}
 
 
 class ApiError(Exception):
@@ -61,6 +60,8 @@ def _map(e: Exception) -> ApiError:
                         {"component": "neo4j"})
     if isinstance(e, (EmbeddingUnavailable, VectorUnavailable)):
         return ApiError("degraded", str(e), True, {"missing_capability": "semantic_search"})
+    if isinstance(e, ValueError) and getattr(e, "details", None):  # diagnosed (e.g. goals.GoalError)
+        return ApiError("invalid_argument", str(e), False, e.details)
     if isinstance(e, (ValidationError, InvalidWrite, ValueError)):
         return ApiError("invalid_argument", str(e))
     return ApiError("unavailable", f"internal error: {type(e).__name__}: {e}", True)
@@ -217,10 +218,6 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         if name not in MCP_TOOLS:
             raise ApiError("invalid_argument", f"unknown tool {name!r}")
         p = profile(req)
-        if name in NOT_BUILT:
-            what, wp = NOT_BUILT[name]
-            raise ApiError("unavailable", f"{name}: the {what} is not built yet ({wp}); nothing was done", False,
-                           {"component": what})
         try:
             inp = MCP_TOOLS[name][0].model_validate(await req.json())
         except (ValidationError, json.JSONDecodeError) as e:
@@ -311,7 +308,7 @@ def t_experience_record(d, p, inp):
     st = Statement(content=ev.content, scope=scope, occurred_at=ev.occurred_at, kind=ev.kind_hint or MemoryKind.episodic,
                    source_actor=ev.source_actor, source_type=f"mcp:{p.client_kind.value}",
                    attribution=ev.attribution or Attribution(mode=AttributionMode.direct),
-                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags)
+                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags, valid_from=ev.due_at)
     ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}")
     return ExperienceRecordOut(event_id=ack.event_id, memory_ids=[ack.memory_id] if ack.committed and ack.memory_id else [],
                                indexing_status=ack.indexing, extraction_pending=d.capture.reasoner is None,
@@ -390,7 +387,23 @@ def t_outcome_record(d, p, inp):
                             publication=PublicationState(t["publication"]), replayed=not created)
 
 
+def t_goal_upsert(d, p, inp):
+    """Namespace comes from the profile; the scope may only narrow it; validation and the executive in `goals`."""
+    narrow(p, inp.goal.scope)
+    g = d.goals.upsert(inp.goal.model_copy(update={"namespace": p.namespace}), inp.expected_version)
+    return GoalUpsertOut(goal_id=g.id, version=g.version)
+
+
+def t_goal_status(d, p, inp):
+    g = d.goals.get(p.namespace, p.allowed_scopes, str(inp.goal_id))
+    if g is None:
+        raise ApiError("not_found", "no such goal for this client")
+    a = d.goals.status(g)
+    return GoalStatusOut(goal=g, ready=a.ready, blocked_reasons=a.reasons, unblock_hints=a.hints)
+
+
 TOOLS: dict[str, Any] = {"context_get": t_context_get, "memory_search": t_memory_search, "memory_get": t_memory_get,
                          "experience_record": t_experience_record, "memory_correct": t_memory_correct,
                          "cognition_request": t_cognition_request, "cognition_status": t_cognition_status,
-                         "cognition_cancel": t_cognition_cancel, "outcome_record": t_outcome_record}
+                         "cognition_cancel": t_cognition_cancel, "outcome_record": t_outcome_record,
+                         "goal_upsert": t_goal_upsert, "goal_status": t_goal_status}

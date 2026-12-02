@@ -32,8 +32,7 @@ from .egress import Budget, BudgetExceeded, EgressRefused, Reasoner
 DONE = (ActStatus.succeeded, ActStatus.skipped, ActStatus.deferred)  # a step with one of these is not re-run
 MODEL_ACTS = {ActType.respond, ActType.consolidate, ActType.reflect_on_outcome}
 NEEDS_CAPTURE = {ActType.inspect_conflict, ActType.record_memory, ActType.consolidate, ActType.reflect_on_outcome}
-LATER = {ActType.plan_goal: "goal planning is built by WP-11", ActType.propose_procedure:
-         "procedure proposals are built by WP-15"}
+LATER = {ActType.propose_procedure: "procedure proposals are built by WP-15"}
 
 
 def _now() -> datetime:
@@ -185,6 +184,7 @@ class Controller:
         self.boundary, self.clock = boundary, clock  # boundary: crash-test seam at execution/publication points
         self.cancels: dict[str, threading.Event] = {}
         self.stopping = False
+        self.goals = None  # WP-11 GoalService, attached by the daemon (plan_goal)
 
     # ----- one cycle -----
 
@@ -531,6 +531,23 @@ class Controller:
         return self._result(prop, ActStatus.succeeded, f"reflection {refl.id} committed",
                             rc=receipt(ReceiptKind.memory_commit, ack.memory_id), evidence=ev,
                             uncertainty="; ".join(fails) or None), None
+
+    def h_plan_goal(self, turn: Turn, prop, args) -> Outcome:
+        """Advance a goal (WP-11 executive pass, deterministic): reconcile finished runs, recompute ready/blocked,
+        queue ready steps. The plan receipt names the goal version it acted on."""
+        if self.goals is None:
+            return self._result(prop, ActStatus.skipped, "plan goal", detail="no goal service attached"), None
+        gid = args.get("goal_id") or next(iter(turn.stim.source_refs), None)
+        g = self.goals.get(turn.task["namespace"], turn.scopes, gid) if gid else None
+        if g is None:
+            return self._result(prop, ActStatus.failed, "plan goal", detail=f"no goal {gid} in this scope"), None
+        changes = [c for c in self.goals.advance() if c.startswith(str(g.id))]
+        g = self.goals.get(turn.task["namespace"], turn.scopes, gid)
+        a = self.goals.status(g)
+        return self._result(prop, ActStatus.succeeded, f"goal {g.id} v{g.version} {g.status.value}: "
+                            f"{len(changes)} change(s)" + (f"; {'; '.join(a.reasons)}" if a.reasons else ""),
+                            rc=receipt(ReceiptKind.plan, f"{g.id}@v{g.version}"),
+                            changes=[StateChange(target="goal", change=c, evidence_id=str(g.id)) for c in changes]), None
 
     def h_defer(self, turn: Turn, prop, args) -> Outcome:
         return self._result(prop, ActStatus.deferred, "rescheduled", detail=args.get("reason") or prop.reason), None

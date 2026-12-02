@@ -132,7 +132,7 @@ class Daemon:
         self.subscribers: set[asyncio.Queue] = set()
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
-        self.ledger = self.controller = self.scheduler = None
+        self.ledger = self.controller = self.scheduler = self.goals = None
         self.last_reconcile: dict = {}
         self.last_background: dict = {}
         self.vector_generation = ""
@@ -169,6 +169,15 @@ class Daemon:
         self.scheduler = Scheduler(self.s, self.ledger, self.controller, hold_reason=self._sched_hold,
                                    selfstate=self.selfstate, clock=self.clock)
         self.holds.update(self.scheduler.holds())
+        from datetime import datetime, timezone
+
+        from humanai.goals import GoalService
+        self.goals = GoalService(self.s, self.layout, self.capture, self.ledger, owner=self.scheduler.owner,
+                                 controller=self.controller, cancel=self.scheduler.cancel,
+                                 started_at=datetime.fromtimestamp(self.started, timezone.utc),
+                                 notify=lambda note: self.publish({"type": "notification", **note}))
+        self.controller.goals = self.goals  # WP-11: plan_goal
+        self.holds["commitments"] = self.goals.hold  # due within idle_hold_horizon_minutes
         self.last_reconcile = self.scheduler.startup()  # tasks cut off by a crash/kill; pending publications
         self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
 
@@ -243,6 +252,10 @@ class Daemon:
                 await asyncio.to_thread(self.background_pass, due)
             except Exception as e:  # reported in status; the next tick retries (outbox is durable)
                 self.last_background = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
+            try:
+                await asyncio.to_thread(self.goals.tick)  # executive pass + due commitments; no model, no activity
+            except Exception as e:
+                self.goals.last = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             try:
                 await asyncio.to_thread(self.scheduler.tick)  # cheap eligibility check; never counts as activity
             except Exception as e:
@@ -322,6 +335,7 @@ class Daemon:
             "packet_cache_hits": getattr(self.retrieval, "cache_hits", 0),
             "self": self.selfstate.summary() if self.selfstate else None,
             "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
+            "goals": self.goals.summary() if self.goals else None,
         }
 
     def run(self) -> int:

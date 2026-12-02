@@ -128,6 +128,10 @@ class Ledger:
         r = self._q("SELECT * FROM tasks WHERE id=?", task_id)
         return _row(r[0]) if r else None
 
+    def find(self, dedup_key: str) -> dict | None:
+        r = self._q("SELECT * FROM tasks WHERE dedup_key=?", dedup_key)
+        return _row(r[0]) if r else None
+
     def queued(self, origin: str, limit: int = 50) -> list[dict]:
         return [_row(r) for r in self._q(
             "SELECT * FROM tasks WHERE state='queued' AND origin=? AND not_before<=? AND cancel_requested=0 "

@@ -258,6 +258,10 @@ class CaptureService:
 
     # ---------- reads used by acknowledgements and tests ----------
 
+    def commit_goal(self, goal, expected_version: int | None, idempotency_key: str | None = None):
+        """Canonical goal write (the single door, SPEC 3.2); validation and executive rules live in `goals`."""
+        return self.store.upsert_goal(goal, expected_version, idempotency_key)
+
     def indexing_status(self, namespace: str, memory_id: str) -> IndexingStatus:
         rec = self.store.get_memories(namespace, list(Scope), [memory_id]).get(str(memory_id))
         if rec is None:

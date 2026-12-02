@@ -9,7 +9,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | Contract | Version |
 | --- | --- |
 | `MemoryRecord` | 2 |
-| `Goal` | 1 |
+| `Goal` | 2 |
 | `Stimulus` | 1 |
 | `CognitiveProposal` | 1 |
 | `CognitivePlan` | 1 |
@@ -26,7 +26,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `context_get` | `ContextGetIn` (1) | `ContextGetOut` (1) |
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
-| `experience_record` | `ExperienceRecordIn` (2) | `ExperienceRecordOut` (1) |
+| `experience_record` | `ExperienceRecordIn` (3) | `ExperienceRecordOut` (1) |
 | `memory_correct` | `MemoryCorrectIn` (1) | `MemoryCorrectOut` (1) |
 | `goal_upsert` | `GoalUpsertIn` (1) | `GoalUpsertOut` (1) |
 | `goal_status` | `GoalStatusIn` (1) | `GoalStatusOut` (1) |
@@ -678,7 +678,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 }
 ```
 
-### Goal (v1)
+### Goal (v2)
 
 ```json
 {
@@ -706,6 +706,103 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       ],
       "title": "GoalStatus",
       "type": "string"
+    },
+    "GoalStep": {
+      "additionalProperties": false,
+      "description": "The runnable step of a goal (SPEC 7.6), executed by the local tool executor (SPEC 7.5): argument array,\nworking directory and grant (narrowed by the user's `[tools]` policy), bounded execution policy,\npreconditions and completion checks. A goal with children and a step runs its step last, as its check.",
+      "properties": {
+        "allowlist": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowlist",
+          "type": "array"
+        },
+        "argv": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "check": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Check",
+          "type": "array"
+        },
+        "cwd": {
+          "minLength": 1,
+          "title": "Cwd",
+          "type": "string"
+        },
+        "expected_output": {
+          "minLength": 1,
+          "title": "Expected Output",
+          "type": "string"
+        },
+        "idempotent": {
+          "default": false,
+          "title": "Idempotent",
+          "type": "boolean"
+        },
+        "produces": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Produces",
+          "type": "array"
+        },
+        "requires": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
+        },
+        "roots": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Roots",
+          "type": "array"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "required": [
+        "argv",
+        "cwd",
+        "roots",
+        "allowlist",
+        "expected_output"
+      ],
+      "title": "GoalStep",
+      "type": "object"
     },
     "Scope": {
       "enum": [
@@ -740,8 +837,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       "type": "array"
     },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -850,6 +947,17 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     },
     "status": {
       "$ref": "#/$defs/GoalStatus"
+    },
+    "step": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalStep"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "success_criteria": {
       "items": {
@@ -4399,6 +4507,19 @@ Input `ExperienceRecordIn`:
           "title": "Content",
           "type": "string"
         },
+        "due_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due At"
+        },
         "evidence": {
           "anyOf": [
             {
@@ -4497,8 +4618,8 @@ Input `ExperienceRecordIn`:
   "additionalProperties": false,
   "properties": {
     "contract_version": {
-      "const": 2,
-      "default": 2,
+      "const": 3,
+      "default": 3,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -4729,8 +4850,8 @@ Input `GoalUpsertIn`:
           "type": "array"
         },
         "contract_version": {
-          "const": 1,
-          "default": 1,
+          "const": 2,
+          "default": 2,
           "title": "Contract Version",
           "type": "integer"
         },
@@ -4840,6 +4961,17 @@ Input `GoalUpsertIn`:
         "status": {
           "$ref": "#/$defs/GoalStatus"
         },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoalStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "success_criteria": {
           "items": {
             "minLength": 1,
@@ -4889,6 +5021,103 @@ Input `GoalUpsertIn`:
       ],
       "title": "GoalStatus",
       "type": "string"
+    },
+    "GoalStep": {
+      "additionalProperties": false,
+      "description": "The runnable step of a goal (SPEC 7.6), executed by the local tool executor (SPEC 7.5): argument array,\nworking directory and grant (narrowed by the user's `[tools]` policy), bounded execution policy,\npreconditions and completion checks. A goal with children and a step runs its step last, as its check.",
+      "properties": {
+        "allowlist": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowlist",
+          "type": "array"
+        },
+        "argv": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "check": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Check",
+          "type": "array"
+        },
+        "cwd": {
+          "minLength": 1,
+          "title": "Cwd",
+          "type": "string"
+        },
+        "expected_output": {
+          "minLength": 1,
+          "title": "Expected Output",
+          "type": "string"
+        },
+        "idempotent": {
+          "default": false,
+          "title": "Idempotent",
+          "type": "boolean"
+        },
+        "produces": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Produces",
+          "type": "array"
+        },
+        "requires": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
+        },
+        "roots": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Roots",
+          "type": "array"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "required": [
+        "argv",
+        "cwd",
+        "roots",
+        "allowlist",
+        "expected_output"
+      ],
+      "title": "GoalStep",
+      "type": "object"
     },
     "Scope": {
       "enum": [
@@ -5033,8 +5262,8 @@ Output `GoalStatusOut`:
           "type": "array"
         },
         "contract_version": {
-          "const": 1,
-          "default": 1,
+          "const": 2,
+          "default": 2,
           "title": "Contract Version",
           "type": "integer"
         },
@@ -5144,6 +5373,17 @@ Output `GoalStatusOut`:
         "status": {
           "$ref": "#/$defs/GoalStatus"
         },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoalStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "success_criteria": {
           "items": {
             "minLength": 1,
@@ -5193,6 +5433,103 @@ Output `GoalStatusOut`:
       ],
       "title": "GoalStatus",
       "type": "string"
+    },
+    "GoalStep": {
+      "additionalProperties": false,
+      "description": "The runnable step of a goal (SPEC 7.6), executed by the local tool executor (SPEC 7.5): argument array,\nworking directory and grant (narrowed by the user's `[tools]` policy), bounded execution policy,\npreconditions and completion checks. A goal with children and a step runs its step last, as its check.",
+      "properties": {
+        "allowlist": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowlist",
+          "type": "array"
+        },
+        "argv": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "check": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Check",
+          "type": "array"
+        },
+        "cwd": {
+          "minLength": 1,
+          "title": "Cwd",
+          "type": "string"
+        },
+        "expected_output": {
+          "minLength": 1,
+          "title": "Expected Output",
+          "type": "string"
+        },
+        "idempotent": {
+          "default": false,
+          "title": "Idempotent",
+          "type": "boolean"
+        },
+        "produces": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Produces",
+          "type": "array"
+        },
+        "requires": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
+        },
+        "roots": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Roots",
+          "type": "array"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "required": [
+        "argv",
+        "cwd",
+        "roots",
+        "allowlist",
+        "expected_output"
+      ],
+      "title": "GoalStep",
+      "type": "object"
     },
     "Scope": {
       "enum": [

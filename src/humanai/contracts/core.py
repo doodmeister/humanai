@@ -223,8 +223,24 @@ class Authorization(StrEnum):
     denied = "denied"
 
 
+class GoalStep(Contract):
+    """The runnable step of a goal (SPEC 7.6), executed by the local tool executor (SPEC 7.5): argument array,
+    working directory and grant (narrowed by the user's `[tools]` policy), bounded execution policy,
+    preconditions and completion checks. A goal with children and a step runs its step last, as its check."""
+    argv: list[NonEmpty] = Field(min_length=1)
+    cwd: NonEmpty
+    roots: list[NonEmpty] = Field(min_length=1)  # granted roots for this step (subset of the user's policy)
+    allowlist: list[NonEmpty] = Field(min_length=1)  # granted executables
+    timeout_seconds: float | None = Field(default=None, gt=0)
+    idempotent: bool = False  # False: never re-run blindly after an uncertain or completed run
+    requires: list[NonEmpty] = []  # precondition: paths (relative to cwd) that must exist before it runs
+    expected_output: NonEmpty
+    check: list[NonEmpty] = []  # completion check command (argv); must exit 0 after the step
+    produces: list[NonEmpty] = []  # paths (relative to cwd) it writes; must exist after; overlapping writes serialize
+
+
 class Goal(Contract):
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     id: UUID
     version: int = Field(ge=1)
     description: NonEmpty
@@ -244,6 +260,7 @@ class Goal(Contract):
     plan_ids: list[UUID] = []
     run_ids: list[str] = []
     outcome_ids: list[UUID] = []
+    step: GoalStep | None = None
     created_at: UtcDatetime
     updated_at: UtcDatetime
 

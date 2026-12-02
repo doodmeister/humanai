@@ -116,10 +116,17 @@ class ExperienceEvent(Contract):
     tags: list[str] = []
     attribution: Attribution | None = None  # None = direct statement by source_actor about the user
     assertion: AssertionKey | None = None  # structured key enables belief revision for explicit capture
+    due_at: UtcDatetime | None = None  # prospective (commitment) only: when it comes due
+
+    @model_validator(mode="after")
+    def _due(self) -> ExperienceEvent:
+        if self.due_at is not None and self.kind_hint != MemoryKind.prospective:
+            raise ValueError("due_at needs kind_hint prospective (a commitment)")
+        return self
 
 
 class ExperienceRecordIn(Contract):
-    contract_version: Literal[2] = 2
+    contract_version: Literal[3] = 3
     event: ExperienceEvent
     idempotency_key: NonEmpty
 

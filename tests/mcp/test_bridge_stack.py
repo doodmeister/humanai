@@ -99,7 +99,7 @@ def test_m2_two_clients_one_daemon_end_to_end(env):
         e, got = a.tool("memory_get", {"ids": [fixed["memory_id"], "00000000-0000-0000-0000-000000000001"]})
         assert not e and len(got["records"]) == 1 and len(got["not_found"]) == 1, got
         e, body = a.tool("goal_status", {"goal_id": "00000000-0000-0000-0000-000000000002"})
-        assert e and err(body) == "unavailable" and "not built" in body["error"]["message"], body
+        assert e and err(body) == "not_found", body  # built by WP-11: an unknown goal is not found
         e, body = a.tool("context_get", {"query": "x", "scope": "nonsense"})
         assert e and err(body) == "invalid_argument", body
         assert daemons(layout) == [json.loads([x for x in cli(root, "status")[1].splitlines()

@@ -213,7 +213,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: provider adapters, goals, retention.
 
 ### WP-11 Goals, commitments, executive replanning
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-10
 Owns: `src/humanai/goals`, `tests/goals`

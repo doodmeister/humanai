@@ -450,6 +450,53 @@ def _live_cognition(ctx: Ctx) -> Result:
                   "outcome receipt -> published once, replay idempotent")
 
 
+@check("goals and commitments", live=True)
+def _live_goals(ctx: Ctx) -> Result:
+    """WP-11 through the daemon, writing no goal: a bad child reference is a diagnosed error (nothing written),
+    an unknown goal is not found, the executive pass runs without error, and a commitment due within the hold
+    horizon holds idle shutdown until it is deleted (it never comes due, so no notification is produced)."""
+    import re
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    ghost, gid = str(uuid.uuid4()), str(uuid.uuid4())
+    goal = {"id": gid, "version": 1, "description": "doctor probe goal", "owner": "doctor", "namespace": "x",
+            "scope": "session", "authorization": "not_required", "priority": 0.1, "child_ids": [ghost],
+            "success_criteria": ["never written"], "status": "active", "created_at": now.isoformat(),
+            "updated_at": now.isoformat()}
+    bad = _err(lambda: _api(ctx, "POST", "/v1/tools/goal_upsert", {"goal": goal})).get("error") or {}
+    if bad.get("code") != "invalid_argument" or (bad.get("details") or {}).get("missing_child_ids") != [ghost]:
+        return FAIL, f"bad child reference not diagnosed: {bad}"
+    if (_err(lambda: _api(ctx, "POST", "/v1/tools/goal_status", {"goal_id": gid})).get("error") or {}).get(
+            "code") != "not_found":
+        return FAIL, "the rejected goal exists (something was written)"
+    st = _api(ctx, "GET", "/v1/status")
+    last = (st.get("goals") or {}).get("last_pass") or {}
+    if "error" in last or not last.get("at"):
+        return FAIL, f"executive pass not running cleanly: {last}"
+
+    def held() -> int:
+        h = [x for x in _api(ctx, "GET", "/v1/status")["holds"] if x.startswith("commitments:")]
+        return int(re.search(r"(\d+) commitment", h[0]).group(1)) if h else 0
+    before = held()
+    rec = _api(ctx, "POST", "/v1/tools/experience_record", {"event": {
+        "content": "doctor probe commitment", "occurred_at": now.isoformat(), "source_actor": "user",
+        "kind_hint": "prospective", "scope": "session", "due_at": (now + timedelta(minutes=5)).isoformat()},
+        "idempotency_key": f"doctor-commitment-{gid}"})
+    mid = (rec.get("memory_ids") or [None])[0]
+    try:
+        if mid is None:
+            return FAIL, f"commitment not committed: {rec}"
+        during = held()
+    finally:
+        if mid:
+            _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid})
+    after = held()
+    if during != before + 1 or after != before:
+        return FAIL, f"commitment hold count {before} -> {during} -> {after} (expected +1 then back)"
+    return PASS, (f"bad child -> invalid_argument (nothing written); executive pass ok; commitment hold "
+                  f"{before} -> {during} -> {after} after delete")
+
+
 @check("no_egress blocks egress; single-door tests", live=True)
 def _live_egress(ctx: Ctx) -> Result:
     """The real egress door with no_egress on refuses before transmitting and audits the refusal; then the

@@ -228,14 +228,18 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: provider execution (steps run through the WP-10 local tool executor).
 
 ### WP-12 Retention, reconsolidation, backup and restore
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-10
 Owns: `src/humanai/retention`, `src/humanai/backup`, `tests/retention`
 Spec: 5.1, 4 (deletion, backup), 12 (JSON export format shared with WP-18)
 Scenarios: S12, S15, S24
 Deliver: activation decay, archive and purge policies with dry-run and reasons, protection rules rechecked at commit, derivative staleness propagation, durable cursor; offline native Neo4j dump backup with staging + atomic manifest and deletion ledger; restore into an isolated location followed by vector rebuild.
 Exit: controlled-clock test crosses retention boundaries with correct protections; recall never raises confidence; interrupted purge resumes; restored backup keeps deleted items absent.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/retention -q` -> 0 failed. Unit (labeled): activation half-life from max(event time, last useful access), archive decision rules with a reason for every item (kind, significance, activation, pinned, active commitment, unresolved contradiction, active-goal dependency, supporting evidence), durable cursor file, backup manifest validation (staging without manifest invalid, checksum mismatch invalid). Integration (real Neo4j, real LanceDB, real local embeddings, isolated install): a controlled clock crosses the 30-day half-life / raw-trace boundaries: an unpinned low-value episode is archived (gone from normal recall, still inspectable), while a pinned episode, an unresolved conflict, an active commitment, an active-goal dependency and supporting evidence stay with reasons; dry-run commits nothing; a goal that starts referencing a candidate after the dry-run is honored at commit; explicit deletion overrides pinning; repeated recall raises access metadata but never confidence or support; correction/deletion of a source marks its derived records stale and excludes them from recall; raw traces past 30 days lose their text but keep content-free metadata; a run interrupted after some commits resumes from its durable cursor without duplicate or missed work. Backup of a running stack (daemon + app-owned Neo4j) through the real `neo4j-admin database dump` with staging and atomic manifest, then the stack is running again; a staging directory without manifest is never listed valid; a memory deleted after the backup stays absent after restoring that backup into a clean isolated root with the deletion ledger (canonical, vectors, retrieval), other memories are present, and the vector index is rebuilt and validated.
+2. `uv run pytest tests/graph tests/capture -q`, `uv run pytest tests/retrieval/test_retrieval.py -q`, `uv run pytest tests/goals -q`, `uv run pytest tests/capture/test_single_door.py tests/daemon -q`, `uv run pytest tests/mcp -q -m "not live"` -> 0 failed (graph store, capture door, retrieval and API wiring regression).
+3. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with "retention and backup" passing; `off` -> owned processes remaining 0.
 Non-goals: UI.
 
 ### WP-13 Provider adapter interface and Claude adapter

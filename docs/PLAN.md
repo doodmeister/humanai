@@ -182,14 +182,18 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: cognition tools beyond enqueue/status; until WP-10 they return the `unavailable` error code saying the cognition controller is not built, never a fake success.
 
 ### WP-09 Working self, drives, appraisal, attention
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-06, WP-08
 Owns: `src/humanai/selfstate`, `tests/selfstate`
 Spec: 7.1, 7.2
 Scenarios: S18
 Deliver: identity record, working-self state, typed drive/appraisal/attention components as pure update functions with a controlled clock; persistence with timestamps; working-self projection for the context packet; scoring policy with versioned config and recorded contributions; the single focus-change door that other features call.
 Exit: unit tests on state transitions and decay across a simulated restart; a test fails if focus or the working set is changed anywhere but this door; ablation shows attention changes selected context and drives/appraisal change a relevant decision; a due commitment and the active request outrank unrelated curiosity.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/selfstate -q` -> 0 failed. Unit (controlled clock, real pure functions, no mocks): identity has a stable UUID, display name, versioned values/traits with the SPEC 7.1 defaults; a trait change only through explicit configuration appends a version (history kept) and ordinary appraisal events never change traits; appraisal values stay bounded ([0,1], valence [-1,1]) and decay toward neutral with the configured half-life; every update records its triggering evidence id in the trace; save -> simulated restart (new service, clock advanced) -> state equals the decayed value (not reset, not exaggerated); a guard test fails when code outside `humanai.selfstate` changes focus or the working set (AST scan of `src/humanai`, plus an injected offender detected); ablation: attention on vs off selects a different working set for the same candidates (due commitment and conflict kept, low-relevance novelty deferred with a reason, tighter selection under load preserving the active request), and appraisal/drives on vs off change the next act (high uncertainty -> clarify/retrieve instead of respond; repeated failures -> revise plan); scoring records every contribution, gates unauthorized/over-budget/unready candidates, and a due commitment and the active request outrank an unrelated curiosity item at maximum drive pressure. Integration on an isolated install (real Neo4j + MiniLM + LanceDB + daemon): `context_get` returns a working-self `continuity` projection (identity name, focus, uncertainty) and the focus door records the packet's working set; `stop`/`start` keeps the identity UUID and the persisted state with timestamps.
+2. `uv run pytest tests/capture/test_single_door.py tests/daemon -q` and `uv run pytest tests/mcp -q -m "not live"` -> 0 failed (API wiring regression).
+3. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with "working self" passing; `off` -> owned processes remaining 0.
 Non-goals: model calls, scheduler.
 
 ### WP-10 Ops ledger, scheduler, cognitive controller

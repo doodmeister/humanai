@@ -213,14 +213,18 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: provider adapters, goals, retention.
 
 ### WP-11 Goals, commitments, executive replanning
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-10
 Owns: `src/humanai/goals`, `tests/goals`
 Spec: 7.6, 7.4 (commitments), 8.1 example 4
 Scenarios: S6, S25
 Deliver: versioned goals, dependency graph validation, ready/blocked computation with reasons, conflict serialization, commitments with due/event conditions and one-shot local notification (commitments that came due while the application was off are delivered once on next start, labeled missed; active commitments due within `idle_hold_horizon_minutes` are registered in `Daemon.holds` as an idle-shutdown hold condition), real `goal_upsert` and `goal_status` handlers in `humanai.api.TOOLS`, replanning that preserves completed work.
 Exit: compound goal with forced prerequisite failure blocks downstream without side effects, then repair/replan resumes without repeating completed non-idempotent steps; bad child reference gives a diagnosed error; due commitment notifies once across restart.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/goals -q` -> 0 failed. Unit (labeled): dependency graph validation (missing/deleted child or dependency -> diagnosed error naming the ids; cycle through children/dependencies -> error), ready/blocked computation with reasons and unblock hints (failed dependency, missing child, authorization pending, disputed source requirement, not yet due, missing precondition path), conflict serialization (two ready steps writing the same path: one at a time), replanning (a revised step invalidates its obsolete queued run; succeeded steps are never re-run; an interrupted non-idempotent run blocks instead of re-running), clients cannot set `succeeded`/`failed`, commitment due/event conditions and missed labeling under a controlled clock, notification file dedup. Integration (real Neo4j, real SQLite ledger, real controller + scheduler + local tool executor, isolated install): a compound goal (A -> B -> parent check) with A forced to fail -> A failed, B and parent blocked with reasons, B's side-effect file absent; repair (new version of A) -> resumes, A's completed non-idempotent predecessor step ran exactly once (counter file), parent succeeds only after its check step passes; `plan_goal` act advances a goal with a `plan` receipt; bad child reference -> `invalid_argument` with the missing id; through the real daemon (API): `goal_upsert`/`goal_status` (version conflict, blocked reasons), a commitment due while the daemon was stopped is delivered once on the next start labeled missed, not again after another restart; a commitment due within the hold horizon appears in `status` holds; a deleted commitment is never delivered.
+2. `uv run pytest tests/contracts -q`, `uv run pytest tests/cognition -q`, `uv run pytest tests/selfstate -q`, `uv run pytest tests/capture/test_single_door.py tests/daemon -q`, `uv run pytest tests/mcp -q -m "not live"` -> 0 failed (contract bump, API/controller/daemon wiring regression).
+3. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with "goals and commitments" passing; `off` -> owned processes remaining 0.
 Non-goals: provider execution (steps run through the WP-10 local tool executor).
 
 ### WP-12 Retention, reconsolidation, backup and restore

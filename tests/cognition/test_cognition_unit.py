@@ -267,8 +267,8 @@ def test_model_handlers_wait_without_a_reasoner(env):
     t = task(led, steps=[{"act": "plan_goal"}, {"act": "propose_procedure"}])
     Controller(s, layout, led).run(t, OWNER)
     assert [a["result"].status for a in led.acts(t["id"])] == [ActStatus.skipped, ActStatus.skipped]
-    summary = led.get(t["id"])["summary"]  # plan_goal is built (WP-11) but needs the daemon's goal service
-    assert led.get(t["id"])["state"] == "succeeded" and "no goal service" in summary and "WP-15" in summary
+    summary = led.get(t["id"])["summary"]  # plan_goal (WP-11) and propose_procedure (WP-15) need daemon services
+    assert led.get(t["id"])["state"] == "succeeded" and "no goal service" in summary and "no learning service" in summary
 
 
 def test_working_self_drives_the_default_plan(env, tmp_path):

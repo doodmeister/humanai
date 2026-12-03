@@ -574,6 +574,38 @@ def _live_retention(ctx: Ctx) -> Result:
                   f"-> protected, nothing committed; backups: {last}")
 
 
+@check("learning", live=True)
+def _live_learning(ctx: Ctx) -> Result:
+    """WP-15: the daemon has the learning service attached (procedures by state, capability estimates, active
+    selection-policy version, matching settings); the held-out gate runs as a dry run over the recorded procedure
+    applications, read-only (the daemon is the only writer), and reports its decision without changing anything."""
+    import sqlite3
+
+    from humanai import learning as L
+    st = (_api(ctx, "GET", "/v1/status") or {}).get("learning")
+    if not st:
+        return FAIL, "the daemon has no learning service attached"
+    pol = st["selection_policy"]
+    db = sqlite3.connect(f"file:{ctx.layout.learning_db.as_posix()}?mode=ro", uri=True)
+    try:
+        db.row_factory = sqlite3.Row
+        cases = [dict(r) for r in db.execute("SELECT id, estimate, outcome FROM applications WHERE decision='applied' "
+                                             "AND outcome IN ('success', 'failure')")]
+        active = db.execute("SELECT version, params FROM policy WHERE name=? AND status='active'", (L.SELECTION,)).fetchall()
+    finally:
+        db.close()
+    if len(active) != 1 or active[0]["version"] != pol["version"]:
+        return FAIL, f"active selection policy mismatch: store {[tuple(r) for r in active]} vs daemon {pol}"
+    held = [c for c in cases if L.heldout(c["id"], ctx.s.learning.heldout_fraction)]
+    cur = {k: v for k, v in pol.items() if k != "version"}
+    probe = {**cur, "min_apply_estimate": min(1.0, cur["min_apply_estimate"] + 0.1)}
+    ok, why = L.gate_decision(L.selection_replay(cur, held), L.selection_replay(probe, held), ctx.s.learning.gate_min_cases)
+    return PASS, (f"procedures {st['procedures'] or 'none yet'}, {st['capabilities']} capability estimate(s), "
+                  f"{st['observations']} verified run(s), {st['chapters']} chapter(s); selection policy v{pol['version']} "
+                  f"(min_apply_estimate {cur['min_apply_estimate']}); gate dry run on {len(held)} held-out case(s): "
+                  f"{'would adopt' if ok else 'keeps current'} ({why}); nothing written")
+
+
 @check("no_egress blocks egress; single-door tests", live=True)
 def _live_egress(ctx: Ctx) -> Result:
     """The real egress door with no_egress on refuses before transmitting and audits the refusal; then the

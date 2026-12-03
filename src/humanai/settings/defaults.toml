@@ -272,3 +272,20 @@ codex_execution_model = ""                # model for execution runs; "" = the r
 codex_grantable_tools = ["read", "edit"]  # read = read-only sandbox; edit = workspace-write limited to the granted roots; commands always need a human approval
 codex_reasoning_features_off = ["shell_tool", "unified_exec", "apps", "plugins", "multi_agent", "image_generation", "browser_use", "computer_use", "goals"]  # reasoning runs: no tools at all
 codex_execution_features_off = ["apps", "plugins", "multi_agent", "image_generation", "browser_use", "computer_use", "goals"]  # execution runs: shell + file edits only, inside the sandbox and the approval gate
+
+[learning]                                # WP-15 (SPEC 8, 8.1, 7.4): procedures, capability estimates, patterns, chapters, policy gate
+root_markers = ["pyproject.toml", "setup.cfg", "setup.py", "pytest.ini", "tox.ini", ".git"]  # project-root precondition of the working-directory procedure
+repair_window_minutes = 120               # a failed run and the identical command's successful repair pair up only within this window
+validate_after = 1                        # SPEC 8.1: independent successful applications that promote candidate -> validated
+activate_after = 2                        # independent successful applications (in total) that promote to active
+reject_after_failures = 1                 # failed applications that reject an unvalidated candidate
+deprecate_after_failures = 2              # failed applications that deprecate a validated/active procedure
+pattern_min_support = 3                   # SPEC 7.4: independent supporting tasks for a candidate recurring pattern
+chapter_min_episodes = 5                  # SPEC 7.4: significant new episodes that trigger an autobiographical chapter
+strategy_change_failures = 2              # SPEC 7.4: consecutive verified failures (same capability key) that force a strategy change
+recent_failures_kept = 5                  # failure signatures kept per capability estimate
+evidence_kept = 10                        # receipt ids kept per capability estimate
+heldout_fraction = 0.5                    # SPEC 8: share of recorded cases held out for policy gates (deterministic hash split)
+gate_min_cases = 4                        # held-out cases a policy gate needs; fewer = insufficient evidence, nothing changes
+min_apply_estimate = 0.3                  # selection policy v1: apply a procedure when its smoothed success estimate is at least this
+trait_min_namespaces = 3                  # a stable-trait proposal needs independent evidence from at least this many namespaces

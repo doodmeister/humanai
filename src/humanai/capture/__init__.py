@@ -49,6 +49,7 @@ class Statement(Contract):
     tags: list[str] = []
     evidence: str | None = None
     valid_from: UtcDatetime | None = None
+    sources: list[str] = []  # memory ids this record is derived from (WP-15): a corrected/deleted source makes it stale
 
 
 @dataclass
@@ -141,7 +142,8 @@ class CaptureService:
             scope=st.scope, kind=st.kind, content=st.content, entity_refs=st.entities, tags=st.tags,
             event_time=st.occurred_at, recorded_time=now, valid_from=st.valid_from,
             provenance={"source_actor": st.source_actor, "source_type": st.source_type,
-                        "source_event_ids": [event_id], "evidence_excerpt": st.evidence},
+                        "source_event_ids": [event_id], "source_memory_ids": st.sources,
+                        "evidence_excerpt": st.evidence},
             epistemic_status=status,
             confidence=st.confidence if st.confidence is not None else min(1.0, 0.3 + 0.2 * AUTHORITY[status]),
             importance=st.importance, salience=st.importance, access={"access_count": 0},
@@ -197,7 +199,8 @@ class CaptureService:
         until = new.valid_from or new.event_time
         new = new.model_copy(update={
             "revision": new.revision.model_copy(update={"supersedes": [o.id for o in olds], "kind": kind}),
-            "provenance": new.provenance.model_copy(update={"source_memory_ids": [o.id for o in olds]}),
+            "provenance": new.provenance.model_copy(update={"source_memory_ids": list(dict.fromkeys(
+                [*new.provenance.source_memory_ids, *[o.id for o in olds]]))}),  # own sources kept (WP-15)
             "valid_from": new.valid_from or (until if kind == RevisionKind.change_over_time else None)})
         updates = []
         for o in olds:
@@ -215,8 +218,11 @@ class CaptureService:
     def correct(self, namespace: str, scopes: list[Scope], memory_id: str, content: str, expected_version: int,
                 idempotency_key: str, value: str | None = None, kind: RevisionKind = RevisionKind.correction,
                 source_actor: SourceActor = SourceActor.user, evidence: str | None = None,
-                occurred_at: datetime | None = None) -> Ack:
-        """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place."""
+                occurred_at: datetime | None = None, tags: list[str] | None = None,
+                sources: list[str] | None = None) -> Ack:
+        """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place.
+        `tags`/`sources` replace the old record's for the new version (WP-15 derived records: a new state or a
+        rebuilt chapter cites its current sources)."""
         old = self.store.get_memory(namespace, scopes, memory_id)
         if old is None:
             from humanai.graph import NotFound
@@ -225,7 +231,8 @@ class CaptureService:
         assertion = old.assertion.model_copy(update={"value": value}) if old.assertion and value else old.assertion
         st = Statement(content=content, scope=old.scope, occurred_at=when, kind=old.kind, source_actor=source_actor,
                        source_type="correction", attribution=old.attribution, assertion=assertion, change=kind,
-                       evidence=evidence, entities=old.entity_refs, tags=old.tags, importance=old.importance)
+                       evidence=evidence, entities=old.entity_refs, tags=old.tags if tags is None else tags,
+                       importance=old.importance, sources=[] if sources is None else sources)
         ev = self.capture_event(namespace, old.scope, content, source_actor, "correction", when, idempotency_key)
         rec = self._record(namespace, st, ev.event_id)
         with self._lock((namespace, old.scope, assertion.subject, assertion.predicate) if assertion else None):

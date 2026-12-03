@@ -48,7 +48,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | `providers/base`, `providers/claude` | WP-13 | Adapter protocol, Claude Agent SDK adapter, approvals | S8, S11, S21 |
 | `providers/codex` | WP-14 | Codex adapter: official SDK's App Server client, grant applied to server requests, operator MCP servers disabled, approvals | S8, S10, S11, S21 |
 | `providers/codex` | WP-14 | Codex SDK adapter | S8, S10, S11, S21 |
-| `learning` | WP-15 | Outcome verification, procedures, patterns, capability estimates, narrative | S9, S10, S23 |
+| `learning` | WP-15 | Verified outcomes -> capability estimates (Beta(1,1)), repair-learned scoped procedures with lifecycle/versions, pattern hypotheses, grounded chapters, held-out policy gate with rollback, trait-proposal refusal (decisions.md #33) | S9, S10, S23 |
 | `reflection` | WP-16 | Idle reflection, initiative, dream hypotheses | S5, S7, S16 |
 | `eval` | WP-17 | Scorecard and regression gate | S26–S30, re-runs S1–S25 |
 | `ui`, `importexport` | WP-18 | Server-rendered inspection UI, JSON export/import, demo | — |
@@ -63,6 +63,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | LanceDB (embedded dir) | Vectors projected from the outbox | Derived; rebuildable via `reindex` |
 | `data/notifications.jsonl` | Local notifications: delivered commitments and scheduled goal-check reports, one line per delivery task id (decisions.md #29) | Delivery artifact; the ledger task + receipt is the durable once-only record |
 | `data/deletions.jsonl` | Content-free deletion ledger (id, namespace, kind, version, time), appended after each canonical delete, reconciled with graph tombstones at backup (decisions.md #30) | Reapplied on every restore so an older backup cannot resurrect a deletion |
+| `data/learning.sqlite3` | Learning evidence: run observations, procedure applications, capability counts, pattern/chapter bookkeeping, policy versions (decisions.md #33) | Operational; the procedures/patterns/chapters themselves are canonical memory in Neo4j |
 | `data/retention.json` | Retention run cursor, phase, counts, last run (decisions.md #30) | Operational only |
 | `backups/<id>/` | `neo4j/neo4j.dump`, `operations.sqlite3`, data files, settings, `manifest.json` (written last); `.staging-*` is never valid | Point-in-time copies; vectors rebuilt on restore |
 | SQLite `data/operations.sqlite3` | Tasks, leases, heartbeats, retries, budget reservations, act results, receipts, egress audit, publication state (decisions.md #28); provider runs (session ids, state, usage) and pending approval/input requests (#31) | Operational only; never a belief store |

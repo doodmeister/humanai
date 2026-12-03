@@ -287,6 +287,24 @@ class ProvidersS(_S):
     codex_execution_features_off: list[str]
 
 
+class LearningS(_S):
+    root_markers: list[str]
+    repair_window_minutes: float
+    validate_after: int
+    activate_after: int
+    reject_after_failures: int
+    deprecate_after_failures: int
+    pattern_min_support: int
+    chapter_min_episodes: int
+    strategy_change_failures: int
+    recent_failures_kept: int
+    evidence_kept: int
+    heldout_fraction: float
+    gate_min_cases: int
+    min_apply_estimate: float
+    trait_min_namespaces: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -312,6 +330,7 @@ class Settings(_S):
     retention: RetentionS
     backup: BackupS
     providers: ProvidersS
+    learning: LearningS
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -358,6 +377,7 @@ class Layout:
     notifications_file = property(lambda s: s.root / "data" / "notifications.jsonl")  # WP-11 local notifications
     deletions_file = property(lambda s: s.root / "data" / "deletions.jsonl")  # WP-12 content-free deletion ledger
     retention_file = property(lambda s: s.root / "data" / "retention.json")  # WP-12 durable retention cursor
+    learning_db = property(lambda s: s.root / "data" / "learning.sqlite3")  # WP-15 observations, applications, policy
 
     def ensure(self) -> None:
         for d in (self.config, self.data, self.vector, self.models, self.logs, self.run, self.cache):

@@ -132,7 +132,7 @@ class Daemon:
         self.subscribers: set[asyncio.Queue] = set()
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
-        self.ledger = self.controller = self.scheduler = self.goals = self.retention = None
+        self.ledger = self.controller = self.scheduler = self.goals = self.retention = self.learning = None
         self.provider_store = None
         self.providers: dict = {}  # WP-13: enabled, available adapters by name
         self.provider_diag: dict = {}
@@ -177,6 +177,10 @@ class Daemon:
         self.controller = Controller(self.s, self.layout, self.ledger, capture=self.capture, retrieval=self.retrieval,
                                      selfstate=self.selfstate, reasoner=reasoner)
         self.controller.providers = self.providers
+        from humanai.learning import Learning  # WP-15: procedures, capability estimates, patterns, chapters
+        self.learning = Learning(self.s, self.layout, self.capture, ledger=self.ledger, selfstate=self.selfstate,
+                                 versions=lambda n: (self.provider_diag.get(n) or {}).get("version") or "")
+        self.controller.learning = self.learning
         self.scheduler = Scheduler(self.s, self.ledger, self.controller, hold_reason=self._sched_hold,
                                    selfstate=self.selfstate, clock=self.clock)
         self.holds.update(self.scheduler.holds())
@@ -233,6 +237,8 @@ class Daemon:
             self.provider_store.close()
         if self.ledger:
             self.ledger.close()
+        if self.learning:
+            self.learning.close()
         if self.retrieval:
             self.retrieval.close()
         if self.graph:
@@ -401,6 +407,7 @@ class Daemon:
             "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
             "goals": self.goals.summary() if self.goals else None,
             "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
+            "learning": self.learning.summary() if self.learning else None,
             "providers": {"enabled": self.s.providers.enabled, "diagnosis": self.provider_diag,
                           "active_runs": {n: a.active() for n, a in self.providers.items()},
                           "pending_requests": len(self.provider_store.pending()) if self.provider_store else 0,

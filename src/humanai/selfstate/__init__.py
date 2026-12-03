@@ -446,6 +446,17 @@ class SelfState:
             self._save()
             return self._ws
 
+    def set_limits(self, limits: tuple[str, ...], evidence_id: str) -> WorkingSelf:
+        """Evidence-based capability limits (WP-15 capability estimates); traced with the evidence that changed them."""
+        with self._lock:
+            now = self.clock()
+            ws = settle(self._ws, now, self.p)
+            change = Change(at=now, target="limits", change=f"{len(ws.limits)} -> {len(limits)} limit(s)",
+                            evidence_id=evidence_id)
+            self._ws = ws.model_copy(update={"limits": tuple(limits), "trace": _trace(ws, self.p, change)})
+            self._save()
+            return self._ws
+
     def request_focus(self, namespace: str, choice: Choice, reason: str, evidence_id: str | None) -> Attention:
         """THE focus-change door (SPEC 3.2): the only place focus or the working set changes."""
         with self._lock:

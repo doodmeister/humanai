@@ -9,6 +9,7 @@ A response may only claim an action that has a receipt in the same turn (`check_
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -32,7 +33,6 @@ from .egress import Budget, BudgetExceeded, EgressRefused, ProviderFailed, Reaso
 DONE = (ActStatus.succeeded, ActStatus.skipped, ActStatus.deferred)  # a step with one of these is not re-run
 MODEL_ACTS = {ActType.respond, ActType.consolidate, ActType.reflect_on_outcome}
 NEEDS_CAPTURE = {ActType.inspect_conflict, ActType.record_memory, ActType.consolidate, ActType.reflect_on_outcome}
-LATER = {ActType.propose_procedure: "procedure proposals are built by WP-15"}
 
 
 def _now() -> datetime:
@@ -171,6 +171,7 @@ class Turn:
     questions: list[str] = field(default_factory=list)
     cancel: threading.Event = field(default_factory=threading.Event)
     wait_state: TaskState | None = None  # waiting_for_approval / waiting_for_input when a provider run asked
+    delegations: list = field(default_factory=list)  # WP-15: (provider, family, run ok, result index, receipt, unavailable)
 
 
 Outcome = tuple[ActResult, dict | None]  # the act result and, for a side effect, its publication intent
@@ -187,6 +188,7 @@ class Controller:
         self.stopping = False
         self.goals = None  # WP-11 GoalService, attached by the daemon (plan_goal)
         self.providers: dict = {}  # WP-13 enabled provider adapters by name (delegated execution steps)
+        self.learning = None  # WP-15 Learning, attached by the daemon (procedures, capability estimates, chapters)
 
     # ----- one cycle -----
 
@@ -204,6 +206,7 @@ class Controller:
             state = self._cycle(turn, owner, preempt)
         finally:
             self.cancels.pop(tid, None)
+        self._learn_delegations(turn)
         self._measure_load(turn)
         t = self.ledger.get(tid)
         if t["publication"] == "pending" and self.capture is not None:  # execution finished -> publish now
@@ -355,8 +358,6 @@ class Controller:
 
     def _handle(self, turn: Turn, prop: CognitiveProposal, args: dict) -> Outcome:
         act = prop.act
-        if act in LATER:
-            return self._result(prop, ActStatus.skipped, act.value, detail=LATER[act]), None
         if act in MODEL_ACTS and self.reasoner is None:
             return self._result(prop, ActStatus.waiting, act.value, detail="no reasoner configured (provider adapters: "
                                 "WP-13/WP-14); nothing was generated"), None
@@ -552,6 +553,21 @@ class Controller:
                             rc=receipt(ReceiptKind.plan, f"{g.id}@v{g.version}"),
                             changes=[StateChange(target="goal", change=c, evidence_id=str(g.id)) for c in changes]), None
 
+    def h_propose_procedure(self, turn: Turn, prop, args) -> Outcome:
+        """WP-15: procedures are learned from verified failed-then-repaired runs (never from a model's proposal);
+        this act reports the scoped procedures that exist, with their state and evidence, or says there are none."""
+        if self.learning is None:
+            return self._result(prop, ActStatus.skipped, "propose procedure", detail="no learning service attached"), None
+        rows = self.learning.procedures(turn.task["namespace"], turn.stim.scope.value, args.get("family"))
+        if not rows:
+            return self._result(prop, ActStatus.skipped, "propose procedure", detail="no procedure learned here yet: "
+                                "procedures come from a verified failed-then-repaired run in this namespace/scope"), None
+        return self._result(prop, ActStatus.succeeded, f"{len(rows)} procedure(s): " + "; ".join(
+            f"{r['family']} {r['state']}" for r in rows), rc=receipt(ReceiptKind.retrieval, ",".join(
+                r["memory_id"] for r in rows)), changes=[StateChange(target="procedure", change=f"{r['family']}: "
+                                                                     f"{r['state']}", evidence_id=r["memory_id"])
+                                                         for r in rows]), None
+
     def h_defer(self, turn: Turn, prop, args) -> Outcome:
         return self._result(prop, ActStatus.deferred, "rescheduled", detail=args.get("reason") or prop.reason), None
 
@@ -561,25 +577,69 @@ class Controller:
             return self._delegate(turn, prop, args)
         turn.budget.take_tool()
         grant = _tools.Grant(tuple(args.get("grant", {}).get("roots", ())), tuple(args.get("grant", {}).get("allowlist", ())))
+        adv, notes, changes = None, [], []
+        if self.learning is not None:  # WP-15: a learned procedure may move the run to the project root
+            try:
+                adv = self.learning.before_run(turn.task["namespace"], turn.stim.scope.value, turn.task["id"],
+                                               list(args["argv"]), args["cwd"], grant.roots,
+                                               apply=turn.task["payload"].get("procedures", True), fam=args.get("family"))
+            except Exception as e:  # never silent: reported on the act
+                notes.append(f"learning unavailable before the run ({type(e).__name__}: {e})")
+        cwd = adv.cwd if adv is not None else args["cwd"]
+        if adv is not None and adv.procedure_id:
+            changes.append(StateChange(target="procedure", change=adv.reason, evidence_id=adv.procedure_id))
         try:
-            run = _tools.run(self.s, self.layout, args["argv"], args["cwd"], grant,
+            run = _tools.run(self.s, self.layout, args["argv"], cwd, grant,
                              timeout=min(args.get("timeout") or self.s.tools.timeout_seconds,
                                          max(turn.budget.remaining_seconds(), 0.001)), cancel=turn.cancel)
         except _tools.ToolDenied as e:
-            return self._result(prop, ActStatus.failed, "execute", detail=f"denied: {e}"), None
+            if adv is not None:
+                self._learn_run(turn, args, adv, "denied", None, "", "", None, grant, notes, denied=str(e))
+            return self._result(prop, ActStatus.failed, "execute", detail=f"denied: {e}", changes=changes,
+                                uncertainty="; ".join(notes) or None), None
         self.boundary("executed", turn.task["id"])
         rc = receipt(ReceiptKind.tool_run, f"{run.argv[0]} pid {run.pid}", run.exit_status, run.output_hash)
         ok = run.status == "exited" and run.exit_status == 0
         detail = None if ok else (f"{run.status}" if run.status != "exited" else
                                   f"exit {run.exit_status}: {run.stderr.strip()[-300:]}")
+        if adv is not None:
+            changes += self._learn_run(turn, args, adv, run.status, run.exit_status, run.stderr, run.stdout, rc.id,
+                                       grant, notes)
         publish = {"namespace": turn.task["namespace"], "scope": turn.stim.scope.value, "receipt_id": rc.id,
+                   "evidence": rc.id,
                    "content": f"Ran {json.dumps(run.argv)} in {run.cwd}: {run.status}"
                               f"{'' if run.exit_status is None else f', exit {run.exit_status}'}; output sha256 "
                               f"{run.output_hash[:16]} ({run.seconds:.1f}s)",
                    "exit_status": run.exit_status}
+        unc = "; ".join(([adv.reason] if adv is not None and adv.applied and adv.state != "active" else []) + notes)
         return self._result(prop, ActStatus.succeeded if ok else ActStatus.failed, f"ran {run.argv[0]} ({run.status})",
-                            rc=rc, detail=detail, evidence=[rc.id],
+                            rc=rc, detail=detail, evidence=[rc.id], changes=changes, uncertainty=unc or None,
                             cost=Cost(tokens=0, seconds=run.seconds, usd=0)), publish
+
+    def _learn_run(self, turn: Turn, args: dict, adv, status: str, exit_status, stderr: str, stdout: str,
+                   receipt_id: str | None, grant, notes: list[str], denied: str | None = None) -> list[StateChange]:
+        """WP-15: the verified outcome feeds capability estimates, procedure lifecycle and repair learning."""
+        try:
+            got = self.learning.after_run(turn.task["namespace"], turn.stim.scope.value, turn.task["id"],
+                                          list(args["argv"]), adv, status, exit_status, stderr, stdout, receipt_id,
+                                          grant.roots, denied=denied)
+        except Exception as e:
+            notes.append(f"learning not recorded ({type(e).__name__}: {e})")
+            return []
+        return [StateChange(target="learning", change=c, evidence_id=receipt_id) for c in got]
+
+    def _learn_delegations(self, turn: Turn) -> None:
+        """WP-15: a delegated run's capability outcome is judged by the task's later check steps (tool receipts),
+        never by the provider's own report; without a check it is recorded as unverified."""
+        if self.learning is None:
+            return
+        for name, fam, run_ok, idx, rid, unavailable in turn.delegations:
+            later = [r for r in turn.results[idx + 1:] if r.receipt and r.receipt.kind == ReceiptKind.tool_run]
+            try:
+                self.learning.observe_delegation(name, fam, run_ok, [r.status == ActStatus.succeeded for r in later],
+                                                 unavailable, "" if run_ok else "provider run failed", rid)
+            except Exception:  # the act results already carry the outcome; reported in the daemon log, not hidden
+                logging.getLogger(__name__).exception("learning: delegated outcome of %s not recorded", name)
 
     def _delegate(self, turn: Turn, prop, args) -> Outcome:
         """Orchestrator mode (SPEC 9): a bounded task delegated to an enabled provider adapter, through the egress
@@ -592,6 +652,7 @@ class Controller:
         name, tid = args["provider"], turn.task["id"]
         ad = self.providers.get(name)
         if ad is None:
+            turn.delegations.append((name, args.get("family") or "delegated-task", False, len(turn.results), None, True))
             return self._result(prop, ActStatus.failed, "delegate", detail=f"provider {name!r} is not enabled or not "
                                 "available ([providers] enabled; `humanai doctor`)"), None
         g = args.get("grant") or {}
@@ -644,6 +705,8 @@ class Controller:
                                        f"`humanai approve {q.id}` or `humanai reject {q.id}`); nothing executed",
                                 rc=rc, evidence=[rc.id], cost=cost), None
         ok = r.state == RunState.completed
+        if r.state in (RunState.completed, RunState.failed):  # cancelled/interrupted say nothing about capability
+            turn.delegations.append((name, args.get("family") or "delegated-task", ok, len(turn.results), rc.id, False))
         publish = {"namespace": turn.task["namespace"], "scope": turn.stim.scope.value, "receipt_id": rc.id,
                    "source_actor": "provider",
                    "content": f"Delegated to {name} (run {r.run_id}, session {r.session_id}) in {args['cwd']}: "
@@ -675,6 +738,11 @@ class Controller:
         self.boundary("published", t["id"])
         ok = ack.committed and ack.memory_id is not None
         self.ledger.mark_published(t["id"], ack.memory_id, ok, None if ok else f"publication failed: {ack.detail}")
+        if ok and not ack.event_replayed and self.learning is not None:  # WP-15: chapters after meaningful change
+            try:
+                self.learning.on_published(p["namespace"], p["scope"], ack.memory_id, p.get("receipt_id"))
+            except Exception:  # the episode is published; reported in the daemon log, chapter retried next time
+                logging.getLogger(__name__).exception("learning: chapter trigger failed for task %s", t["id"])
         return {"task_id": t["id"], "publication": "published" if ok else "failed", "episode_id": ack.memory_id,
                 "replayed": ack.event_replayed}
 

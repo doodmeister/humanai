@@ -289,3 +289,11 @@ heldout_fraction = 0.5                    # SPEC 8: share of recorded cases held
 gate_min_cases = 4                        # held-out cases a policy gate needs; fewer = insufficient evidence, nothing changes
 min_apply_estimate = 0.3                  # selection policy v1: apply a procedure when its smoothed success estimate is at least this
 trait_min_namespaces = 3                  # a stable-trait proposal needs independent evidence from at least this many namespaces
+
+[reflection]                              # WP-16 (SPEC 7.5, 5, 8.1 examples 3 and 5): idle reflection and dream
+min_failures = 3                          # SPEC 8.1 ex. 3: failures of one task family (independent tasks, since its last success) that make an unresolved issue
+min_cited = 2                             # a reflection hypothesis must cite at least this many of the failure receipts
+max_evidence = 10                         # most recent failure runs shown to the model per issue
+scan_observations = 500                   # verified runs scanned per idle pass (newest)
+dream_min_evidence = 3                    # SPEC 5: new published outcome episodes per dream (one dream per this many)
+dream_max_evidence = 8                    # episodes a dream may draw on

@@ -305,6 +305,15 @@ class LearningS(_S):
     trait_min_namespaces: int
 
 
+class ReflectionS(_S):
+    min_failures: int
+    min_cited: int
+    max_evidence: int
+    scan_observations: int
+    dream_min_evidence: int
+    dream_max_evidence: int
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -331,6 +340,7 @@ class Settings(_S):
     backup: BackupS
     providers: ProvidersS
     learning: LearningS
+    reflection: ReflectionS
 
 
 def _merge(base: dict, over: dict) -> dict:

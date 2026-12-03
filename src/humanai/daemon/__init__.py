@@ -132,7 +132,7 @@ class Daemon:
         self.subscribers: set[asyncio.Queue] = set()
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
-        self.ledger = self.controller = self.scheduler = self.goals = self.retention = self.learning = None
+        self.ledger = self.controller = self.scheduler = self.goals = self.retention = self.learning = self.reflection = None
         self.provider_store = None
         self.providers: dict = {}  # WP-13: enabled, available adapters by name
         self.provider_diag: dict = {}
@@ -184,6 +184,9 @@ class Daemon:
         self.scheduler = Scheduler(self.s, self.ledger, self.controller, hold_reason=self._sched_hold,
                                    selfstate=self.selfstate, clock=self.clock)
         self.holds.update(self.scheduler.holds())
+        from humanai.reflection import ReflectionService  # WP-16: idle reflection and dream units
+        self.reflection = ReflectionService(self.s, self.ledger, self.learning, self.capture, self.selfstate)
+        self.controller.reflection = self.scheduler.reflection = self.reflection
         from datetime import datetime, timezone
 
         from humanai.goals import GoalService
@@ -408,6 +411,7 @@ class Daemon:
             "goals": self.goals.summary() if self.goals else None,
             "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
             "learning": self.learning.summary() if self.learning else None,
+            "reflection": self.reflection.summary() if self.reflection else None,
             "providers": {"enabled": self.s.providers.enabled, "diagnosis": self.provider_diag,
                           "active_runs": {n: a.active() for n, a in self.providers.items()},
                           "pending_requests": len(self.provider_store.pending()) if self.provider_store else 0,

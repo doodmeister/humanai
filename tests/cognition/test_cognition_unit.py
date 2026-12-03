@@ -211,6 +211,24 @@ def test_repair_is_bounded_then_drops_the_piece():
     assert out == M(conclusion="fixed")
 
 
+def test_real_model_reply_shapes_parse_and_the_schema_is_asked_for(env):
+    """WP-16 incident: real reasoner replies arrived wrapped in a ```json fence / missing fields the prompt never
+    named. The fence or a prose line around the object is tolerated; the prompt carries the JSON Schema; a repair
+    turn names the failing field's schema (still without the original prompt)."""
+    assert parse_with_repair(M, '```json\n{"conclusion": "ok"}\n```', lambda p: "", 2) == (M(conclusion="ok"), [])
+    assert parse_with_repair(M, 'Here it is:\n{"conclusion": "ok", "score": 2}', lambda p: "", 2)[0].score == 2
+    asks = []
+    out, _ = parse_with_repair(M, '{"score": 1}', lambda p: asks.append(p) or '```json\n{"conclusion": "c"}\n```', 2)
+    assert out == M(conclusion="c", score=1) and '"conclusion": {' in asks[0] and "score" not in asks[0].split("schema")[1]
+    s, layout, led = env
+    r = Scripted('```json\n{"conclusion": "fine"}\n```')
+    ctl = Controller(s, layout, led, reasoner=r)
+    t = task(led)
+    turn = Turn(t, Stimulus.model_validate(t["stimulus"]), Budget(s, led, t["id"], "foreground"), [Scope.project])
+    out, fails = ctl._ask(turn, "reflect_on_outcome", "compare", Controller._Reflect, [])
+    assert out.conclusion == "fine" and fails == [] and '"conclusion"' in r.prompts[0] and "JSON Schema" in r.prompts[0]
+
+
 def test_model_output_repair_goes_through_the_egress_door(env):
     s, layout, led = env
     r = Scripted('{"conclusion": 7}', '{"conclusion": "the check passed as expected"}')

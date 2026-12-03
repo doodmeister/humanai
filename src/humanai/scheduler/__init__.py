@@ -36,6 +36,7 @@ class Scheduler:
         self._next_check = 0.0
         self.stopping = False
         self.last_check: dict = {}
+        self.reflection = None  # WP-16 ReflectionService: idle units when nothing else is queued
 
     # ----- startup reconciliation (SPEC 4, 7.5, scenario 12) -----
 
@@ -122,6 +123,10 @@ class Scheduler:
         if self.preempt.is_set():
             return {"started": None, "why": "foreground work active"}
         cands = self.ledger.queued("background")
+        if not cands and self.reflection is not None:  # WP-16 idle: choose at most one bounded unit (no model here)
+            e = self.s.egress
+            self.reflection.idle(e.autonomous_model_calls and not e.no_egress and self.controller.reasoner is not None)
+            cands = self.ledger.queued("background")
         if not cands:
             return {"started": None, "why": "no eligible background task"}
         from humanai.selfstate import Candidate, rank
@@ -171,7 +176,8 @@ class Scheduler:
             parts = [f"{c[k]} {k}" for k in ("leased", "running", "waiting_for_approval", "waiting_for_input")
                      if c.get(k)]
             runnable = len(self.ledger.queued("foreground")) + sum(
-                1 for t in self.ledger.queued("background") if self._model_gate(t) is None)
+                1 for t in self.ledger.queued("background")
+                if self._model_gate(t) is None and not t["payload"].get("idle_unit"))  # reflection never holds the stack
             if runnable:  # a task gated off (e.g. model calls disabled) cannot run, so it does not hold the stack up
                 parts.append(f"{runnable} queued")
             if c["publication_pending"]:

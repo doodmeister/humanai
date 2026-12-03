@@ -506,6 +506,10 @@ class Learning:
             self.selfstate.observe(Signal(kind=SignalKind.question, evidence_id=evidence or key, at=_now(),
                                           key=f"Missing prerequisite for {key}: can you provide it?"))
 
+    def observations(self, limit: int) -> list[Obs]:
+        """WP-16: the newest `limit` verified runs, oldest first (idle reflection reads unresolved failures)."""
+        return [self._obs(r) for r in self._q("SELECT * FROM observations ORDER BY at DESC LIMIT ?", limit)][::-1]
+
     def estimates(self) -> dict[str, Estimate]:
         return {r["key"]: Estimate(**json.loads(r["body"])) for r in self._q("SELECT key, body FROM capability")}
 

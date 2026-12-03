@@ -83,13 +83,26 @@ def check_claims(text: str, results: list[ActResult]) -> tuple[str, list[str]]:
 
 # ---------------- bounded repair of schema-invalid model output (SPEC 7.3) ----------------
 
+def _json_object(raw: str):
+    """A reply's JSON object, tolerating what real models add around it: a ```json fence or a line of prose
+    (WP-16 incident: a real reasoner's replies arrived fenced). Raises ValueError when there is none."""
+    s = raw.strip()
+    try:
+        return json.loads(s)
+    except ValueError:
+        i, j = s.find("{"), s.rfind("}")
+        if i < 0 or j < i:
+            raise
+        return json.loads(s[i:j + 1])
+
+
 def parse_with_repair[M: BaseModel](model: type[M], raw: str, ask: Callable[[str], str], max_turns: int
                                     ) -> tuple[M | None, list[str]]:
     """Validate; on failure ask ONLY for the failing top-level fields (showing only the validation error), at most
     `max_turns` times; then drop what still fails and record it. Never regenerates the whole output."""
     failures: list[str] = []
     try:
-        data = json.loads(raw)
+        data = _json_object(raw)
         if not isinstance(data, dict):
             raise ValueError("top level is not a JSON object")
     except ValueError as e:
@@ -105,10 +118,11 @@ def parse_with_repair[M: BaseModel](model: type[M], raw: str, ask: Callable[[str
         if turn == max_turns:
             break
         fields = sorted(bad) if "*" not in bad else sorted(model.model_fields)
-        prompt = (f"Validation error: {json.dumps(bad)}. Reply with a JSON object containing only these fields: "
-                  f"{', '.join(fields)}.")
+        props = model.model_json_schema().get("properties", {})
+        prompt = (f"Validation error: {json.dumps(bad)}. Reply with only a JSON object containing only these fields: "
+                  f"{', '.join(fields)}. Field schema: {json.dumps({f: props[f] for f in fields if f in props})}")
         try:
-            fix = json.loads(ask(prompt))
+            fix = _json_object(ask(prompt))
             data.update({k: v for k, v in fix.items() if k in fields} if isinstance(fix, dict) else {})
         except ValueError:
             pass
@@ -189,6 +203,7 @@ class Controller:
         self.goals = None  # WP-11 GoalService, attached by the daemon (plan_goal)
         self.providers: dict = {}  # WP-13 enabled provider adapters by name (delegated execution steps)
         self.learning = None  # WP-15 Learning, attached by the daemon (procedures, capability estimates, chapters)
+        self.reflection = None  # WP-16 ReflectionService: idle units (issue reflection, dream)
 
     # ----- one cycle -----
 
@@ -358,6 +373,11 @@ class Controller:
 
     def _handle(self, turn: Turn, prop: CognitiveProposal, args: dict) -> Outcome:
         act = prop.act
+        if args.get("unit") and self.reflection is not None:  # WP-16: the unit decides whether it needs a model
+            try:
+                return self.reflection.handle(self, turn, prop, args)
+            except (EgressRefused, ProviderFailed) as e:
+                return self._result(prop, ActStatus.failed, act.value, detail=str(e)), None
         if act in MODEL_ACTS and self.reasoner is None:
             return self._result(prop, ActStatus.waiting, act.value, detail="no reasoner configured (provider adapters: "
                                 "WP-13/WP-14); nothing was generated"), None
@@ -484,6 +504,10 @@ class Controller:
 
     def _ask(self, turn: Turn, purpose: str, prompt: str, schema: type[BaseModel], ids: list[str]):
         js = schema.model_json_schema()
+        # schema-constrained by instruction: the reasoners take one prompt (provider-native structured output is
+        # not wired), so the schema travels in it (WP-16 incident: without it real replies missed fields)
+        prompt = (f"{prompt}\n\nReply with only a JSON object (no prose, no code fence) that validates against this "
+                  f"JSON Schema:\n{json.dumps(js)}")
         raw = _egress.send(self.reasoner, prompt, s=self.s, budget=turn.budget, purpose=purpose, memory_ids=ids,
                            source_ids=[str(turn.stim.id)], schema=js).text
         return parse_with_repair(schema, raw, lambda fix: _egress.send(

@@ -49,7 +49,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | `providers/codex` | WP-14 | Codex adapter: official SDK's App Server client, grant applied to server requests, operator MCP servers disabled, approvals | S8, S10, S11, S21 |
 | `providers/codex` | WP-14 | Codex SDK adapter | S8, S10, S11, S21 |
 | `learning` | WP-15 | Verified outcomes -> capability estimates (Beta(1,1)), repair-learned scoped procedures with lifecycle/versions, pattern hypotheses, grounded chapters, held-out policy gate with rollback, trait-proposal refusal (decisions.md #33) | S9, S10, S23 |
-| `reflection` | WP-16 | Idle reflection, initiative, dream hypotheses | S5, S7, S16 |
+| `reflection` | WP-16 | Idle pass inside the scheduler's eligibility check picks one bounded unit (repeated-failure issue or dream) as a background task; issue reflection grounded in ledger receipts or the question is preserved; dream hypotheses from lived episodes only; hypotheses labeled hypothetical/candidate and supported only by later tool-verified evidence (decisions.md #34) | S5, S7, S16 |
 | `eval` | WP-17 | Scorecard and regression gate | S26–S30, re-runs S1–S25 |
 | `ui`, `importexport` | WP-18 | Server-rendered inspection UI, JSON export/import, demo | — |
 | `README.md`, `docs/perf.md` | WP-19 | Performance report, final audit | S19, S22 replay |

@@ -291,7 +291,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: neural training.
 
 ### WP-16 Reflection, initiative, dream
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-10, WP-13
 Owns: `src/humanai/reflection`, `tests/reflection`

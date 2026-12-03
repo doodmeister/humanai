@@ -606,6 +606,39 @@ def _live_learning(ctx: Ctx) -> Result:
                   f"{'would adopt' if ok else 'keeps current'} ({why}); nothing written")
 
 
+@check("reflection", live=True)
+def _live_reflection(ctx: Ctx) -> Result:
+    """WP-16: idle reflection is attached to the daemon; a read-only dry run of the idle choice over the recorded
+    runs reports unresolved issues, what would be reflected on next and whether model units are allowed.
+    Nothing is submitted (the daemon is the only writer)."""
+    import sqlite3
+
+    from humanai import reflection as R
+    from humanai.learning import Learning
+    st = _api(ctx, "GET", "/v1/status") or {}
+    if not st.get("reflection"):
+        return FAIL, "the daemon has no reflection service attached"
+    cg, e = st.get("cognition") or {}, ctx.s.egress
+    model_ok = bool(e.autonomous_model_calls and not e.no_egress and cg.get("reasoner"))
+    ro = lambda p: sqlite3.connect(f"file:{p.as_posix()}?mode=ro", uri=True)  # noqa: E731
+    db, led = ro(ctx.layout.learning_db), ro(ctx.layout.ledger)
+    try:
+        db.row_factory = sqlite3.Row
+        obs = [Learning._obs(r) for r in db.execute("SELECT * FROM observations ORDER BY at DESC LIMIT ?",
+                                                    (ctx.s.reflection.scan_observations,))]
+        issues = R.find_issues(obs, ctx.s.reflection.min_failures)
+        u, why = R.choose(issues, {}, model_ok, ctx.s.reflection,
+                          lambda k: led.execute("SELECT 1 FROM tasks WHERE dedup_key=?", (k,)).fetchone() is not None)
+    finally:
+        db.close()
+        led.close()
+    last = st["reflection"]["last_idle"] or {"why": "no idle pass yet"}
+    return PASS, (f"{len(issues)} unresolved issue(s); model units "
+                  f"{'allowed' if model_ok else 'off (autonomous model calls disabled or no reasoner): question path only'}"
+                  f"; next unit (dry run, dreams not evaluated): {u.description if u else why}; last idle pass: "
+                  f"{last.get('why')}; nothing submitted")
+
+
 @check("no_egress blocks egress; single-door tests", live=True)
 def _live_egress(ctx: Ctx) -> Result:
     """The real egress door with no_egress on refuses before transmitting and audits the refusal; then the

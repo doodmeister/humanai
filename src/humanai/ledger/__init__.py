@@ -249,6 +249,17 @@ class Ledger:
                        ((PublicationState.published if ok else PublicationState.failed).value, episode_id, detail,
                         self.clock(), task_id))
 
+    def published(self, per_scope: int) -> dict[tuple[str, str], tuple[int, list[str]]]:
+        """WP-16: published outcome episodes per (namespace, scope): (count, newest `per_scope` episode ids)."""
+        out = {}
+        for ns, sc, n in self._q("SELECT namespace, json_extract(publish, '$.scope'), count(*) FROM tasks WHERE "
+                                 "publication='published' AND episode_id IS NOT NULL GROUP BY 1, 2"):
+            ids = [r[0] for r in self._q("SELECT episode_id FROM tasks WHERE publication='published' AND episode_id IS "
+                                         "NOT NULL AND namespace=? AND json_extract(publish, '$.scope')=? ORDER BY "
+                                         "updated_at DESC LIMIT ?", ns, sc, per_scope)]
+            out[(ns, sc)] = (n, ids)
+        return out
+
     def counts(self) -> dict[str, int]:
         c = {r[0]: r[1] for r in self._q("SELECT state, count(*) FROM tasks GROUP BY state")}
         c["publication_pending"] = self._q("SELECT count(*) FROM tasks WHERE publication='pending'")[0][0]

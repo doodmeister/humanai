@@ -243,14 +243,19 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: UI.
 
 ### WP-13 Provider adapter interface and Claude adapter
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-10
 Owns: `src/humanai/providers/base`, `src/humanai/providers/claude`, `tests/providers/claude`
 Spec: 9 (provider adapter, headless approvals), 7.5 (authorization), 2.1
 Scenarios: S8, S11, S21
 Deliver: adapter protocol and normalized events; Claude Agent SDK adapter with restricted reasoning profile and execution profile; approval/input requests persisted as waiting states with CLI approve/reject and expiry-as-reject; cancellation, timeout, usage, session IDs; recursion/depth guard; every provider child process registered in the ownership registry, and `off` cancels active runs and records them interrupted.
 Exit: normalization and approval/expiry/decline paths pass in the unit suite; recorded event streams truncated at every offset and malformed JSON yield `interrupted`/error, never an exception or false `completed`; all sends go through the egress door; the provider/model reachability check is added to `doctor --live`; with Claude installed and authenticated, an authorized small repository task is judged by artifact/check evidence and a cancelled run is recorded accurately. Without Claude: `unverified-external` with the exact command.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/providers/claude -q -m "not live"` -> 0 failed. Unit (labeled, recorded streams): SDK messages normalize to run_started/text_delta/tool_started/tool_result/usage/completed/failed with session id and usage; recorded real Claude streams replayed through the SDK's own transport parser, truncated at every byte offset, plus malformed JSON lines, yield `interrupted`/`failed`, never an exception or a false `completed`; a tool outside the run's pre-approved set creates a persisted pending approval and the task goes `waiting_for_approval` with nothing executed; approve resumes the session with exactly that action allowed; reject and expiry (expiry = reject) end the step with no side effect; an MCP/companion profile cannot approve; delegation depth over the cap is refused; reasoning runs have no tools; `transmit` is called only via the egress door (guard).
+2. `uv run pytest tests/providers/claude -q -m live` -> 0 failed with the installed, authenticated `claude`: a reasoning request through the egress door returns text with usage and a persisted session id; an authorized small repository task (write a file + make its test pass) is judged by the local tool executor's check receipt, not by the model's claim; a run cancelled mid-flight is recorded `cancelled`, a run stopped by daemon shutdown is recorded `interrupted`, and no owned provider process remains.
+3. Regression: `uv run pytest tests/cognition tests/contracts -q`, `uv run pytest tests/capture/test_single_door.py tests/daemon -q`, `uv run pytest tests/mcp -q -m "not live"` -> 0 failed.
+4. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with the provider check reporting claude exe/version/auth and a model reachability result; `off` -> owned processes remaining 0.
 Non-goals: Codex.
 
 ### WP-14 Codex adapter

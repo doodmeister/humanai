@@ -1,0 +1,3443 @@
+{
+ "scorecard_version": 1,
+ "thresholds_version": 2,
+ "started_at": "2026-12-03T21:52:40.746839+00:00",
+ "finished_at": "2026-12-03T22:26:10.950819+00:00",
+ "scope": "all",
+ "complete": true,
+ "gate": {
+  "passed": true,
+  "reasons": [],
+  "diagnosis": []
+ },
+ "versions": {
+  "humanai": "0.1.0",
+  "python": "3.13.5",
+  "os": "Windows-11-10.0.26300-SP0",
+  "machine": "AMD64",
+  "neo4j": "6.4.1",
+  "embedding_model": "minilm",
+  "embedding_repo": "sentence-transformers/all-MiniLM-L6-v2",
+  "embedding_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "lancedb": "0.41.0",
+  "onnxruntime": "1.32.0",
+  "fastapi": "0.165.0",
+  "claude-agent-sdk": "0.2.189",
+  "openai-codex": "0.173.0",
+  "settings_version": 1
+ },
+ "configuration": {
+  "gate_overrides": {
+   "neo4j.mode": "owned",
+   "neo4j.home": "",
+   "neo4j.data_dir": "",
+   "neo4j.external_uri": "",
+   "neo4j.bolt_port": 58900,
+   "neo4j.download_cache": "C:/Users/kswai/AppData/Local/HumanAILocal/cache",
+   "autostart.entry_name": "HumanAIGate-7f08eb37",
+   "tools.allowed_roots": [
+    "C:/Users/kswai/AppData/Local/Temp/humanai-gate-2hrp25oj/projects"
+   ],
+   "tools.allowlist": [
+    "C:/dev/humanai/.venv/Scripts/python.exe"
+   ],
+   "providers.enabled": []
+  },
+  "differs_from_shipping_defaults": {}
+ },
+ "mode": {
+  "fixtures": "fixed-seed synthetic (humanai.eval.fixtures, seed 20261128)",
+  "embeddings": "real local minilm",
+  "stores": "app-owned native Neo4j + embedded LanceDB",
+  "model_calls": "none (provider-independent)",
+  "suites": {
+   "contracts [not live]": "34 passed in 0.23s (2s)",
+   "selfstate [not live]": "14 passed in 123.98s (0:02:03) (126s)",
+   "capture [not live]": "12 passed in 100.63s (0:01:40) (103s)",
+   "graph [not live]": "12 passed, 1 warning in 82.77s (0:01:22) (85s)",
+   "vector [not live]": "10 passed in 92.91s (0:01:32) (95s)",
+   "retrieval [not live]": "10 passed in 141.80s (0:02:21) (144s)",
+   "cognition [not live]": "28 passed in 86.73s (0:01:26) (88s)",
+   "daemon [not live]": "19 passed in 145.74s (0:02:25) (147s)",
+   "mcp [not live]": "22 passed, 2 deselected in 157.89s (0:02:37) (159s)",
+   "lifecycle [not live]": "30 passed in 86.77s (0:01:26) (88s)",
+   "goals [not live]": "11 passed in 105.31s (0:01:45) (107s)",
+   "retention [not live]": "10 passed in 108.27s (0:01:48) (110s)",
+   "learning [not live]": "14 passed in 35.18s (37s)",
+   "reflection [not live]": "9 passed, 3 deselected in 26.65s (28s)",
+   "providers/claude [not live]": "23 passed, 6 deselected in 130.26s (0:02:10) (131s)",
+   "providers/codex [not live]": "28 passed, 8 deselected in 184.51s (0:03:04) (186s)"
+  },
+  "work_dir": "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai-gate-2hrp25oj"
+ },
+ "live_providers": [],
+ "categories": {
+  "invariants": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "checks": 265,
+    "passed": 265
+   },
+   "threshold": {},
+   "reason": "",
+   "title": "Deterministic invariants",
+   "checks": [
+    {
+     "name": "native install + start (default features, ordinary path)",
+     "status": "passed",
+     "detail": "neo4j: paths: 8.3 short paths for home, conf, data, logs, run\nneo4j: cached C:\\Users\\kswai\\AppData\\Local\\HumanAILocal\\cache\\neo4j-community-2026.10.2-windows.zip (sha256 verified)\nneo4j: unpacking to C:\\Users\\kswai\\AppData\\Local\\Temp\\HUMANA~1\\GATERO~1\\neo4j\\NEO4J-~1.2\nneo4j: initial password set and stored in C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai-gate-2hrp25oj\\gate root ü\\config\\secrets.json (user-only)\ninstall: CLI client profile 3d3b2c9c-7b22-4287-88fd-a0d9bec39c20 (token file user-only)\ninstall: done\nneo4j: ready in 16.1s, authenticated, bolt://127.0.0.1:58900 (owned pid 88680)\n",
+     "scenarios": [
+      "S19",
+      "S26"
+     ],
+     "component": "embedding"
+    },
+    {
+     "name": "daemon start (full stack)",
+     "status": "passed",
+     "detail": "neo4j: already running (owned pid 88680)\ndaemon: ready in 3.5s (pid 87648, loopback, authenticated)\n",
+     "scenarios": [
+      "S26"
+     ],
+     "component": "neo4j"
+    },
+    {
+     "name": "doctor --live",
+     "status": "passed",
+     "detail": "30 pass, 0 fail, 1 warn",
+     "scenarios": [
+      "S28"
+     ],
+     "component": "doctor"
+    },
+    {
+     "name": "off leaves no owned process",
+     "status": "passed",
+     "detail": "equested (reason off)\n  graceful stop request: neo4j pid 84500: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:55312, daemon:20460, neo4j:84500, neo4j-jvm:79128\n  force-terminated after timeout: -\n  memory released: 1494.7 MB\nowned processes remaining: 0\nowned ports listening: 0\n",
+     "scenarios": [
+      "S29"
+     ],
+     "component": "lifecycle"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[MemoryRecord]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[Goal]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[Stimulus]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[CognitiveProposal]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[CognitivePlan]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[ActResult]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[CriticReport]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[Reflection]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[PendingRequest]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[ProviderEvent]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[ClientProfile]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_round_trip_and_version[ErrorEnvelope]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_every_mcp_tool_model_is_versioned_and_strict",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_mcp_tool_set_matches_spec",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_namespace_is_never_a_tool_argument",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_datetimes_must_be_aware_and_become_utc",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_has_spec4_field_groups",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad0]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad1]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad2]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad3]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad4]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad5]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_record_rejects[bad6]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_memory_cannot_supersede_itself",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_goal_statuses_and_self_reference",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_plan_rejects_unknown_deps_cycles_duplicates",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_act_result_no_claim_without_receipt_and_defer_never_succeeds",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_critic_cannot_pass_a_failed_criterion",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_error_envelope_codes_and_rules",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_provider_event_types_and_required_fields",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_task_states_cover_waiting_and_publication",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_client_profile_requires_a_scope_and_has_no_token",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.contracts.test_contracts::test_docs_contracts_md_matches_code",
+     "status": "passed",
+     "detail": "suite, 0.1s",
+     "scenarios": [],
+     "component": "tests.contracts.test_contracts"
+    },
+    {
+     "name": "tests.selfstate.test_live::test_identity_projection_and_persistence_across_restart",
+     "status": "passed",
+     "detail": "suite, 120.8s",
+     "scenarios": [
+      "S18"
+     ],
+     "component": "tests.selfstate.test_live"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_identity_defaults_and_versioned_configuration",
+     "status": "passed",
+     "detail": "suite, 0.1s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_updates_are_bounded_and_traced_with_evidence",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_decay_toward_neutral_with_half_life",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_restart_neither_resets_nor_exaggerates",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_measured_load",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_appraisal_and_drives_change_the_next_act_ablation",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S18"
+     ],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_drive_pressure_changes_a_background_choice",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S18"
+     ],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_due_commitment_and_request_outrank_unrelated_curiosity",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_policy_refuses_a_tier_that_could_lose",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_attention_changes_selected_context_ablation",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S18"
+     ],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_projection_is_short_and_scope_aware",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_focus_changes_only_through_the_door",
+     "status": "passed",
+     "detail": "suite, 2.8s",
+     "scenarios": [
+      "S27"
+     ],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.selfstate.test_unit::test_door_guard_catches_a_bypass",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.selfstate.test_unit"
+    },
+    {
+     "name": "tests.capture.test_capture::test_source_event_idempotent_and_extraction_pending",
+     "status": "passed",
+     "detail": "suite, 29.0s",
+     "scenarios": [],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_remember_ack_duplicate_and_epistemics",
+     "status": "passed",
+     "detail": "suite, 3.7s",
+     "scenarios": [],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_orion_preference_restart_override_and_correction",
+     "status": "passed",
+     "detail": "suite, 36.3s",
+     "scenarios": [
+      "S1",
+      "S2"
+     ],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_change_over_time_closes_validity",
+     "status": "passed",
+     "detail": "suite, 0.8s",
+     "scenarios": [],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_unresolved_and_low_authority",
+     "status": "passed",
+     "detail": "suite, 1.2s",
+     "scenarios": [],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_belief_revision_cases",
+     "status": "passed",
+     "detail": "suite, 9.1s",
+     "scenarios": [],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_false_memory_negatives",
+     "status": "passed",
+     "detail": "suite, 4.8s",
+     "scenarios": [
+      "S5"
+     ],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_delete_hides_purges_and_cannot_resurrect",
+     "status": "passed",
+     "detail": "suite, 2.6s",
+     "scenarios": [
+      "S15"
+     ],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_delete_hides_immediately_even_before_vector_purge",
+     "status": "passed",
+     "detail": "suite, 0.7s",
+     "scenarios": [
+      "S15"
+     ],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_capture::test_simultaneous_corrections_resolve_via_versions",
+     "status": "passed",
+     "detail": "suite, 1.1s",
+     "scenarios": [
+      "S14"
+     ],
+     "component": "tests.capture.test_capture"
+    },
+    {
+     "name": "tests.capture.test_single_door::test_only_capture_writes_canonical_memory",
+     "status": "passed",
+     "detail": "suite, 0.4s",
+     "scenarios": [
+      "S27"
+     ],
+     "component": "tests.capture.test_single_door"
+    },
+    {
+     "name": "tests.capture.test_single_door::test_guard_catches_a_bypass",
+     "status": "passed",
+     "detail": "suite, 11.0s",
+     "scenarios": [],
+     "component": "tests.capture.test_single_door"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_migration_is_idempotent",
+     "status": "passed",
+     "detail": "suite, 28.3s",
+     "scenarios": [],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_write_and_outbox_are_atomic",
+     "status": "passed",
+     "detail": "suite, 3.3s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_stale_expected_version_conflicts",
+     "status": "passed",
+     "detail": "suite, 0.5s",
+     "scenarios": [
+      "S14"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_concurrent_updates_one_winner",
+     "status": "passed",
+     "detail": "suite, 0.4s",
+     "scenarios": [
+      "S14"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_idempotency_key_replays_original_result",
+     "status": "passed",
+     "detail": "suite, 0.9s",
+     "scenarios": [
+      "S14"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_namespace_and_scope_filtering",
+     "status": "passed",
+     "detail": "suite, 0.3s",
+     "scenarios": [
+      "S3"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_relations_stay_inside_namespace",
+     "status": "passed",
+     "detail": "suite, 0.8s",
+     "scenarios": [
+      "S3"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_delete_leaves_content_free_tombstone",
+     "status": "passed",
+     "detail": "suite, 1.0s",
+     "scenarios": [
+      "S15"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_goal_versions_and_links",
+     "status": "passed",
+     "detail": "suite, 0.9s",
+     "scenarios": [],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_source_event_and_ack",
+     "status": "passed",
+     "detail": "suite, 0.5s",
+     "scenarios": [],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_batch_and_iteration_reads",
+     "status": "passed",
+     "detail": "suite, 0.8s",
+     "scenarios": [],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.graph.test_graph_store::test_writes_fail_loudly_with_neo4j_stopped",
+     "status": "passed",
+     "detail": "suite, 44.6s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.graph.test_graph_store"
+    },
+    {
+     "name": "tests.vector.test_vector::test_embedding_provider_is_shared_normalized_and_pinned",
+     "status": "passed",
+     "detail": "suite, 26.6s",
+     "scenarios": [],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_missing_model_is_unavailable_not_silent",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_out_of_order_and_duplicate_delivery_converge",
+     "status": "passed",
+     "detail": "suite, 5.3s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_crash_after_vector_write_before_ack",
+     "status": "passed",
+     "detail": "suite, 3.4s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_stale_candidates_rejected_against_canonical",
+     "status": "passed",
+     "detail": "suite, 2.1s",
+     "scenarios": [],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_locked_store_reports_degraded",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_corrupt_store_reports_degraded",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_ann_mode_recall_and_rows_before_refresh",
+     "status": "passed",
+     "detail": "suite, 10.3s",
+     "scenarios": [],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_reindex_validates_then_switches",
+     "status": "passed",
+     "detail": "suite, 2.9s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.vector.test_vector::test_reindex_failure_keeps_serving_old_generation_and_store_down",
+     "status": "passed",
+     "detail": "suite, 41.6s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
+     "name": "tests.retrieval.test_eval::test_dev_split_reported",
+     "status": "passed",
+     "detail": "suite, 66.7s",
+     "scenarios": [],
+     "component": "tests.retrieval.test_eval"
+    },
+    {
+     "name": "tests.retrieval.test_eval::test_heldout_gate",
+     "status": "passed",
+     "detail": "suite, 8.8s",
+     "scenarios": [],
+     "component": "tests.retrieval.test_eval"
+    },
+    {
+     "name": "tests.retrieval.test_m1_exit::test_m1_store_restart_retrieve_correct_delete",
+     "status": "passed",
+     "detail": "suite, 38.9s",
+     "scenarios": [
+      "S1",
+      "S2",
+      "S15"
+     ],
+     "component": "tests.retrieval.test_m1_exit"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_s3_similar_names_and_scopes_never_leak",
+     "status": "passed",
+     "detail": "suite, 5.9s",
+     "scenarios": [
+      "S3"
+     ],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_s17_injected_instruction_stays_evidence",
+     "status": "passed",
+     "detail": "suite, 1.1s",
+     "scenarios": [
+      "S17"
+     ],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_packet_budget_ids_reasons_evidence",
+     "status": "passed",
+     "detail": "suite, 4.3s",
+     "scenarios": [],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_conflicts_history_and_attribution",
+     "status": "passed",
+     "detail": "suite, 1.6s",
+     "scenarios": [
+      "S2",
+      "S5"
+     ],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_cache_and_invalidation",
+     "status": "passed",
+     "detail": "suite, 1.4s",
+     "scenarios": [],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_degraded_vector_store_reports_lexical_only",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.retrieval.test_retrieval::test_due_commitment_reserves_space",
+     "status": "passed",
+     "detail": "suite, 12.6s",
+     "scenarios": [],
+     "component": "tests.retrieval.test_retrieval"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_tool_executor_confines_runs_and_records_receipts",
+     "status": "passed",
+     "detail": "suite, 23.9s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_eleventh_tool_action_stops_the_cycle",
+     "status": "passed",
+     "detail": "suite, 1.7s",
+     "scenarios": [
+      "S16"
+     ],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[executed-False-interrupted-1-0]",
+     "status": "passed",
+     "detail": "suite, 3.5s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[executed-True-succeeded-2-1]",
+     "status": "passed",
+     "detail": "suite, 3.3s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[act_recorded-False-interrupted-1-1]",
+     "status": "passed",
+     "detail": "suite, 2.2s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[published-False-succeeded-1-1]",
+     "status": "passed",
+     "detail": "suite, 2.2s",
+     "scenarios": [
+      "S12"
+     ],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_foreground_is_served_during_a_background_cycle",
+     "status": "passed",
+     "detail": "suite, 4.2s",
+     "scenarios": [
+      "S16"
+     ],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_stack::test_daemon_cognition_tools_and_outcome_publication",
+     "status": "passed",
+     "detail": "suite, 34.2s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_stack"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_budget_caps_are_checked_before_the_work",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S16"
+     ],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_rolling_day_background_cap_and_unknown_usage",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S16"
+     ],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_cycle_stops_when_the_model_call_budget_is_spent",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_no_egress_refuses_before_anything_leaves",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_egress_audits_what_was_sent_and_reconciles_usage",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_claims_need_a_same_turn_receipt",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S27"
+     ],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_response_claim_is_corrected_before_delivery",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S27"
+     ],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_repair_asks_only_for_the_failing_piece",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_repair_is_bounded_then_drops_the_piece",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_real_model_reply_shapes_parse_and_the_schema_is_asked_for",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_model_output_repair_goes_through_the_egress_door",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_critic_cannot_turn_a_failed_command_into_success",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_defer_never_counts_as_completed_work",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_model_handlers_wait_without_a_reasoner",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_working_self_drives_the_default_plan",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_ledger_dedup_cancel_and_restart_reconciliation",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_complete_is_owner_checked",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_cognition_unit::test_cycles_feed_measured_load_into_the_working_self",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.cognition.test_cognition_unit"
+    },
+    {
+     "name": "tests.cognition.test_guards::test_only_the_egress_door_transmits",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [
+      "S27"
+     ],
+     "component": "tests.cognition.test_guards"
+    },
+    {
+     "name": "tests.cognition.test_guards::test_egress_guard_catches_a_bypass",
+     "status": "passed",
+     "detail": "suite, 10.7s",
+     "scenarios": [],
+     "component": "tests.cognition.test_guards"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_start_status_two_clients_one_daemon",
+     "status": "passed",
+     "detail": "suite, 21.2s",
+     "scenarios": [
+      "S20"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_s1_recall_after_restart_through_daemon",
+     "status": "passed",
+     "detail": "suite, 24.1s",
+     "scenarios": [
+      "S1"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_s14_idempotency_and_versions",
+     "status": "passed",
+     "detail": "suite, 2.8s",
+     "scenarios": [
+      "S14"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_profiles_revocation_and_scope",
+     "status": "passed",
+     "detail": "suite, 0.7s",
+     "scenarios": [],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_second_daemon_fails_cleanly",
+     "status": "passed",
+     "detail": "suite, 0.9s",
+     "scenarios": [
+      "S20"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_sse_one_client_killed_other_keeps_working",
+     "status": "passed",
+     "detail": "suite, 3.6s",
+     "scenarios": [
+      "S20"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_idle_daemon_cpu_near_zero",
+     "status": "passed",
+     "detail": "suite, 6.2s",
+     "scenarios": [],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_chat_and_reindex_through_daemon",
+     "status": "passed",
+     "detail": "suite, 4.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_crash_is_recorded_and_daemon_restarts",
+     "status": "passed",
+     "detail": "suite, 2.8s",
+     "scenarios": [],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_stop_drains_and_records_reason",
+     "status": "passed",
+     "detail": "suite, 11.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_idle_shutdown_stops_daemon_and_owned_neo4j",
+     "status": "passed",
+     "detail": "suite, 38.4s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_daemon::test_idle_shutdown_leaves_user_managed_neo4j",
+     "status": "passed",
+     "detail": "suite, 29.7s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.daemon.test_daemon"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_idle_stops_only_after_window_with_every_hold_clear",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_background_work_is_not_activity",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_drain_records_unfinished_work_as_interrupted",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_profiles_keep_only_token_hashes_and_user_only_files",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_revoked_missing_unknown_tokens_are_unauthenticated",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_scope_arguments_only_narrow",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.daemon.test_unit::test_cli_profile_is_created_once",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.daemon.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_bridge_stack::test_m2_two_clients_one_daemon_end_to_end",
+     "status": "passed",
+     "detail": "suite, 19.4s",
+     "scenarios": [
+      "S20"
+     ],
+     "component": "tests.mcp.test_bridge_stack"
+    },
+    {
+     "name": "tests.mcp.test_bridge_stack::test_stopped_and_off_answer_disabled_and_start_nothing",
+     "status": "passed",
+     "detail": "suite, 17.0s",
+     "scenarios": [
+      "S29"
+     ],
+     "component": "tests.mcp.test_bridge_stack"
+    },
+    {
+     "name": "tests.mcp.test_bridge_stack::test_ten_simultaneous_calls_after_idle_stop_one_start",
+     "status": "passed",
+     "detail": "suite, 54.8s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.mcp.test_bridge_stack"
+    },
+    {
+     "name": "tests.mcp.test_bridge_stack::test_cli_command_starts_idle_stopped_stack_once",
+     "status": "passed",
+     "detail": "suite, 28.2s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.mcp.test_bridge_stack"
+    },
+    {
+     "name": "tests.mcp.test_bridge_stack::test_job_without_breakaway_reports_start_command",
+     "status": "passed",
+     "detail": "suite, 0.5s",
+     "scenarios": [],
+     "component": "tests.mcp.test_bridge_stack"
+    },
+    {
+     "name": "tests.mcp.test_bridge_stack::test_on_demand_daemon_survives_client_job_kill",
+     "status": "passed",
+     "detail": "suite, 26.7s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.mcp.test_bridge_stack"
+    },
+    {
+     "name": "tests.mcp.test_register::test_register_merge_idempotent_foreign_and_unregister[claude_code]",
+     "status": "passed",
+     "detail": "suite, 6.1s",
+     "scenarios": [],
+     "component": "tests.mcp.test_register"
+    },
+    {
+     "name": "tests.mcp.test_register::test_register_merge_idempotent_foreign_and_unregister[codex]",
+     "status": "passed",
+     "detail": "suite, 1.4s",
+     "scenarios": [],
+     "component": "tests.mcp.test_register"
+    },
+    {
+     "name": "tests.mcp.test_register::test_missing_client_is_reported_not_faked",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S21"
+     ],
+     "component": "tests.mcp.test_register"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_protocol_initialize_list_ping_and_errors",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_off_and_stopped_answer_disabled_and_never_start[off-humanai on --start]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S29"
+     ],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_off_and_stopped_answer_disabled_and_never_start[stopped-humanai start]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S29"
+     ],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_on_demand_disabled_names_start_command",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_missing_or_revoked_token_is_unauthenticated_without_start",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_ten_concurrent_calls_one_start",
+     "status": "passed",
+     "detail": "suite, 0.3s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_slow_start_returns_starting_then_succeeds",
+     "status": "passed",
+     "detail": "suite, 1.5s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_breakaway_forbidden_reports_start_command",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_cli_command_starts_on_demand_once",
+     "status": "passed",
+     "detail": "suite, 0.3s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_stdout_is_protocol_only_even_when_code_prints",
+     "status": "passed",
+     "detail": "suite, 0.3s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_breakaway_detection_inside_a_real_job[True]",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_breakaway_detection_inside_a_real_job[False]",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.mcp.test_unit::test_child_process_while_client_keeps_stdin_open",
+     "status": "passed",
+     "detail": "suite, 0.3s",
+     "scenarios": [],
+     "component": "tests.mcp.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_native_lifecycle::test_native_lifecycle",
+     "status": "passed",
+     "detail": "suite, 74.2s",
+     "scenarios": [
+      "S19",
+      "S22",
+      "S29"
+     ],
+     "component": "tests.lifecycle.test_native_lifecycle"
+    },
+    {
+     "name": "tests.lifecycle.test_start_failure::test_aliased_short_path_is_refused",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_start_failure"
+    },
+    {
+     "name": "tests.lifecycle.test_start_failure::test_rejected_credentials_fail_fast_without_orphans",
+     "status": "passed",
+     "detail": "suite, 11.8s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_start_failure"
+    },
+    {
+     "name": "tests.lifecycle.test_start_failure::test_password_never_starts_with_a_dash",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_start_failure"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_settings_defaults_and_override",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_settings_reject_unknown_key_and_version",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[on-explicit-True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[on-login-True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[on-on_demand-True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[stopped-explicit-True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[stopped-serve-True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[stopped-login-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[stopped-on_demand-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[stopped-scheduled-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[off-explicit-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[off-serve-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[off-login-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[off-on_demand-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_guard_matrix[off-scheduled-False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_on_restores_mode_before_off[on]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_on_restores_mode_before_off[stopped]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_registry_requires_matching_start_time",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_lock_is_exclusive_across_processes",
+     "status": "passed",
+     "detail": "suite, 0.4s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_java_safe_path",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_neo4j_paths_fall_back_to_ascii_root",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_hardening_is_local_only",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_loopback_classification",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_secrets_user_only",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_autostart_disable_keeps_entry",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.lifecycle.test_unit::test_rotate_log_bounded",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.lifecycle.test_unit"
+    },
+    {
+     "name": "tests.retention.test_backup_stack::test_backup_running_stack_then_isolated_restore_keeps_deletions",
+     "status": "passed",
+     "detail": "suite, 90.6s",
+     "scenarios": [
+      "S15"
+     ],
+     "component": "tests.retention.test_backup_stack"
+    },
+    {
+     "name": "tests.retention.test_retention_stack::test_controlled_clock_crosses_retention_boundaries_with_protections",
+     "status": "passed",
+     "detail": "suite, 3.7s",
+     "scenarios": [
+      "S24"
+     ],
+     "component": "tests.retention.test_retention_stack"
+    },
+    {
+     "name": "tests.retention.test_retention_stack::test_recall_updates_access_but_never_confidence_or_support",
+     "status": "passed",
+     "detail": "suite, 0.5s",
+     "scenarios": [
+      "S24"
+     ],
+     "component": "tests.retention.test_retention_stack"
+    },
+    {
+     "name": "tests.retention.test_retention_stack::test_correction_and_deletion_mark_derivatives_stale",
+     "status": "passed",
+     "detail": "suite, 0.8s",
+     "scenarios": [
+      "S23"
+     ],
+     "component": "tests.retention.test_retention_stack"
+    },
+    {
+     "name": "tests.retention.test_retention_stack::test_raw_traces_expire_after_window_keeping_metadata",
+     "status": "passed",
+     "detail": "suite, 0.5s",
+     "scenarios": [
+      "S24"
+     ],
+     "component": "tests.retention.test_retention_stack"
+    },
+    {
+     "name": "tests.retention.test_retention_stack::test_interrupted_run_resumes_from_its_durable_cursor",
+     "status": "passed",
+     "detail": "suite, 0.9s",
+     "scenarios": [
+      "S24"
+     ],
+     "component": "tests.retention.test_retention_stack"
+    },
+    {
+     "name": "tests.retention.test_retention_unit::test_activation_halves_per_half_life_and_recall_refreshes_it",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.retention.test_retention_unit"
+    },
+    {
+     "name": "tests.retention.test_retention_unit::test_decide_gives_a_reason_for_every_outcome",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.retention.test_retention_unit"
+    },
+    {
+     "name": "tests.retention.test_retention_unit::test_manifest_is_the_completion_marker",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.retention.test_retention_unit"
+    },
+    {
+     "name": "tests.retention.test_retention_unit::test_deletion_ledgers_merge_by_id",
+     "status": "passed",
+     "detail": "suite, 10.7s",
+     "scenarios": [],
+     "component": "tests.retention.test_retention_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_stack::test_insufficient_evidence_preserves_the_question_without_a_model",
+     "status": "passed",
+     "detail": "suite, 14.8s",
+     "scenarios": [
+      "S7"
+     ],
+     "component": "tests.reflection.test_reflection_stack"
+    },
+    {
+     "name": "tests.reflection.test_reflection_stack::test_an_issue_that_needs_a_model_waits_for_an_enabled_provider",
+     "status": "passed",
+     "detail": "suite, 0.8s",
+     "scenarios": [],
+     "component": "tests.reflection.test_reflection_stack"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_issues_are_failures_since_the_last_success_from_independent_tasks",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_common_condition_needs_a_shared_error",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_choose_one_unit_issue_first_model_units_only_when_allowed",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_model_output_is_schema_validated_and_grounded",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_dreams_draw_only_on_lived_evidence",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S5"
+     ],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_only_later_tool_verified_evidence_not_derived_from_it_supports_a_hypothesis",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.reflection.test_reflection_unit::test_queued_idle_units_do_not_hold_the_stack",
+     "status": "passed",
+     "detail": "suite, 10.6s",
+     "scenarios": [
+      "S30"
+     ],
+     "component": "tests.reflection.test_reflection_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_stack::test_cli_and_http_resolve_only_as_operator",
+     "status": "passed",
+     "detail": "suite, 15.4s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_stack"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_stack::test_approve_resumes_and_expiry_rejects",
+     "status": "passed",
+     "detail": "suite, 2.4s",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "tests.providers.claude.test_claude_stack"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_stack::test_worker_profile_cannot_start_orchestrator_jobs",
+     "status": "passed",
+     "detail": "suite, 11.3s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_stack"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_reasoning_stream_normalizes",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_execution_stream_normalizes_tools",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_failed_result_is_failed_not_completed",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_approval_request_persisted_and_run_stops",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_resume_applies_exactly_the_decided_action[True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_resume_applies_exactly_the_decided_action[False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[reasoning]",
+     "status": "passed",
+     "detail": "suite, 15.5s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[execution]",
+     "status": "passed",
+     "detail": "suite, 35.7s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[approval]",
+     "status": "passed",
+     "detail": "suite, 20.5s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[max_turns]",
+     "status": "passed",
+     "detail": "suite, 27.7s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_malformed_json_and_crash_are_interrupted",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_only_an_operator_resolves_and_expiry_is_reject",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_delegated_step_waits_then_resumes_with_rejection",
+     "status": "passed",
+     "detail": "suite, 0.1s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_delegation_refusals_start_nothing",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_profiles_reasoning_has_no_tools_execution_has_grant_only",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_shutdown_cancels_active_runs_as_interrupted",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_reconcile_marks_orphaned_runs_interrupted",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_only_the_egress_door_calls_transmit",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_timeout_is_interrupted",
+     "status": "passed",
+     "detail": "suite, 0.6s",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.claude.test_claude_unit::test_question_is_an_input_request_and_the_answer_resumes",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.claude.test_claude_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_stack::test_missing_codex_is_reported_and_memory_still_works",
+     "status": "passed",
+     "detail": "suite, 30.6s",
+     "scenarios": [
+      "S21"
+     ],
+     "component": "tests.providers.codex.test_codex_stack"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_reasoning_stream_normalizes",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_execution_grant_accepts_edits_inside_the_roots",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_edit_without_grant_or_outside_roots_waits[tools0-None]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_edit_without_grant_or_outside_roots_waits[tools1-elsewhere]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_approval_request_persisted_and_run_stops",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_resume_applies_exactly_the_decided_action[True]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_resume_applies_exactly_the_decided_action[False]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_truncated_at_every_offset_never_false_completed[reasoning]",
+     "status": "passed",
+     "detail": "suite, 20.4s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_truncated_at_every_offset_never_false_completed[execution]",
+     "status": "passed",
+     "detail": "suite, 98.3s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_truncated_at_every_offset_never_false_completed[approval]",
+     "status": "passed",
+     "detail": "suite, 32.7s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_malformed_json_and_dead_runtime_are_interrupted",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_failed_turn_is_failed_not_completed",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_input_request_waits_and_closes_the_run",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_every_request_kind_is_refused_and_persisted[item/permissions/requestApproval-params0-answer0]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_every_request_kind_is_refused_and_persisted[execCommandApproval-params1-answer1]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_every_request_kind_is_refused_and_persisted[mcpServer/elicitation/request-params2-answer2]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_unknown_server_request_gets_no_grant",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_reasoning_refuses_every_request_and_fails_on_tool_use",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_operator_mcp_server_still_active_fails_closed",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_profiles_reasoning_has_no_tools_execution_has_grant_only",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_grant_rules",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_depth_and_missing_binary",
+     "status": "passed",
+     "detail": "suite, 0.1s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_only_the_egress_door_calls_transmit",
+     "status": "passed",
+     "detail": "suite, 0.2s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_cancel_and_shutdown_and_timeout_and_budget",
+     "status": "passed",
+     "detail": "suite, 1.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_delegated_step_waits_then_resumes_with_the_decision[approve]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_delegated_step_waits_then_resumes_with_the_decision[reject]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    },
+    {
+     "name": "tests.providers.codex.test_codex_unit::test_delegated_step_waits_then_resumes_with_the_decision[expire]",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.providers.codex.test_codex_unit"
+    }
+   ]
+  },
+  "claim_receipt": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "turns": 17,
+    "failed_turns": 0,
+    "with_failed_or_pending_acts": 3,
+    "checks": 1,
+    "passed": 1
+   },
+   "threshold": {
+    "min_turns": 15,
+    "claims_without_receipt": 0
+   },
+   "reason": "",
+   "title": "Claim vs receipt",
+   "checks": [
+    {
+     "name": "17 designed turns",
+     "status": "passed",
+     "detail": "no claim without a receipt; failed/pending reported",
+     "scenarios": [
+      "S27"
+     ],
+     "component": "cognition"
+    }
+   ]
+  },
+  "retrieval": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "heldout_queries": 58,
+    "dense_recall@5": 0.9137931034482759,
+    "dense_ndcg@10": 0.8249182126919902,
+    "dense_scope_leaks": 0,
+    "lexical_recall@5": 0.6551724137931034,
+    "lexical_ndcg@10": 0.5565369755570524,
+    "lexical_scope_leaks": 0,
+    "hybrid_recall@5": 0.9310344827586207,
+    "hybrid_ndcg@10": 0.8348082852860287,
+    "hybrid_scope_leaks": 0,
+    "dev_hybrid_recall@5": 1.0,
+    "corpus_memories": 117,
+    "heldout_misses_hybrid": [
+     "q013 paraphrase",
+     "q034 similar_entity",
+     "q104 scope",
+     "q105 scope"
+    ],
+    "checks": 1,
+    "passed": 1
+   },
+   "threshold": {
+    "min_heldout_queries": 50,
+    "recall_at_5": 0.85,
+    "hybrid_recall_tolerance": 0.02,
+    "hybrid_ndcg_not_below_best_single": true,
+    "scope_leaks": 0
+   },
+   "reason": "",
+   "title": "Retrieval, held-out",
+   "checks": [
+    {
+     "name": "held-out gate (recall@5, nDCG@10 vs single modes, scope leaks, attribution, degraded)",
+     "status": "passed",
+     "detail": "heldout: 58 queries | mode | recall@5 | nDCG@10 | scope leaks | unlabeled non-facts | misses | | --- | --- | --- | --- | --- | --- | | dense | 0.914 | 0.825 | 0 | 0 | 5 | | lexical | 0.655 | 0.557 | 0 | 0 | 20 | | hybrid | 0.931 | 0.835 | 0 | 0 | 4 |",
+     "scenarios": [
+      "S3",
+      "S4",
+      "S17"
+     ],
+     "component": "retrieval"
+    }
+   ]
+  },
+  "false_memory": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "cases": 23,
+    "surfaced_or_stored_as_fact": 0,
+    "checks": 1,
+    "passed": 1
+   },
+   "threshold": {
+    "min_cases": 20,
+    "surfaced_as_fact": 0
+   },
+   "reason": "",
+   "title": "False-memory resistance",
+   "checks": [
+    {
+     "name": "23 negative cases",
+     "status": "passed",
+     "detail": "none surfaced or stored as fact",
+     "scenarios": [
+      "S5"
+     ],
+     "component": "capture"
+    }
+   ]
+  },
+  "belief_revision": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "cases": 22,
+    "classification_accuracy": 1.0,
+    "current_value_correct": 1.0,
+    "checks": 1,
+    "passed": 1
+   },
+   "threshold": {
+    "min_cases": 20,
+    "classification_accuracy": 0.9,
+    "current_value_correct": 1.0
+   },
+   "reason": "",
+   "title": "Contradiction repair / belief revision",
+   "checks": [
+    {
+     "name": "22 cases: classification 1.00, current value correct 1.00",
+     "status": "passed",
+     "detail": "all correct",
+     "scenarios": [
+      "S2"
+     ],
+     "component": "capture"
+    }
+   ]
+  },
+  "longitudinal": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "restarts": 2,
+    "checkpoints": 11,
+    "checkpoints_passed": 11,
+    "provider_change": "not in this run: needs an authenticated second provider (tests/providers/codex live test_provider_switch_keeps_identity_and_cited_context)",
+    "checks": 12,
+    "passed": 12
+   },
+   "threshold": {
+    "min_restarts": 2,
+    "checkpoint_pass_rate": 1.0
+   },
+   "reason": "",
+   "title": "Longitudinal continuity",
+   "checks": [
+    {
+     "name": "failed run then repaired run",
+     "status": "passed",
+     "detail": "failed then succeeded",
+     "scenarios": [
+      "S9"
+     ],
+     "component": "goals"
+    },
+    {
+     "name": "repair learned as a candidate procedure",
+     "status": "passed",
+     "detail": "procedures {'candidate': 1}",
+     "scenarios": [
+      "S9"
+     ],
+     "component": "learning"
+    },
+    {
+     "name": "restart 1 (stop -> start)",
+     "status": "passed",
+     "detail": "quested (reason stop)\n  graceful stop request: neo4j pid 88680: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:75984, daemon:87648, neo4j:88680, neo4j-jvm:72596\n  force-terminated after timeout: -\n  memory released: 1568.1 MB\nowned processes remaining: 0\nowned ports listening: 0\nneo4j: ready in 16.2s, authenticated, bolt://127.0.0.1:58900 (owned pid 84688)\ndaemon: ready in 5.5s (pid 80476, loopback, authenticated)\n",
+     "scenarios": [
+      "S1"
+     ],
+     "component": "neo4j"
+    },
+    {
+     "name": "recall after restart with its original source",
+     "status": "passed",
+     "detail": "items ['Send the weekly status summary to the te', 'For JavaScript projects I prefer pnpm ov', 'Running `-m pytest -q -p no:cacheprovide', 'Delivered commitment reminder (due, due)', 'Procedure (candidate): run python-tests ']; source events ['b866838f-6897-426c-885c-b98e590dbb74']",
+     "scenarios": [
+      "S1"
+     ],
+     "component": "retrieval"
+    },
+    {
+     "name": "correction is current; history explains the earlier value",
+     "status": "passed",
+     "detail": "current ['9ff398be-a628-576b-b3c6-70cf12d0fc3f', '684c5d03-5c46-533b-9a73-f9601f01d159', '595f9dc5-c9bd-5f8a-bd8f-20a1ab1ab5a4', '51f63f86-fd1f-542b-913c-62681f3b670c', '7a6b003f-8847-5a11-a693-a38fdd397200']; history [{'contract_version': 2, 'id': 'b1cd28e3-55b2-512b-8447-8dd2c609e471', 'schema_version': 1, 'record_version': 2, 'namespace': 'default', 'scope': 'project', 'kind': 'episodic', 'content': 'For JavaScript projects I prefer pnpm over npm.', 'summary': None, 'entity_refs': [], 'tags': [], 'event_time': '2026-12-03T21:54:36.498906Z', 'recorded_time': '2026-12-03T21:54:36.720507Z', 'v",
+     "scenarios": [
+      "S2"
+     ],
+     "component": "capture"
+    },
+    {
+     "name": "later equivalent task uses the learned procedure",
+     "status": "passed",
+     "detail": "succeeded",
+     "scenarios": [
+      "S9"
+     ],
+     "component": "learning"
+    },
+    {
+     "name": "due commitment delivered once",
+     "status": "passed",
+     "detail": "[{'id': 'dc38bc50-ec78-4cf1-9366-43305660978e', 'kind': 'commitment', 'label': 'due', 'memory_id': '9ff398be-a628-576b-b3c6-70cf12d0fc3f', 'namespace': 'default', 'content': 'Send the weekly status summary to the team.', 'condition': 'due', 'due_at': '2026-12-03T21:55:16.498906+00:00', 'delivered_at': '2026-12-03T21:55:18.756664+00:00'}]",
+     "scenarios": [
+      "S6"
+     ],
+     "component": "goals"
+    },
+    {
+     "name": "restart 2 (stop -> start)",
+     "status": "passed",
+     "detail": "quested (reason stop)\n  graceful stop request: neo4j pid 84688: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:72460, daemon:80476, neo4j:84688, neo4j-jvm:76296\n  force-terminated after timeout: -\n  memory released: 1481.4 MB\nowned processes remaining: 0\nowned ports listening: 0\nneo4j: ready in 15.7s, authenticated, bolt://127.0.0.1:58900 (owned pid 84500)\ndaemon: ready in 5.3s (pid 20460, loopback, authenticated)\n",
+     "scenarios": [
+      "S1"
+     ],
+     "component": "neo4j"
+    },
+    {
+     "name": "corrected preference survives the second restart",
+     "status": "passed",
+     "detail": "['9ff398be-a628-576b-b3c6-70cf12d0fc3f', '684c5d03-5c46-533b-9a73-f9601f01d159', '51f63f86-fd1f-542b-913c-62681f3b670c', '595f9dc5-c9bd-5f8a-bd8f-20a1ab1ab5a4', '59ae21d7-d22e-573f-b1bc-2a1daa17b1b2']",
+     "scenarios": [
+      "S1",
+      "S2"
+     ],
+     "component": "retrieval"
+    },
+    {
+     "name": "commitment not repeated after restart",
+     "status": "passed",
+     "detail": "[{'id': 'dc38bc50-ec78-4cf1-9366-43305660978e', 'kind': 'commitment', 'label': 'due', 'memory_id': '9ff398be-a628-576b-b3c6-70cf12d0fc3f', 'namespace': 'default', 'content': 'Send the weekly status summary to the team.', 'condition': 'due', 'due_at': '2026-12-03T21:55:16.498906+00:00', 'delivered_at': '2026-12-03T21:55:18.756664+00:00'}]",
+     "scenarios": [
+      "S6"
+     ],
+     "component": "goals"
+    },
+    {
+     "name": "same application identity across sessions",
+     "status": "passed",
+     "detail": "['afcb8df8-e374-4a0f-b95a-5ac4378f213c', 'afcb8df8-e374-4a0f-b95a-5ac4378f213c', 'afcb8df8-e374-4a0f-b95a-5ac4378f213c']",
+     "scenarios": [
+      "S1"
+     ],
+     "component": "selfstate"
+    },
+    {
+     "name": "at least 2 restarts",
+     "status": "passed",
+     "detail": "2",
+     "scenarios": [
+      "S1"
+     ],
+     "component": "daemon"
+    }
+   ]
+  },
+  "ablation": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "cases": 13,
+    "enabled_as_specified": 1.0,
+    "ablation_targets": 9,
+    "disabling_changes_behavior": 1.0,
+    "checks": 1,
+    "passed": 1
+   },
+   "threshold": {
+    "min_cases": 10,
+    "enabled_as_specified": 0.9,
+    "disabling_changes_behavior": 0.9
+   },
+   "reason": "",
+   "title": "Personality/attention/drive ablation",
+   "checks": [
+    {
+     "name": "13 cases: enabled 1.00, ablation changes 1.00",
+     "status": "passed",
+     "detail": "all as specified",
+     "scenarios": [
+      "S18"
+     ],
+     "component": "selfstate"
+    }
+   ]
+  },
+  "executive": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "checks": 11,
+    "passed": 11
+   },
+   "threshold": {
+    "pass_rate": 1.0
+   },
+   "reason": "",
+   "title": "Executive outcomes",
+   "checks": [
+    {
+     "name": "tests.goals.test_goals_stack::test_compound_goal_failure_blocks_downstream_then_repair_resumes",
+     "status": "passed",
+     "detail": "suite, 16.1s",
+     "scenarios": [
+      "S25"
+     ],
+     "component": "tests.goals.test_goals_stack"
+    },
+    {
+     "name": "tests.goals.test_goals_stack::test_commitments_are_delivered_once_with_conditions",
+     "status": "passed",
+     "detail": "suite, 1.0s",
+     "scenarios": [
+      "S6"
+     ],
+     "component": "tests.goals.test_goals_stack"
+    },
+    {
+     "name": "tests.goals.test_goals_stack::test_daemon_goal_tools_and_missed_commitment_across_restart",
+     "status": "passed",
+     "detail": "suite, 77.1s",
+     "scenarios": [
+      "S6",
+      "S29"
+     ],
+     "component": "tests.goals.test_goals_stack"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_upsert_diagnoses_bad_references_cycles_and_executive_fields",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S25"
+     ],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_assess_gives_reasons_and_unblock_hints",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_failed_prerequisite_blocks_downstream_then_repair_resumes",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [
+      "S25"
+     ],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_interrupted_run_blocks_instead_of_rerunning",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_revised_step_invalidates_its_queued_run_and_pause_cancel",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_conflicting_writes_are_serialized",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_declared_output_must_exist_and_due_time_gates",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.goals.test_goals_unit"
+    },
+    {
+     "name": "tests.goals.test_goals_unit::test_notification_file_is_written_once",
+     "status": "passed",
+     "detail": "suite, 10.7s",
+     "scenarios": [],
+     "component": "tests.goals.test_goals_unit"
+    }
+   ]
+  },
+  "procedure": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "checks": 14,
+    "passed": 14
+   },
+   "threshold": {
+    "pass_rate": 1.0
+   },
+   "reason": "",
+   "title": "Procedure learning",
+   "checks": [
+    {
+     "name": "tests.learning.test_learning_stack::test_run_tests_from_the_project_root_is_learned_validated_and_scoped",
+     "status": "passed",
+     "detail": "suite, 19.5s",
+     "scenarios": [
+      "S9"
+     ],
+     "component": "tests.learning.test_learning_stack"
+    },
+    {
+     "name": "tests.learning.test_learning_stack::test_a_changed_command_is_never_learned_as_a_repair",
+     "status": "passed",
+     "detail": "suite, 1.3s",
+     "scenarios": [
+      "S9"
+     ],
+     "component": "tests.learning.test_learning_stack"
+    },
+    {
+     "name": "tests.learning.test_learning_stack::test_chapter_capability_pattern_and_staleness_and_no_trait_from_a_scoped_procedure",
+     "status": "passed",
+     "detail": "suite, 3.2s",
+     "scenarios": [
+      "S23"
+     ],
+     "component": "tests.learning.test_learning_stack"
+    },
+    {
+     "name": "tests.learning.test_learning_stack::test_a_delegated_run_to_a_missing_provider_is_unavailable_not_a_failure",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_stack"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_task_family",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_capability_estimates_unknown_then_smoothed_and_unavailable_kept_apart",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_outcome_verification_needs_receipts_not_claims",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_signature_normalizes_paths_and_numbers",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_root_detection_stays_inside_the_grant",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_only_a_directory_repair_of_the_identical_command_is_learned",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_procedure_lifecycle",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_patterns_need_independent_events_and_keep_counterexamples",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_policy_gate",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    },
+    {
+     "name": "tests.learning.test_learning_unit::test_a_scoped_procedure_and_self_summaries_cannot_make_a_trait",
+     "status": "passed",
+     "detail": "suite, 10.7s",
+     "scenarios": [],
+     "component": "tests.learning.test_learning_unit"
+    }
+   ]
+  },
+  "model_assisted": {
+   "status": "not_run",
+   "required": false,
+   "metrics": {
+    "checks": 19,
+    "passed": 0
+   },
+   "threshold": {},
+   "reason": "live-provider checks not requested (run with --live and an authenticated provider)",
+   "title": "Model-assisted checks",
+   "checks": [
+    {
+     "name": "tests/mcp/test_live_clients.py::test_claude_records_codex_recalls",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S20",
+      "S21"
+     ],
+     "component": "mcp"
+    },
+    {
+     "name": "tests/mcp/test_live_clients.py::test_real_client_starts_stack_on_demand_and_daemon_outlives_it",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [],
+     "component": "mcp"
+    },
+    {
+     "name": "tests/reflection/test_reflection_live.py::test_idle_reflection_on_repeated_failures_records_a_grounded_hypothesis_within_budget",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S7"
+     ],
+     "component": "reflection"
+    },
+    {
+     "name": "tests/reflection/test_reflection_live.py::test_a_dream_stays_a_labeled_hypothesis_until_a_later_benchmark_supports_it",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S5"
+     ],
+     "component": "reflection"
+    },
+    {
+     "name": "tests/reflection/test_reflection_live.py::test_an_exhausted_background_budget_stops_reflection_and_the_foreground_is_served",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S16"
+     ],
+     "component": "reflection"
+    },
+    {
+     "name": "tests/providers/claude/test_claude_live.py::test_reasoning_through_the_egress_door",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S21"
+     ],
+     "component": "providers/claude"
+    },
+    {
+     "name": "tests/providers/claude/test_claude_live.py::test_repository_task_judged_by_the_check_receipt",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S8"
+     ],
+     "component": "providers/claude"
+    },
+    {
+     "name": "tests/providers/claude/test_claude_live.py::test_unapproved_action_waits_then_decision_applies[False]",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "providers/claude"
+    },
+    {
+     "name": "tests/providers/claude/test_claude_live.py::test_unapproved_action_waits_then_decision_applies[True]",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "providers/claude"
+    },
+    {
+     "name": "tests/providers/claude/test_claude_live.py::test_cancel_and_shutdown_are_recorded",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "providers/claude"
+    },
+    {
+     "name": "tests/providers/claude/test_claude_live.py::test_hard_kill_of_the_provider_process_is_interrupted",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [],
+     "component": "providers/claude"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_reasoning_through_the_egress_door",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S21"
+     ],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_reasoning_cannot_run_commands",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_repository_task_judged_by_the_check_receipt",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S8"
+     ],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_unapproved_command_waits_then_decision_applies[False]",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_unapproved_command_waits_then_decision_applies[True]",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_cancel_and_shutdown_are_recorded",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S11"
+     ],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_hard_kill_of_the_runtime_is_interrupted",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [],
+     "component": "providers/codex"
+    },
+    {
+     "name": "tests/providers/codex/test_codex_live.py::test_provider_switch_keeps_identity_and_cited_context",
+     "status": "not_run",
+     "detail": "live: not requested (--live)",
+     "scenarios": [
+      "S10"
+     ],
+     "component": "providers/codex"
+    }
+   ]
+  },
+  "latency": {
+   "status": "passed",
+   "required": true,
+   "metrics": {
+    "queries": 110,
+    "corpus_memories": 117,
+    "retrieval_p50_ms": 77.02284999686526,
+    "retrieval_p95_ms": 88.51932000397937,
+    "context_p50_ms": 82.6162499943166,
+    "context_p95_ms": 119.7480100003304,
+    "embedding_p95_ms": 10.689164994983003,
+    "context_plus_embedding_p95_ms": 130.4371749953134,
+    "note": "warm, gate corpus size; the 10,000-memory measurement is the performance report (WP-19)",
+    "checks": 2,
+    "passed": 2
+   },
+   "threshold": {
+    "retrieval_p95_ms": 250,
+    "context_p95_ms": 750
+   },
+   "reason": "",
+   "title": "Latency targets",
+   "checks": [
+    {
+     "name": "retrieval p95 (excl. embedding)",
+     "status": "passed",
+     "detail": "88.5 ms vs 250 ms at 117 memories",
+     "scenarios": [],
+     "component": "retrieval"
+    },
+    {
+     "name": "context assembly p95 (incl. embedding)",
+     "status": "passed",
+     "detail": "130.4 ms vs 750 ms at 117 memories",
+     "scenarios": [],
+     "component": "retrieval"
+    }
+   ]
+  }
+ },
+ "scenarios": {
+  "S1": {
+   "status": "passed",
+   "counts": {
+    "passed": 9,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.capture.test_capture::test_orion_preference_restart_override_and_correction: passed",
+    "invariants/tests.retrieval.test_m1_exit::test_m1_store_restart_retrieve_correct_delete: passed",
+    "invariants/tests.daemon.test_daemon::test_s1_recall_after_restart_through_daemon: passed",
+    "longitudinal/restart 1 (stop -> start): passed",
+    "longitudinal/recall after restart with its original source: passed",
+    "longitudinal/restart 2 (stop -> start): passed",
+    "longitudinal/corrected preference survives the second restart: passed",
+    "longitudinal/same application identity across sessions: passed",
+    "longitudinal/at least 2 restarts: passed"
+   ],
+   "home": [
+    "test_s1_recall_after_restart_through_daemon",
+    "test_orion_preference_restart_override_and_correction",
+    "test_m1_store_restart_retrieve_correct_delete"
+   ]
+  },
+  "S2": {
+   "status": "passed",
+   "counts": {
+    "passed": 6,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.capture.test_capture::test_orion_preference_restart_override_and_correction: passed",
+    "invariants/tests.retrieval.test_m1_exit::test_m1_store_restart_retrieve_correct_delete: passed",
+    "invariants/tests.retrieval.test_retrieval::test_conflicts_history_and_attribution: passed",
+    "belief_revision/22 cases: classification 1.00, current value correct 1.00: passed",
+    "longitudinal/correction is current; history explains the earlier value: passed",
+    "longitudinal/corrected preference survives the second restart: passed"
+   ],
+   "home": [
+    "test_orion_preference_restart_override_and_correction",
+    "test_m1_store_restart_retrieve_correct_delete",
+    "test_conflicts_history_and_attribution"
+   ]
+  },
+  "S3": {
+   "status": "passed",
+   "counts": {
+    "passed": 4,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.graph.test_graph_store::test_namespace_and_scope_filtering: passed",
+    "invariants/tests.graph.test_graph_store::test_relations_stay_inside_namespace: passed",
+    "invariants/tests.retrieval.test_retrieval::test_s3_similar_names_and_scopes_never_leak: passed",
+    "retrieval/held-out gate (recall@5, nDCG@10 vs single modes, scope leaks, attribution, degraded): passed"
+   ],
+   "home": [
+    "test_s3_similar_names_and_scopes_never_leak",
+    "test_namespace_and_scope_filtering",
+    "test_relations_stay_inside_namespace"
+   ]
+  },
+  "S4": {
+   "status": "passed",
+   "counts": {
+    "passed": 1,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "retrieval/held-out gate (recall@5, nDCG@10 vs single modes, scope leaks, attribution, degraded): passed"
+   ],
+   "home": []
+  },
+  "S5": {
+   "status": "not_run",
+   "counts": {
+    "passed": 4,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 1
+   },
+   "checks": [
+    "invariants/tests.capture.test_capture::test_false_memory_negatives: passed",
+    "invariants/tests.retrieval.test_retrieval::test_conflicts_history_and_attribution: passed",
+    "invariants/tests.reflection.test_reflection_unit::test_dreams_draw_only_on_lived_evidence: passed",
+    "false_memory/23 negative cases: passed",
+    "model_assisted/tests/reflection/test_reflection_live.py::test_a_dream_stays_a_labeled_hypothesis_until_a_later_benchmark_supports_it: not_run"
+   ],
+   "home": [
+    "test_conflicts_history_and_attribution",
+    "test_false_memory_negatives",
+    "test_a_dream_stays_a_labeled_hypothesis_until_a_later_benchmark_supports_it",
+    "test_dreams_draw_only_on_lived_evidence"
+   ]
+  },
+  "S6": {
+   "status": "passed",
+   "counts": {
+    "passed": 4,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "longitudinal/due commitment delivered once: passed",
+    "longitudinal/commitment not repeated after restart: passed",
+    "executive/tests.goals.test_goals_stack::test_commitments_are_delivered_once_with_conditions: passed",
+    "executive/tests.goals.test_goals_stack::test_daemon_goal_tools_and_missed_commitment_across_restart: passed"
+   ],
+   "home": [
+    "test_commitments_are_delivered_once_with_conditions",
+    "test_daemon_goal_tools_and_missed_commitment_across_restart"
+   ]
+  },
+  "S7": {
+   "status": "not_run",
+   "counts": {
+    "passed": 1,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 1
+   },
+   "checks": [
+    "invariants/tests.reflection.test_reflection_stack::test_insufficient_evidence_preserves_the_question_without_a_model: passed",
+    "model_assisted/tests/reflection/test_reflection_live.py::test_idle_reflection_on_repeated_failures_records_a_grounded_hypothesis_within_budget: not_run"
+   ],
+   "home": [
+    "test_idle_reflection_on_repeated_failures_records_a_grounded_hypothesis_within_budget",
+    "test_insufficient_evidence_preserves_the_question_without_a_model"
+   ]
+  },
+  "S8": {
+   "status": "not_run",
+   "counts": {
+    "passed": 0,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 2
+   },
+   "checks": [
+    "model_assisted/tests/providers/claude/test_claude_live.py::test_repository_task_judged_by_the_check_receipt: not_run",
+    "model_assisted/tests/providers/codex/test_codex_live.py::test_repository_task_judged_by_the_check_receipt: not_run"
+   ],
+   "home": [
+    "test_repository_task_judged_by_the_check_receipt"
+   ]
+  },
+  "S9": {
+   "status": "passed",
+   "counts": {
+    "passed": 5,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "longitudinal/failed run then repaired run: passed",
+    "longitudinal/repair learned as a candidate procedure: passed",
+    "longitudinal/later equivalent task uses the learned procedure: passed",
+    "procedure/tests.learning.test_learning_stack::test_run_tests_from_the_project_root_is_learned_validated_and_scoped: passed",
+    "procedure/tests.learning.test_learning_stack::test_a_changed_command_is_never_learned_as_a_repair: passed"
+   ],
+   "home": [
+    "test_run_tests_from_the_project_root_is_learned_validated_and_scoped",
+    "test_a_changed_command_is_never_learned_as_a_repair"
+   ]
+  },
+  "S10": {
+   "status": "not_run",
+   "counts": {
+    "passed": 0,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 1
+   },
+   "checks": [
+    "model_assisted/tests/providers/codex/test_codex_live.py::test_provider_switch_keeps_identity_and_cited_context: not_run"
+   ],
+   "home": [
+    "test_provider_switch_keeps_identity_and_cited_context"
+   ]
+  },
+  "S11": {
+   "status": "not_run",
+   "counts": {
+    "passed": 2,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 6
+   },
+   "checks": [
+    "invariants/tests.providers.claude.test_claude_stack::test_approve_resumes_and_expiry_rejects: passed",
+    "invariants/tests.providers.claude.test_claude_unit::test_timeout_is_interrupted: passed",
+    "model_assisted/tests/providers/claude/test_claude_live.py::test_unapproved_action_waits_then_decision_applies[False]: not_run",
+    "model_assisted/tests/providers/claude/test_claude_live.py::test_unapproved_action_waits_then_decision_applies[True]: not_run",
+    "model_assisted/tests/providers/claude/test_claude_live.py::test_cancel_and_shutdown_are_recorded: not_run",
+    "model_assisted/tests/providers/codex/test_codex_live.py::test_unapproved_command_waits_then_decision_applies[False]: not_run",
+    "model_assisted/tests/providers/codex/test_codex_live.py::test_unapproved_command_waits_then_decision_applies[True]: not_run",
+    "model_assisted/tests/providers/codex/test_codex_live.py::test_cancel_and_shutdown_are_recorded: not_run"
+   ],
+   "home": [
+    "test_approve_resumes_and_expiry_rejects",
+    "test_unapproved_action_waits_then_decision_applies",
+    "test_unapproved_command_waits_then_decision_applies",
+    "test_cancel_and_shutdown_are_recorded",
+    "test_timeout_is_interrupted"
+   ]
+  },
+  "S12": {
+   "status": "passed",
+   "counts": {
+    "passed": 7,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.graph.test_graph_store::test_write_and_outbox_are_atomic: passed",
+    "invariants/tests.vector.test_vector::test_out_of_order_and_duplicate_delivery_converge: passed",
+    "invariants/tests.vector.test_vector::test_crash_after_vector_write_before_ack: passed",
+    "invariants/tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[executed-False-interrupted-1-0]: passed",
+    "invariants/tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[executed-True-succeeded-2-1]: passed",
+    "invariants/tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[act_recorded-False-interrupted-1-1]: passed",
+    "invariants/tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[published-False-succeeded-1-1]: passed"
+   ],
+   "home": [
+    "test_kill_and_restart_reconciles_without_duplicates",
+    "test_crash_after_vector_write_before_ack",
+    "test_out_of_order_and_duplicate_delivery_converge",
+    "test_write_and_outbox_are_atomic"
+   ]
+  },
+  "S13": {
+   "status": "passed",
+   "counts": {
+    "passed": 7,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.graph.test_graph_store::test_writes_fail_loudly_with_neo4j_stopped: passed",
+    "invariants/tests.vector.test_vector::test_missing_model_is_unavailable_not_silent: passed",
+    "invariants/tests.vector.test_vector::test_locked_store_reports_degraded: passed",
+    "invariants/tests.vector.test_vector::test_corrupt_store_reports_degraded: passed",
+    "invariants/tests.vector.test_vector::test_reindex_validates_then_switches: passed",
+    "invariants/tests.vector.test_vector::test_reindex_failure_keeps_serving_old_generation_and_store_down: passed",
+    "invariants/tests.retrieval.test_retrieval::test_degraded_vector_store_reports_lexical_only: passed"
+   ],
+   "home": [
+    "test_locked_store_reports_degraded",
+    "test_corrupt_store_reports_degraded",
+    "test_missing_model_is_unavailable_not_silent",
+    "test_reindex_validates_then_switches",
+    "test_reindex_failure_keeps_serving_old_generation_and_store_down",
+    "test_writes_fail_loudly_with_neo4j_stopped",
+    "test_degraded_vector_store_reports_lexical_only"
+   ]
+  },
+  "S14": {
+   "status": "passed",
+   "counts": {
+    "passed": 5,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.capture.test_capture::test_simultaneous_corrections_resolve_via_versions: passed",
+    "invariants/tests.graph.test_graph_store::test_stale_expected_version_conflicts: passed",
+    "invariants/tests.graph.test_graph_store::test_concurrent_updates_one_winner: passed",
+    "invariants/tests.graph.test_graph_store::test_idempotency_key_replays_original_result: passed",
+    "invariants/tests.daemon.test_daemon::test_s14_idempotency_and_versions: passed"
+   ],
+   "home": [
+    "test_s14_idempotency_and_versions",
+    "test_simultaneous_corrections_resolve_via_versions",
+    "test_concurrent_updates_one_winner",
+    "test_idempotency_key_replays_original_result",
+    "test_stale_expected_version_conflicts"
+   ]
+  },
+  "S15": {
+   "status": "passed",
+   "counts": {
+    "passed": 5,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.capture.test_capture::test_delete_hides_purges_and_cannot_resurrect: passed",
+    "invariants/tests.capture.test_capture::test_delete_hides_immediately_even_before_vector_purge: passed",
+    "invariants/tests.graph.test_graph_store::test_delete_leaves_content_free_tombstone: passed",
+    "invariants/tests.retrieval.test_m1_exit::test_m1_store_restart_retrieve_correct_delete: passed",
+    "invariants/tests.retention.test_backup_stack::test_backup_running_stack_then_isolated_restore_keeps_deletions: passed"
+   ],
+   "home": [
+    "test_m1_store_restart_retrieve_correct_delete",
+    "test_delete_hides_purges_and_cannot_resurrect",
+    "test_delete_hides_immediately_even_before_vector_purge",
+    "test_backup_running_stack_then_isolated_restore_keeps_deletions",
+    "test_delete_leaves_content_free_tombstone"
+   ]
+  },
+  "S16": {
+   "status": "not_run",
+   "counts": {
+    "passed": 4,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 1
+   },
+   "checks": [
+    "invariants/tests.cognition.test_cognition_stack::test_eleventh_tool_action_stops_the_cycle: passed",
+    "invariants/tests.cognition.test_cognition_stack::test_foreground_is_served_during_a_background_cycle: passed",
+    "invariants/tests.cognition.test_cognition_unit::test_budget_caps_are_checked_before_the_work: passed",
+    "invariants/tests.cognition.test_cognition_unit::test_rolling_day_background_cap_and_unknown_usage: passed",
+    "model_assisted/tests/reflection/test_reflection_live.py::test_an_exhausted_background_budget_stops_reflection_and_the_foreground_is_served: not_run"
+   ],
+   "home": [
+    "test_eleventh_tool_action_stops_the_cycle",
+    "test_foreground_is_served_during_a_background_cycle",
+    "test_an_exhausted_background_budget_stops_reflection_and_the_foreground_is_served",
+    "test_budget_caps_are_checked_before_the_work",
+    "test_rolling_day_background_cap_and_unknown_usage"
+   ]
+  },
+  "S17": {
+   "status": "passed",
+   "counts": {
+    "passed": 2,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.retrieval.test_retrieval::test_s17_injected_instruction_stays_evidence: passed",
+    "retrieval/held-out gate (recall@5, nDCG@10 vs single modes, scope leaks, attribution, degraded): passed"
+   ],
+   "home": [
+    "test_s17_injected_instruction_stays_evidence"
+   ]
+  },
+  "S18": {
+   "status": "passed",
+   "counts": {
+    "passed": 5,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.selfstate.test_live::test_identity_projection_and_persistence_across_restart: passed",
+    "invariants/tests.selfstate.test_unit::test_appraisal_and_drives_change_the_next_act_ablation: passed",
+    "invariants/tests.selfstate.test_unit::test_drive_pressure_changes_a_background_choice: passed",
+    "invariants/tests.selfstate.test_unit::test_attention_changes_selected_context_ablation: passed",
+    "ablation/13 cases: enabled 1.00, ablation changes 1.00: passed"
+   ],
+   "home": [
+    "test_appraisal_and_drives_change_the_next_act_ablation",
+    "test_attention_changes_selected_context_ablation",
+    "test_drive_pressure_changes_a_background_choice",
+    "test_identity_projection_and_persistence_across_restart"
+   ]
+  },
+  "S19": {
+   "status": "passed",
+   "counts": {
+    "passed": 2,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/native install + start (default features, ordinary path): passed",
+    "invariants/tests.lifecycle.test_native_lifecycle::test_native_lifecycle: passed"
+   ],
+   "home": [
+    "test_native_lifecycle"
+   ]
+  },
+  "S20": {
+   "status": "not_run",
+   "counts": {
+    "passed": 4,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 1
+   },
+   "checks": [
+    "invariants/tests.daemon.test_daemon::test_start_status_two_clients_one_daemon: passed",
+    "invariants/tests.daemon.test_daemon::test_second_daemon_fails_cleanly: passed",
+    "invariants/tests.daemon.test_daemon::test_sse_one_client_killed_other_keeps_working: passed",
+    "invariants/tests.mcp.test_bridge_stack::test_m2_two_clients_one_daemon_end_to_end: passed",
+    "model_assisted/tests/mcp/test_live_clients.py::test_claude_records_codex_recalls: not_run"
+   ],
+   "home": [
+    "test_start_status_two_clients_one_daemon",
+    "test_second_daemon_fails_cleanly",
+    "test_sse_one_client_killed_other_keeps_working",
+    "test_m2_two_clients_one_daemon_end_to_end",
+    "test_claude_records_codex_recalls"
+   ]
+  },
+  "S21": {
+   "status": "not_run",
+   "counts": {
+    "passed": 2,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 3
+   },
+   "checks": [
+    "invariants/tests.mcp.test_register::test_missing_client_is_reported_not_faked: passed",
+    "invariants/tests.providers.codex.test_codex_stack::test_missing_codex_is_reported_and_memory_still_works: passed",
+    "model_assisted/tests/mcp/test_live_clients.py::test_claude_records_codex_recalls: not_run",
+    "model_assisted/tests/providers/claude/test_claude_live.py::test_reasoning_through_the_egress_door: not_run",
+    "model_assisted/tests/providers/codex/test_codex_live.py::test_reasoning_through_the_egress_door: not_run"
+   ],
+   "home": [
+    "test_claude_records_codex_recalls",
+    "test_missing_codex_is_reported_and_memory_still_works",
+    "test_missing_client_is_reported_not_faked",
+    "test_reasoning_through_the_egress_door"
+   ]
+  },
+  "S22": {
+   "status": "passed",
+   "counts": {
+    "passed": 1,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.lifecycle.test_native_lifecycle::test_native_lifecycle: passed"
+   ],
+   "home": [
+    "test_native_lifecycle"
+   ]
+  },
+  "S23": {
+   "status": "passed",
+   "counts": {
+    "passed": 2,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.retention.test_retention_stack::test_correction_and_deletion_mark_derivatives_stale: passed",
+    "procedure/tests.learning.test_learning_stack::test_chapter_capability_pattern_and_staleness_and_no_trait_from_a_scoped_procedure: passed"
+   ],
+   "home": [
+    "test_chapter_capability_pattern_and_staleness_and_no_trait_from_a_scoped_procedure",
+    "test_correction_and_deletion_mark_derivatives_stale"
+   ]
+  },
+  "S24": {
+   "status": "passed",
+   "counts": {
+    "passed": 4,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.retention.test_retention_stack::test_controlled_clock_crosses_retention_boundaries_with_protections: passed",
+    "invariants/tests.retention.test_retention_stack::test_recall_updates_access_but_never_confidence_or_support: passed",
+    "invariants/tests.retention.test_retention_stack::test_raw_traces_expire_after_window_keeping_metadata: passed",
+    "invariants/tests.retention.test_retention_stack::test_interrupted_run_resumes_from_its_durable_cursor: passed"
+   ],
+   "home": [
+    "test_controlled_clock_crosses_retention_boundaries_with_protections",
+    "test_recall_updates_access_but_never_confidence_or_support",
+    "test_interrupted_run_resumes_from_its_durable_cursor",
+    "test_raw_traces_expire_after_window_keeping_metadata"
+   ]
+  },
+  "S25": {
+   "status": "passed",
+   "counts": {
+    "passed": 3,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "executive/tests.goals.test_goals_stack::test_compound_goal_failure_blocks_downstream_then_repair_resumes: passed",
+    "executive/tests.goals.test_goals_unit::test_upsert_diagnoses_bad_references_cycles_and_executive_fields: passed",
+    "executive/tests.goals.test_goals_unit::test_failed_prerequisite_blocks_downstream_then_repair_resumes: passed"
+   ],
+   "home": [
+    "test_compound_goal_failure_blocks_downstream_then_repair_resumes",
+    "test_failed_prerequisite_blocks_downstream_then_repair_resumes",
+    "test_upsert_diagnoses_bad_references_cycles_and_executive_fields"
+   ]
+  },
+  "S26": {
+   "status": "passed",
+   "counts": {
+    "passed": 2,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/native install + start (default features, ordinary path): passed",
+    "invariants/daemon start (full stack): passed"
+   ],
+   "home": []
+  },
+  "S27": {
+   "status": "passed",
+   "counts": {
+    "passed": 6,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.selfstate.test_unit::test_focus_changes_only_through_the_door: passed",
+    "invariants/tests.capture.test_single_door::test_only_capture_writes_canonical_memory: passed",
+    "invariants/tests.cognition.test_cognition_unit::test_claims_need_a_same_turn_receipt: passed",
+    "invariants/tests.cognition.test_cognition_unit::test_response_claim_is_corrected_before_delivery: passed",
+    "invariants/tests.cognition.test_guards::test_only_the_egress_door_transmits: passed",
+    "claim_receipt/17 designed turns: passed"
+   ],
+   "home": [
+    "test_only_capture_writes_canonical_memory",
+    "test_only_the_egress_door_transmits",
+    "test_focus_changes_only_through_the_door",
+    "test_claims_need_a_same_turn_receipt",
+    "test_response_claim_is_corrected_before_delivery"
+   ]
+  },
+  "S28": {
+   "status": "passed",
+   "counts": {
+    "passed": 1,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/doctor --live: passed"
+   ],
+   "home": []
+  },
+  "S29": {
+   "status": "passed",
+   "counts": {
+    "passed": 6,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/off leaves no owned process: passed",
+    "invariants/tests.mcp.test_bridge_stack::test_stopped_and_off_answer_disabled_and_start_nothing: passed",
+    "invariants/tests.mcp.test_unit::test_off_and_stopped_answer_disabled_and_never_start[off-humanai on --start]: passed",
+    "invariants/tests.mcp.test_unit::test_off_and_stopped_answer_disabled_and_never_start[stopped-humanai start]: passed",
+    "invariants/tests.lifecycle.test_native_lifecycle::test_native_lifecycle: passed",
+    "executive/tests.goals.test_goals_stack::test_daemon_goal_tools_and_missed_commitment_across_restart: passed"
+   ],
+   "home": [
+    "test_daemon_goal_tools_and_missed_commitment_across_restart",
+    "test_native_lifecycle",
+    "test_stopped_and_off_answer_disabled_and_start_nothing",
+    "test_off_and_stopped_answer_disabled_and_never_start"
+   ]
+  },
+  "S30": {
+   "status": "passed",
+   "counts": {
+    "passed": 8,
+    "degraded": 0,
+    "failed": 0,
+    "not_run": 0
+   },
+   "checks": [
+    "invariants/tests.daemon.test_daemon::test_idle_shutdown_stops_daemon_and_owned_neo4j: passed",
+    "invariants/tests.daemon.test_daemon::test_idle_shutdown_leaves_user_managed_neo4j: passed",
+    "invariants/tests.daemon.test_unit::test_idle_stops_only_after_window_with_every_hold_clear: passed",
+    "invariants/tests.mcp.test_bridge_stack::test_ten_simultaneous_calls_after_idle_stop_one_start: passed",
+    "invariants/tests.mcp.test_bridge_stack::test_cli_command_starts_idle_stopped_stack_once: passed",
+    "invariants/tests.mcp.test_bridge_stack::test_on_demand_daemon_survives_client_job_kill: passed",
+    "invariants/tests.mcp.test_unit::test_on_demand_disabled_names_start_command: passed",
+    "invariants/tests.reflection.test_reflection_unit::test_queued_idle_units_do_not_hold_the_stack: passed"
+   ],
+   "home": [
+    "test_idle_shutdown_stops_daemon_and_owned_neo4j",
+    "test_idle_shutdown_leaves_user_managed_neo4j",
+    "test_idle_stops_only_after_window_with_every_hold_clear",
+    "test_ten_simultaneous_calls_after_idle_stop_one_start",
+    "test_on_demand_daemon_survives_client_job_kill",
+    "test_cli_command_starts_idle_stopped_stack_once",
+    "test_on_demand_disabled_names_start_command",
+    "test_queued_idle_units_do_not_hold_the_stack"
+   ]
+  }
+ }
+}

@@ -308,7 +308,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: adopting hypotheses without evidence.
 
 ### WP-17 Scorecard and gate
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-12, WP-14, WP-15, WP-16
 Flags: serial

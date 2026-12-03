@@ -265,3 +265,10 @@ execution_max_turns = 30                  # agent turns per execution run
 run_timeout_seconds = 600                 # hard wall clock per provider run (the cycle budget may cut it shorter)
 diagnose_timeout_seconds = 20             # `claude --version` / `claude auth status` timeout (one attempt each, SPEC 2.1)
 cancel_poll_seconds = 0.1                 # how often a running provider run checks for cancellation
+codex_exe = ""                            # path override; "" = the Codex runtime pinned with the official SDK (openai-codex-cli-bin, locked by uv.lock)
+codex_reasoning_model = ""                # model for restricted reasoning runs; "" = the runtime's default
+codex_reasoning_effort = "low"            # reasoning effort for reasoning runs (none|minimal|low|medium|high|xhigh)
+codex_execution_model = ""                # model for execution runs; "" = the runtime's default
+codex_grantable_tools = ["read", "edit"]  # read = read-only sandbox; edit = workspace-write limited to the granted roots; commands always need a human approval
+codex_reasoning_features_off = ["shell_tool", "unified_exec", "apps", "plugins", "multi_agent", "image_generation", "browser_use", "computer_use", "goals"]  # reasoning runs: no tools at all
+codex_execution_features_off = ["apps", "plugins", "multi_agent", "image_generation", "browser_use", "computer_use", "goals"]  # execution runs: shell + file edits only, inside the sandbox and the approval gate

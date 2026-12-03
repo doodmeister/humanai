@@ -71,3 +71,39 @@ Capability matrix (`humanai.providers.claude.CAPABILITIES`):
 | Structured output | via controller | schema in the prompt + bounded repair turns (`parse_with_repair`) |
 
 Enable for service-owned runs: `[providers] enabled = ["claude"]` in `<root>\config\settings.toml`, then restart the daemon. Background model calls additionally need `[egress] autonomous_model_calls = true`. Without Claude installed/logged in the adapter is reported unavailable with the command to run, and local memory works unchanged.
+
+## Provider adapter: Codex (WP-14)
+
+Verified 2026-12-03 on Windows 11 (native) with the pinned runtime:
+
+| Item | Value |
+| --- | --- |
+| SDK | `openai-codex` 0.173.0 (Python, official, OpenAI), pinned by `uv.lock`; its low-level `CodexClient` drives `codex app-server --listen stdio://` |
+| Runtime that runs | `openai-codex-cli-bin` 0.173.0: `<venv>\Lib\site-packages\codex_cli_bin\bin\codex.exe` (native Windows x64, installed with the SDK; override: `[providers] codex_exe`) |
+| Operator's CLI | npm `codex` 0.167.0 (`%APPDATA%\npm\codex.cmd`, a `node` shim): reported by `diagnose`, not driven |
+| Auth | `codex login status` from the runtime -> "Logged in using ChatGPT" (shared `~/.codex`; only the method is kept, never a key or token file) |
+| Diagnostics | `<runtime> --version`, `<runtime> login status`, `codex --version` (one bounded attempt each) |
+
+Sources: [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk), [Codex App Server](https://learn.chatgpt.com/docs/app-server) (rechecked 2026-12-03 against the installed SDK's types and the runtime's own `app-server generate-json-schema`: `thread/start`, `thread/resume`, `turn/start`, `config/read`, `mcpServerStatus/list`, server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`, `item/tool/requestUserInput`, `mcpServer/elicitation/request`).
+
+Capability matrix (`humanai.providers.codex.CAPABILITIES`):
+
+| Capability | Claude | Codex | Codex: how |
+| --- | --- | --- | --- |
+| Reasoning (restricted) | yes | yes | read-only sandbox, empty cwd, own base instructions, shell/exec/apps/plugins/multi-agent/web search off, operator MCP servers disabled; any server request refused and any tool item fails the run |
+| Execution | yes | yes | cwd; `edit` grant -> `workspace-write` limited to the granted roots, else read-only; approval policy `untrusted`; worker MCP profile (memory tools only) |
+| Streaming events | yes | yes | App Server notifications -> `run_started`, `text_delta`, `tool_started`, `tool_result`, `approval_required`/`input_required`, `usage`, `completed`/`failed`/`cancelled`/`interrupted`; item types, turn id, sandbox, model, rollout path kept in metadata |
+| Approvals / input | yes | yes | server requests answered by the adapter: grant -> `accept`; otherwise request persisted, answered `cancel` (turn stops before the action), resumed after `humanai approve`/`reject`/expiry |
+| Cancellation / timeout | yes | yes | watcher closes the client (kills the runtime; the job kills its children) |
+| Resume | yes | yes | `thread/resume` with the thread id (same id kept); the resumed turn is told the stopped action never ran |
+| Usage | tokens + USD | tokens only | `thread/tokenUsage/updated` totals minus the thread's prior total; cached input in run meta |
+| Structured output | via controller | via controller | schema in the prompt + bounded repair turns |
+
+Grants for a delegated Codex step (`grant.tools`, a subset of `[providers] codex_grantable_tools`): `read` (commands that Codex itself parses as reads/listings/searches inside the granted roots), `edit` (file changes inside the granted roots). Every other command, network or permission request needs a human.
+
+Enable for service-owned runs: `[providers] enabled = ["codex"]` (or both; the first available one in the list is the controller's reasoner), then restart the daemon. Notes:
+
+- Service-owned threads are written to the operator's Codex history (`~/.codex/sessions`), tagged `serviceName = humanai`; Codex also loads the operator's `~/.codex/AGENTS.md` (instructions, not permissions).
+- The operator's own MCP servers are disabled per thread by name and verified before the turn starts; a server that stays active fails the run closed.
+- Codex's Windows sandbox writes as a separate sandbox account and adds its ACEs to the workspace. A workspace whose ACL grants access only via OWNER RIGHTS (e.g. made by Python 3.13 `tempfile.mkdtemp`) ends up with files the operator cannot read; use normal directories.
+- Without the runtime or a login, `diagnose` reports `unavailable` with the next step (`uv sync` / `codex login`), the daemon does not attach it, and local memory works unchanged (tested on a real daemon).

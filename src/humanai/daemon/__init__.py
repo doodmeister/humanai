@@ -171,7 +171,9 @@ class Daemon:
         from humanai.scheduler import Scheduler
         self.ledger = Ledger(self.layout.ledger)  # WP-10: tasks, leases, budgets, receipts, egress audit
         self.open_providers()
-        reasoner = self.providers["claude"].reasoner() if "claude" in self.providers else None
+        # the first enabled provider that is available reasons for the controller (`[providers] enabled` order);
+        # switching providers changes only this, never the memory, identity or goals the cycle works from
+        reasoner = next((self.providers[n].reasoner() for n in self.s.providers.enabled if n in self.providers), None)
         self.controller = Controller(self.s, self.layout, self.ledger, capture=self.capture, retrieval=self.retrieval,
                                      selfstate=self.selfstate, reasoner=reasoner)
         self.controller.providers = self.providers
@@ -199,11 +201,14 @@ class Daemon:
         self.provider_store = Store(self.layout.ledger)
         self.last_provider_reconcile = self.provider_store.reconcile()
         for name in self.s.providers.enabled:
-            if name != "claude":
-                self.provider_diag[name] = {"available": False, "detail": "no adapter in this build (WP-14: codex)"}
+            if name == "claude":
+                from humanai.providers.claude import ClaudeAdapter as A
+            elif name == "codex":
+                from humanai.providers.codex import CodexAdapter as A
+            else:
+                self.provider_diag[name] = {"available": False, "detail": f"no adapter named {name!r}"}
                 continue
-            from humanai.providers.claude import ClaudeAdapter
-            ad = ClaudeAdapter(self.s, self.layout, self.provider_store, profiles=self.profiles)
+            ad = A(self.s, self.layout, self.provider_store, profiles=self.profiles)
             dg = ad.diagnose()
             self.provider_diag[name] = asdict(dg)
             if dg.available:
@@ -398,7 +403,8 @@ class Daemon:
             "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
             "providers": {"enabled": self.s.providers.enabled, "diagnosis": self.provider_diag,
                           "active_runs": {n: a.active() for n, a in self.providers.items()},
-                          "pending_requests": len(self.provider_store.pending()) if self.provider_store else 0},
+                          "pending_requests": len(self.provider_store.pending()) if self.provider_store else 0,
+                          "reasoner": getattr(getattr(self.controller, "reasoner", None), "provider", None)},
         }
 
     def run(self) -> int:

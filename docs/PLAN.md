@@ -259,7 +259,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: Codex.
 
 ### WP-14 Codex adapter
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-13
 Owns: `src/humanai/providers/codex`, `tests/providers/codex`

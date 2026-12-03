@@ -16,6 +16,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "uvicorn>=0.54.0",
     "claude-agent-sdk>=0.2.189",
+    "openai-codex>=0.173.0",
 ]
 
 [project.scripts]

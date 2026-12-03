@@ -278,6 +278,13 @@ class ProvidersS(_S):
     run_timeout_seconds: float
     diagnose_timeout_seconds: float
     cancel_poll_seconds: float
+    codex_exe: str
+    codex_reasoning_model: str
+    codex_reasoning_effort: str
+    codex_execution_model: str
+    codex_grantable_tools: list[str]
+    codex_reasoning_features_off: list[str]
+    codex_execution_features_off: list[str]
 
 
 class Settings(_S):

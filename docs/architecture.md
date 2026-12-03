@@ -46,6 +46,7 @@ Component map derived from `docs/PLAN.md` and SPEC sections 1–3. Native only: 
 | `goals` | WP-11 | Goals, dependencies, commitments, replanning | S6, S25 |
 | `retention`, `backup` | WP-12 | Activation decay, archive with reasons and commit-time protection, raw-trace expiry, durable cursor (decisions.md #30); offline `neo4j-admin` dump backup with staging + atomic manifest + deletion ledger, isolated restore + vector rebuild | S12, S15, S24 |
 | `providers/base`, `providers/claude` | WP-13 | Adapter protocol, Claude Agent SDK adapter, approvals | S8, S11, S21 |
+| `providers/codex` | WP-14 | Codex adapter: official SDK's App Server client, grant applied to server requests, operator MCP servers disabled, approvals | S8, S10, S11, S21 |
 | `providers/codex` | WP-14 | Codex SDK adapter | S8, S10, S11, S21 |
 | `learning` | WP-15 | Outcome verification, procedures, patterns, capability estimates, narrative | S9, S10, S23 |
 | `reflection` | WP-16 | Idle reflection, initiative, dream hypotheses | S5, S7, S16 |

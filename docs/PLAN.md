@@ -308,8 +308,8 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: adopting hypotheses without evidence.
 
 ### WP-17 Scorecard and gate
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-12, WP-14, WP-15, WP-16
 Flags: serial
 Owns: `src/humanai/eval` (except fixtures), `tests/e2e`
@@ -317,6 +317,12 @@ Spec: 11, 11.1, 11.2
 Scenarios: S26, S27, S28, S29, S30; re-runs S1..S25
 Deliver: machine-readable versioned scorecard, `eval --fail-on-gate`, longitudinal scenario with two restarts, ablations, per-scenario reporting, not-run/failed/degraded/passed distinction.
 Exit: gate passes through normal native startup with default features; deliberately breaking a required component fails with the correct diagnosis; unconfigured live checks are `not_run`.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/e2e -q -m "not integration and not live"` -> 0 failed. Unit: status algebra (`passed`/`degraded`/`failed`/`not_run`; `not_run` never counts as passed; a required category that did not run fails the gate, a model-assisted one without a configured provider does not); per-category thresholds read from the versioned thresholds file with denominators; every scenario S1..S30 has a home; effective configuration diffed against shipping defaults with the gate's own overrides listed; the designed claim-vs-receipt turns (>= 15, incl. failed and pending) and personality/attention/drive cases (>= 10, enabled vs ablated) run on the production functions.
+2. `uv run pytest tests/e2e -q -m integration` -> 0 failed. S26 through `humanai eval` (subprocess, normal `install`/`start` of an isolated install copied from a source root's configuration; only paths, ports, download cache and the tools grant overridden): a healthy default configuration passes the core gate (exit 0; retrieval held-out, false memory, belief revision, claim/receipt, ablation, longitudinal continuity with two restarts, doctor --live, latency reported); a corrupted embedding model fails it (nonzero, diagnosis names `embedding`); a configuration that switches off clarification under uncertainty fails it (nonzero, diagnosis names the personality/attention category); model-assisted checks are `not_run` without `--live`; no owned process remains.
+3. `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0: core gate plus every scenario suite S1..S30 run as real-component pytest suites; each SPEC 11.2 category and each scenario reported separately with status, denominators, component versions, effective configuration and fixture/model mode; model-assisted and live-provider checks `not_run` (no `--live`).
+4. Regression: `uv run pytest tests/contracts tests/capture/test_single_door.py tests/cognition/test_guards.py tests/selfstate/test_unit.py -q` -> 0 failed.
+5. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with a "gate" check; `off` -> owned processes remaining 0.
 Non-goals: changing thresholds.
 
 ### WP-18 Inspection UI, import/export, demo

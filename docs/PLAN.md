@@ -259,14 +259,19 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: Codex.
 
 ### WP-14 Codex adapter
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-13
 Owns: `src/humanai/providers/codex`, `tests/providers/codex`
 Spec: 9 (provider adapter, Codex), 2.1
 Scenarios: S8, S10, S11, S21
 Deliver: Codex adapter on the base protocol (official SDK, App Server where approvals need it), same approval/cancellation behavior, provider-specific metadata preserved.
 Exit: same as WP-13 for Codex (including truncation, egress door and `doctor --live` checks); provider switch keeps one identity and cited context; with only one provider installed, the other is reported unavailable and local memory still works.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/providers/codex -q -m "not live"` -> 0 failed. Unit (labeled; recorded real App Server streams replayed through the SDK's own `CodexClient` reader thread, JSON-RPC router and models, only the OS process replaced): notifications normalize to run_started/text_delta/tool_started/tool_result/usage/completed/failed with thread id, usage and Codex metadata (turn id, item types) preserved; streams truncated at every byte offset plus malformed JSON lines yield `interrupted`/`failed`, never an exception or a false `completed`; command/file-change/permissions approval requests and user-input requests persist a pending request, are answered `cancel`/decline (nothing executes) and the run ends `waiting_for_*`; approve resumes the thread with exactly that action accepted; reject and expiry end the step with no side effect; reasoning runs refuse every server request and start with shell/MCP/apps disabled; depth over the cap is refused; `transmit` only via the egress door (guard); a missing binary or no login is `unavailable` with the operator's command. Integration (`test_codex_stack.py`, real daemon + native Neo4j, isolated install): with `[providers] enabled = ["codex", "claude"]` and `codex_exe` pointing at a missing file, `status` reports codex unavailable with the action, the daemon still serves memory (record + search) and the provider list shows each provider's own diagnosis.
+2. `uv run pytest tests/providers/codex -q -m live` -> 0 failed with the authenticated Codex runtime: a reasoning request through the egress door returns text with usage, a persisted thread id and no tool items; an authorized small repository task (write a file + make its test pass) is judged by the local tool executor's check receipt; a command outside the grant creates a pending request, reject -> no side effect, approve -> executed; a run cancelled mid-flight is recorded `cancelled`, a run stopped by shutdown `interrupted`, and no owned provider process remains; provider switch: one install answers the same question with the Claude reasoner, then the Codex reasoner, and both context packets carry the same identity and cite the same evidence id.
+3. Regression: `uv run pytest tests/providers/claude -q -m "not live"`, `uv run pytest tests/cognition tests/contracts -q`, `uv run pytest tests/capture/test_single_door.py tests/daemon -q`, `uv run pytest tests/mcp -q -m "not live"` -> 0 failed.
+4. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with the provider check reporting claude and codex (exe, version, auth, model reachability); `off` -> owned processes remaining 0.
 Non-goals: changes to `providers/base` (request via HANDOFF `Needs:`).
 
 ### WP-15 Learning

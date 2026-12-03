@@ -291,14 +291,20 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: neural training.
 
 ### WP-16 Reflection, initiative, dream
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-10, WP-13
 Owns: `src/humanai/reflection`, `tests/reflection`
 Spec: 7.5, 5 (dream processing), 8.1 examples 3 and 5
 Scenarios: S5 (dream), S7, S16
 Deliver: idle cycle choosing one bounded unit, reflection with schema-validated output, hypothesis records labeled and separate from episodes, insufficient-evidence path that preserves the question.
 Exit: idle reflection on seeded repeated failures records an evidence-linked hypothesis within budget with a trace showing a real operation; a dream hypothesis never appears as an observed fact or lived episode. Needs a configured reasoner; otherwise `unverified-external`.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/reflection -q -m "not integration and not live"` -> 0 failed. Unit (pure, no stores): unresolved issues = failures of one (namespace, scope, family) since its last success from >= `min_failures` independent tasks; the common condition is what every failure shares (an error signature is required; cwd/argv are context), nothing shared = insufficient evidence; unit choice: an issue before a dream, nothing eligible -> no unit, model units only when autonomous model calls are allowed, dedup keys change only with new evidence; model output is schema-validated and grounded (cited receipts/ids must be a non-empty subset of the inputs, otherwise the question is kept); dream inputs exclude hypotheses, generated summaries and reflections (no self-confirmation); a hypothesis is supported only by later tool-verified evidence not derived from it (repeated reflection is refused); queued idle units do not hold idle shutdown.
+2. `uv run pytest tests/reflection -q -m integration` -> 0 failed. Real native Neo4j (isolated install), real ledger + controller + scheduler + local tool executor, no model: three real failing runs with different errors -> the idle pass picks the issue, the background cycle runs without any model call (no egress row) and preserves the question (self_model record tagged `insufficient_evidence`, open question in the working self, receipts cited); an issue that needs a model is not submitted while autonomous model calls are off; the same evidence is not reflected on twice.
+3. `uv run pytest tests/reflection -q -m live` -> 0 failed (real `claude`, a few cents). Three real runs failing with the same error -> idle pass -> scheduler background cycle -> one evidence-linked hypothesis (attribution hypothetical, lifecycle candidate, evidence = the failure receipts, sources = their published episodes, proposed check + next step) with a ledger trace (act operation, egress row purpose `reflect_issue`, tokens and calls within the background caps, task succeeded within 120 s); a dream over published latency measurements -> a hypothetical semantic record citing them, never episodic/autobiographical, never `is_fact_about_user`, labeled hypothetical by retrieval, not queued for chapters; a later reflection citing the dream cannot support it, a later tool-verified benchmark can; an exhausted background budget stops the cycle with no hypothesis written while a foreground request is still served.
+4. Regression: `uv run pytest tests/cognition tests/contracts tests/selfstate -q`, `uv run pytest tests/learning -q -m "not integration"`, `uv run pytest tests/daemon -q` -> 0 failed.
+5. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with a "reflection" check; `off` -> owned processes remaining 0.
 Non-goals: adopting hypotheses without evidence.
 
 ### WP-17 Scorecard and gate

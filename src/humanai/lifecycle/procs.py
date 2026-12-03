@@ -161,6 +161,26 @@ class ChildJob:
             info["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             win32job.SetInformationJobObject(self.handle, win32job.JobObjectExtendedLimitInformation, info)
 
+    def adopt(self, layout: Layout, pid: int, role: str, argv0: str) -> None:
+        """Put a process another library started (the Claude Agent SDK's CLI child) into this job and the registry."""
+        if WIN:
+            import win32api
+            import win32con
+            import win32job
+            h = win32api.OpenProcess(win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, pid)
+            try:
+                win32job.AssignProcessToJobObject(self.handle, h)
+            finally:
+                win32api.CloseHandle(h)
+        registry.add(layout, registry.owned_from(psutil.Process(pid), role, argv0=argv0))
+
+    def close(self) -> None:
+        """Kill-on-close: anything still in the job (a provider CLI's tool children) dies here."""
+        if WIN and self.handle is not None:
+            import win32api
+            win32api.CloseHandle(self.handle)
+            self.handle = None
+
     def spawn(self, layout: Layout, argv: list[str], role: str = "child", **popen) -> subprocess.Popen:
         if WIN:
             import win32api

@@ -212,6 +212,8 @@ max_model_calls = 4
 max_tool_actions = 10
 cycle_seconds = 120
 cycle_tokens = 8000                       # model input + output tokens per cycle
+foreground_cycle_seconds = 900            # WP-13: SPEC 7.5's caps above are the background defaults; a foreground cycle (a user request, a delegated coding run) may take this long
+foreground_cycle_tokens = 150000          # WP-13: foreground cycle token cap (a Claude Code execution run re-reads its tool prompt every turn)
 daily_background_tokens = 32000           # background model tokens per rolling 24 h
 chars_per_token = 3.5                     # conservative prompt estimate for reservations
 
@@ -248,3 +250,18 @@ interval_minutes = 60                     # daemon runs one bounded retention ba
 [backup]                                  # WP-12 (SPEC 4): offline native dump backup and isolated restore
 dir = ""                                  # "" = <root>/backups
 admin_timeout_seconds = 900               # neo4j-admin dump/load timeout
+
+[providers]                               # WP-13/14 (SPEC 9): provider adapters for service-owned runs
+enabled = []                              # providers explicitly enabled for service-owned model calls, e.g. ["claude"]; empty = none (SPEC 7.5)
+claude_exe = ""                           # path override; "" = discover the native `claude` on PATH (the SDK's bundled copy is not used)
+claude_reasoning_model = "haiku"          # model for restricted reasoning runs (no tools); "" = the CLI's default
+claude_execution_model = ""               # model for execution runs; "" = the CLI's default
+claude_grantable_tools = ["Read", "Glob", "Grep", "Edit", "Write", "MultiEdit"]  # tools a run's grant may pre-approve; anything else needs a human approval
+worker_denied_tools = ["mcp__humanai__cognition_request", "mcp__humanai__cognition_cancel"]  # recursion guard: a delegated worker cannot start orchestrator jobs
+max_delegation_depth = 1                  # SPEC 9: service -> worker; a worker cannot delegate again
+approval_expiry_minutes = 15              # SPEC 9: pending approval/input requests expire (= reject) after this
+reasoning_max_turns = 1                   # a reasoning run is a single model turn
+execution_max_turns = 30                  # agent turns per execution run
+run_timeout_seconds = 600                 # hard wall clock per provider run (the cycle budget may cut it shorter)
+diagnose_timeout_seconds = 20             # `claude --version` / `claude auth status` timeout (one attempt each, SPEC 2.1)
+cancel_poll_seconds = 0.1                 # how often a running provider run checks for cancellation

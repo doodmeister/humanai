@@ -325,10 +325,6 @@ def g_count(ctx: Ctx) -> int:
                                       database_=g.database).records[0][0]
 
 
-def _not_built(what: str, packet: str) -> Callable[[Ctx], Result]:
-    return lambda ctx: (WARN, f"{what}: not built yet ({packet})")
-
-
 @check("embedding + vector index health", live=True)
 def _live_vector(ctx: Ctx) -> Result:
     h = _api(ctx, "GET", "/v1/health/vector")
@@ -405,7 +401,34 @@ def _live_mcp(ctx: Ctx) -> Result:
                   f"{len(h['responses'])} stdout lines all JSON-RPC")
 
 
-check("providers reachable by model id", live=True)(_not_built("provider adapters", "WP-13/WP-14"))
+@check("providers reachable by model id", live=True)
+def _live_providers(ctx: Ctx) -> Result:
+    """WP-13: the native `claude` (path, version, auth from its own diagnostics), the SDK version, what the daemon
+    attached, and one real reasoning call through the egress door with a fixed probe text (no memory content),
+    which proves the model id answers. Codex is WP-14."""
+    from humanai.cognition.egress import Budget, EgressRefused, ProviderFailed, send
+    from humanai.ledger import Ledger
+    from humanai.providers.base import Store
+    from humanai.providers.claude import SDK_VERSION, ClaudeAdapter
+    st = (_api(ctx, "GET", "/v1/status").get("providers") or {})
+    attached = "attached to the daemon" if "claude" in (st.get("enabled") or []) and         (st.get("diagnosis", {}).get("claude") or {}).get("available") else         "not enabled for service-owned runs ([providers] enabled = [\"claude\"])"
+    with _closing(Store(":memory:")) as store, _closing(Ledger(":memory:")) as led:
+        ad = ClaudeAdapter(ctx.s, ctx.layout, store)
+        dg = ad.diagnose()
+        if not dg.available:
+            return WARN, f"claude unavailable: {dg.detail}; {dg.action}; codex: adapter WP-14; local memory unaffected"
+        try:
+            reply = send(ad.reasoner(), "Reply with the single word OK.", s=ctx.s,
+                         budget=Budget(ctx.s, led, None, "foreground"), purpose="doctor:reachability", max_tokens=16)
+        except EgressRefused as e:
+            return WARN, f"claude {dg.version} at {dg.exe}, auth {dg.auth.get('authMethod')}; reachability not checked: {e}"
+        except ProviderFailed as e:
+            return FAIL, f"claude {dg.version} at {dg.exe}: model {ad.reasoner().model!r} did not answer: {e}"
+        r = reply.run
+    return PASS, (f"claude {dg.version} at {dg.exe} (auth {dg.auth.get('authMethod')}, SDK "
+                  f"{SDK_VERSION}); model {r.meta.get('model')} answered {reply.text.strip()[:20]!r} "
+                  f"(session {str(r.session_id)[:8]}, {r.usage.input_tokens}+{r.usage.output_tokens} tokens, probe text "
+                  f"only, via the egress door); {attached}; codex: adapter WP-14")
 
 
 @check("cognitive controller", live=True)

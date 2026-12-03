@@ -218,6 +218,8 @@ class BudgetS(_S):
     max_tool_actions: int
     cycle_seconds: float
     cycle_tokens: int
+    foreground_cycle_seconds: float
+    foreground_cycle_tokens: int
     daily_background_tokens: int
     chars_per_token: float
 
@@ -262,6 +264,22 @@ class BackupS(_S):
     admin_timeout_seconds: float
 
 
+class ProvidersS(_S):
+    enabled: list[str]
+    claude_exe: str
+    claude_reasoning_model: str
+    claude_execution_model: str
+    claude_grantable_tools: list[str]
+    worker_denied_tools: list[str]
+    max_delegation_depth: int
+    approval_expiry_minutes: float
+    reasoning_max_turns: int
+    execution_max_turns: int
+    run_timeout_seconds: float
+    diagnose_timeout_seconds: float
+    cancel_poll_seconds: float
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -286,6 +304,7 @@ class Settings(_S):
     goals: GoalsS
     retention: RetentionS
     backup: BackupS
+    providers: ProvidersS
 
 
 def _merge(base: dict, over: dict) -> dict:

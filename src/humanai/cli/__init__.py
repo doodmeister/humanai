@@ -35,7 +35,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("off", help="kill switch; persistent `off` state")
     o = sub.add_parser("on", help="clear `off`")
     o.add_argument("--start", action="store_true")
-    sub.add_parser("status")
+    stp = sub.add_parser("status")
+    stp.add_argument("--pending", action="store_true", help="provider approval/input requests waiting for you")
+    for name, hlp in (("approve", "approve a pending provider request (or answer an input request with --reason)"),
+                      ("reject", "reject a pending provider request; the run continues without the action")):
+        ar = sub.add_parser(name, help=hlp)
+        ar.add_argument("request_id")
+        ar.add_argument("--reason", help="rejection reason, or the answer to an input request")
     d = sub.add_parser("doctor")
     d.add_argument("--live", action="store_true")
     a = sub.add_parser("autostart", help="opt-in login startup (user-level)")
@@ -107,6 +113,10 @@ def main(argv: list[str] | None = None) -> int:
         return control.off(s, layout)
     if args.cmd == "on":
         return control.on(s, layout, args.start)
+    if args.cmd == "status" and args.pending:
+        return _pending(s, layout)
+    if args.cmd in ("approve", "reject"):
+        return _client(s, layout, "POST", f"/v1/requests/{args.request_id}/{args.cmd}", {"reason": args.reason})
     if args.cmd == "status":
         rc = control.status(s, layout)
         _daemon_status(s, layout)
@@ -180,6 +190,20 @@ def _client(s, layout, method: str, path: str, body: dict | None = None, timeout
         print(json.dumps(e.body, ensure_ascii=False))
         return 1
     print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _pending(s, layout) -> int:
+    """Never starts the stack (like `status`): a stopped daemon has nothing executing."""
+    from humanai.daemon.client import ApiCallError, DaemonDown, call, cli_token
+    try:
+        out = call(layout, "GET", "/v1/requests", token=cli_token(s, layout), timeout=s.daemon.client_timeout_seconds)
+    except (DaemonDown, ApiCallError) as e:
+        print(f"daemon: {e}")
+        return 3
+    for r in out["pending"]:
+        print(f"{r['id']}  {r['kind']:8} {r['target']}  task {r['task_id']}  expires {r['expires_at']}")
+    print(f"{len(out['pending'])} pending; `humanai approve <id>` / `humanai reject <id> [--reason ...]`")
     return 0
 
 

@@ -26,10 +26,15 @@ class BudgetExceeded(Exception):
         self.what = what
 
 
+class ProviderFailed(Exception):
+    """The provider run ended without a usable result (failed, interrupted, cancelled); detail in the message."""
+
+
 @dataclass
 class Reply:
     text: str
     usage: Usage | None = None  # None = the provider did not report usage
+    run: object = None  # the adapter's RunResult (session id, state, events), when the reasoner is a provider run
 
 
 class Reasoner(Protocol):
@@ -57,8 +62,9 @@ class Budget:
 
     def __post_init__(self):
         b = self.s.budget
-        self.max_tokens = min(self.max_tokens or b.cycle_tokens, b.cycle_tokens)
-        self.max_seconds = min(self.max_seconds or b.cycle_seconds, b.cycle_seconds)
+        tok, sec = (b.cycle_tokens, b.cycle_seconds) if self.origin == "background" else             (b.foreground_cycle_tokens, b.foreground_cycle_seconds)  # SPEC 7.5's defaults are the background caps
+        self.max_tokens = min(self.max_tokens or tok, tok)
+        self.max_seconds = min(self.max_seconds or sec, sec)
         self.started = self.clock()
 
     def elapsed(self) -> float:

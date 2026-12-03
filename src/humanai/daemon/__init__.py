@@ -133,6 +133,9 @@ class Daemon:
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
         self.ledger = self.controller = self.scheduler = self.goals = self.retention = None
+        self.provider_store = None
+        self.providers: dict = {}  # WP-13: enabled, available adapters by name
+        self.provider_diag: dict = {}
         self.last_reconcile: dict = {}
         self.last_background: dict = {}
         self.vector_generation = ""
@@ -167,8 +170,11 @@ class Daemon:
         from humanai.ledger import Ledger
         from humanai.scheduler import Scheduler
         self.ledger = Ledger(self.layout.ledger)  # WP-10: tasks, leases, budgets, receipts, egress audit
+        self.open_providers()
+        reasoner = self.providers["claude"].reasoner() if "claude" in self.providers else None
         self.controller = Controller(self.s, self.layout, self.ledger, capture=self.capture, retrieval=self.retrieval,
-                                     selfstate=self.selfstate, reasoner=None)  # reasoner: provider adapters (WP-13)
+                                     selfstate=self.selfstate, reasoner=reasoner)
+        self.controller.providers = self.providers
         self.scheduler = Scheduler(self.s, self.ledger, self.controller, hold_reason=self._sched_hold,
                                    selfstate=self.selfstate, clock=self.clock)
         self.holds.update(self.scheduler.holds())
@@ -184,7 +190,42 @@ class Daemon:
         self.last_reconcile = self.scheduler.startup()  # tasks cut off by a crash/kill; pending publications
         self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
 
+    def open_providers(self) -> None:
+        """WP-13: provider runs/requests store (runs left active by a kill are interrupted) and the explicitly
+        enabled adapters whose CLI is installed and authenticated; others are reported, never silently switched."""
+        from dataclasses import asdict
+
+        from humanai.providers.base import Store
+        self.provider_store = Store(self.layout.ledger)
+        self.last_provider_reconcile = self.provider_store.reconcile()
+        for name in self.s.providers.enabled:
+            if name != "claude":
+                self.provider_diag[name] = {"available": False, "detail": "no adapter in this build (WP-14: codex)"}
+                continue
+            from humanai.providers.claude import ClaudeAdapter
+            ad = ClaudeAdapter(self.s, self.layout, self.provider_store, profiles=self.profiles)
+            dg = ad.diagnose()
+            self.provider_diag[name] = asdict(dg)
+            if dg.available:
+                self.providers[name] = ad
+
+    def provider_tick(self) -> None:
+        """Expired approval/input requests are rejects: their tasks resume without the action."""
+        for r in self.provider_store.expire_due():
+            if r and r["task_id"]:
+                self.resume_task(r["task_id"])
+
+    def resume_task(self, task_id: str) -> bool:
+        """A waiting task whose request was decided goes back to the queue; a foreground one runs now."""
+        if not self.ledger.wake(task_id):
+            return False
+        if self.ledger.get(task_id)["origin"] == "foreground" and not self.scheduler.stopping:
+            self.scheduler.run_foreground(task_id, wait=0)
+        return True
+
     def close_services(self) -> None:
+        if self.provider_store:
+            self.provider_store.close()
         if self.ledger:
             self.ledger.close()
         if self.retrieval:
@@ -269,6 +310,10 @@ class Daemon:
             except Exception as e:
                 self.goals.last = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             try:
+                await asyncio.to_thread(self.provider_tick)  # approval/input expiry (= reject); no model
+            except Exception as e:
+                self.provider_diag["tick_error"] = f"{type(e).__name__}: {e}"
+            try:
                 await asyncio.to_thread(self.scheduler.tick)  # cheap eligibility check; never counts as activity
             except Exception as e:
                 self.scheduler.last_check = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
@@ -295,6 +340,8 @@ class Daemon:
 
     def finish(self, deadline: float) -> None:
         """Drain (bounded), record what was interrupted, close stores; on idle also stop the owned Neo4j."""
+        for ad in self.providers.values():  # active provider runs stop now and are recorded interrupted
+            ad.shutdown()
         workers = self.scheduler.stop(deadline) if self.scheduler else []  # cancels running cycles first
         left = self.work.drain(deadline)
         reason = self.exit_reason or "signal"
@@ -349,6 +396,9 @@ class Daemon:
             "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
             "goals": self.goals.summary() if self.goals else None,
             "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
+            "providers": {"enabled": self.s.providers.enabled, "diagnosis": self.provider_diag,
+                          "active_runs": {n: a.active() for n, a in self.providers.items()},
+                          "pending_requests": len(self.provider_store.pending()) if self.provider_store else 0},
         }
 
     def run(self) -> int:

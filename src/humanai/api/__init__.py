@@ -90,6 +90,10 @@ class PinIn(BaseModel):
     pinned: bool = True
 
 
+class DecisionIn(BaseModel):
+    reason: str | None = None  # a rejection reason, or the answer to an input request
+
+
 class RetentionIn(BaseModel):
     action: str = "status"  # status | dry_run | run (a whole run, batch by batch)
     limit: int | None = None
@@ -237,6 +241,34 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
                     "committed": ack.committed, "resolution": ack.resolution}
         return await call("pin", _do)
 
+    @app.get("/v1/requests")
+    async def requests(req: Request):
+        """Pending provider approval/input requests (SPEC 9 headless approvals); human-facing (operator) only."""
+        p = profile(req, "operator")
+        rows = [r for r in d.provider_store.pending() if _task_ns(d, r) == p.namespace]
+        return {"pending": [{**d.provider_store.contract(r).model_dump(mode="json"), "task_id": r["task_id"],
+                             "tool_input": json.loads(r["tool_input"])} for r in rows]}
+
+    @app.post("/v1/requests/{request_id}/{decision}")
+    async def decide(req: Request, request_id: str, decision: str, body: DecisionIn | None = None):
+        """Approve or reject. Only an authenticated human-facing profile (operator role) may decide; an MCP caller
+        or a delegated worker never can, its own request included. The waiting task then resumes."""
+        from humanai.providers.base import RequestError
+        if decision not in ("approve", "reject"):
+            raise ApiError("not_found", "use approve or reject")
+        p = profile(req, "operator")
+        r = d.provider_store.request(request_id)
+        if r is None or _task_ns(d, r) != p.namespace:
+            raise ApiError("not_found", "no such request")
+        try:
+            out = d.provider_store.resolve(request_id, decision == "approve", by=f"{p.client_kind.value}:{p.profile_id}",
+                                           roles=p.roles, reason=body.reason if body else None)
+        except RequestError as e:
+            raise ApiError(e.code, str(e))
+        resumed = await asyncio.to_thread(d.resume_task, r["task_id"]) if r["task_id"] else False
+        return {"request": d.provider_store.contract(out).model_dump(mode="json"), "task_id": r["task_id"],
+                "task_resumed": resumed}
+
     @app.post("/v1/retention")
     async def retention(req: Request, body: RetentionIn):
         p = profile(req, "operator")
@@ -374,6 +406,11 @@ def _default_scope(p: ClientProfile, scope: Scope | None) -> tuple[Scope, list[S
     return (scope or (Scope.project if Scope.project in scopes else scopes[0])), scopes
 
 
+def _task_ns(d, r: dict) -> str | None:
+    t = d.ledger.get(r["task_id"]) if r.get("task_id") else None
+    return t["namespace"] if t else None
+
+
 def _own_task(d, p: ClientProfile, task_id) -> dict:
     t = d.ledger.get(str(task_id))
     if t is None or t["namespace"] != p.namespace:
@@ -384,6 +421,9 @@ def _own_task(d, p: ClientProfile, task_id) -> dict:
 def t_cognition_request(d, p, inp):
     from humanai.cognition import stimulus
     from humanai.contracts import StimulusKind, TaskState
+    from humanai.providers.base import WORKER_ROLE
+    if WORKER_ROLE in p.roles:  # recursion guard (SPEC 9): a delegated worker reads/writes memory only
+        raise ApiError("scope_denied", "a delegated worker cannot start another orchestrator job")
     scope, scopes = _default_scope(p, inp.scope)
     limits = inp.limits.model_dump(exclude_none=True) if inp.limits else {}
     t, _ = d.scheduler.submit(p.namespace, stimulus(StimulusKind.user_turn, p.namespace, scope, inp.objective),
@@ -395,7 +435,9 @@ def t_cognition_request(d, p, inp):
 def t_cognition_status(d, p, inp):
     from humanai.contracts import PublicationState, TaskState
     t = _own_task(d, p, inp.task_id)
+    q = d.provider_store.pending(t["id"]) if d.provider_store else []
     return CognitionStatusOut(task_id=t["id"], state=TaskState(t["state"]), publication=PublicationState(t["publication"]),
+                              pending_request=d.provider_store.contract(q[0]) if q else None,
                               act_result_ids=[a["result"].id for a in d.ledger.acts(t["id"])], summary=t["summary"])
 
 
@@ -403,6 +445,8 @@ def t_cognition_cancel(d, p, inp):
     from humanai.contracts import TaskState
     _own_task(d, p, inp.task_id)
     d.scheduler.cancel(str(inp.task_id))
+    if d.provider_store:  # a cancelled task's open requests can no longer be approved
+        d.provider_store.close_for_task(str(inp.task_id), "task cancelled")
     return CognitionCancelOut(task_id=inp.task_id, state=TaskState(d.ledger.get(str(inp.task_id))["state"]))
 
 

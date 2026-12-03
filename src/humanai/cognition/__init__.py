@@ -27,7 +27,7 @@ from humanai.settings import Layout, Settings
 
 from . import egress as _egress
 from . import tools as _tools
-from .egress import Budget, BudgetExceeded, EgressRefused, Reasoner
+from .egress import Budget, BudgetExceeded, EgressRefused, ProviderFailed, Reasoner
 
 DONE = (ActStatus.succeeded, ActStatus.skipped, ActStatus.deferred)  # a step with one of these is not re-run
 MODEL_ACTS = {ActType.respond, ActType.consolidate, ActType.reflect_on_outcome}
@@ -170,6 +170,7 @@ class Turn:
     reply: str | None = None
     questions: list[str] = field(default_factory=list)
     cancel: threading.Event = field(default_factory=threading.Event)
+    wait_state: TaskState | None = None  # waiting_for_approval / waiting_for_input when a provider run asked
 
 
 Outcome = tuple[ActResult, dict | None]  # the act result and, for a side effect, its publication intent
@@ -185,6 +186,7 @@ class Controller:
         self.cancels: dict[str, threading.Event] = {}
         self.stopping = False
         self.goals = None  # WP-11 GoalService, attached by the daemon (plan_goal)
+        self.providers: dict = {}  # WP-13 enabled provider adapters by name (delegated execution steps)
 
     # ----- one cycle -----
 
@@ -250,8 +252,9 @@ class Controller:
                 L.requeue(tid, owner, self.clock() + self.s.scheduler.defer_seconds, f"deferred: {res.detail}", True)
                 return TaskState.queued
             if res.status == ActStatus.waiting:
-                L.complete(tid, owner, TaskState.waiting, f"{res.act.value} waiting: {res.detail}")
-                return TaskState.waiting
+                st = turn.wait_state or TaskState.waiting
+                L.complete(tid, owner, st, f"{res.act.value} waiting: {res.detail}")
+                return st
             if res.status == ActStatus.failed or (crit is not None and not crit.passed):
                 return self._fail(turn, owner, res, crit)
         summary = turn.reply if turn.reply is not None else "; ".join(
@@ -298,8 +301,8 @@ class Controller:
         if steps:
             # a resumed task (preempted, deferred or retried) continues after the steps that already completed;
             # completed side effects are never repeated
-            prior = [a["result"].status for a in self.ledger.acts(turn.task["id"])]
-            done = next((i for i, st in enumerate(prior) if st not in DONE), len(prior))
+            # steps run in order and a non-done act ends the cycle, so the done acts count the completed steps
+            done = sum(a["result"].status in DONE for a in self.ledger.acts(turn.task["id"]))
             for st in steps[done:]:
                 yield self._propose(turn, ActType(st["act"]), st.get("reason") or "requested step"), st
             return
@@ -361,7 +364,7 @@ class Controller:
             return self._result(prop, ActStatus.skipped, act.value, detail="no capture service attached"), None
         try:
             return getattr(self, f"h_{act.value}")(turn, prop, args)
-        except EgressRefused as e:
+        except (EgressRefused, ProviderFailed) as e:
             return self._result(prop, ActStatus.failed, act.value, detail=str(e)), None
 
     def _view(self, turn: Turn):
@@ -554,6 +557,8 @@ class Controller:
 
     def h_execute_authorized_task(self, turn: Turn, prop, args) -> Outcome:
         """A local command inside the run's grant. The receipt and the publication intent commit together."""
+        if args.get("provider"):
+            return self._delegate(turn, prop, args)
         turn.budget.take_tool()
         grant = _tools.Grant(tuple(args.get("grant", {}).get("roots", ())), tuple(args.get("grant", {}).get("allowlist", ())))
         try:
@@ -575,6 +580,79 @@ class Controller:
         return self._result(prop, ActStatus.succeeded if ok else ActStatus.failed, f"ran {run.argv[0]} ({run.status})",
                             rc=rc, detail=detail, evidence=[rc.id],
                             cost=Cost(tokens=0, seconds=run.seconds, usd=0)), publish
+
+    def _delegate(self, turn: Turn, prop, args) -> Outcome:
+        """Orchestrator mode (SPEC 9): a bounded task delegated to an enabled provider adapter, through the egress
+        door. Its outcome is judged by the task's own check step (a tool receipt), never by the model's claim. A
+        provider request for approval/input suspends the task (`waiting_for_*`, nothing executed); after a human
+        decision (or expiry = reject) the same step resumes the provider session with exactly that action allowed
+        or denied."""
+        from humanai.contracts import RunState
+        from humanai.providers.base import DelegationRefused, RunSpec
+        name, tid = args["provider"], turn.task["id"]
+        ad = self.providers.get(name)
+        if ad is None:
+            return self._result(prop, ActStatus.failed, "delegate", detail=f"provider {name!r} is not enabled or not "
+                                "available ([providers] enabled; `humanai doctor`)"), None
+        g = args.get("grant") or {}
+        roots = tuple(g.get("roots", ()))
+        try:
+            _tools.authorize(self.s, _tools.Grant(roots, ()))
+            tools = ad.grant_tools(g.get("tools", ()))
+            if not _tools._within(_tools._norm(args["cwd"]), roots):
+                raise _tools.ToolDenied(f"working directory {args['cwd']} is not inside the granted roots")
+        except Exception as e:  # ToolDenied / GrantDenied: nothing started
+            return self._result(prop, ActStatus.failed, "delegate", detail=f"denied: {e}"), None
+        prompt, decisions, resume = args["prompt"], {}, None
+        if (d := ad.store.decision(tid)) is not None:  # resuming after a human decision (or expiry)
+            ad.store.consume(d["id"])
+            ok, resume = d["status"] == "approved", d["session_id"]
+            if d["kind"] == "input":
+                decisions[d["action_key"]] = (False, "answered by the user in the next message")
+                prompt = f"The user answered your question: {d['reason']}" if ok and d["reason"] else \
+                    "The user did not answer your question; continue without it."
+            else:
+                decisions[d["action_key"]] = (ok, "" if ok else f"Rejected by the user ({d['reason'] or d['status']});"
+                                              " do not retry this action.")
+                prompt = ("The user approved the action you requested; continue the task." if ok else
+                          "The user rejected the action you requested; continue the task without it.")
+        pl = turn.task["payload"]
+        spec = RunSpec(kind="execution", prompt=prompt, cwd=args["cwd"], roots=roots, allowed_tools=tools,
+                       model=args.get("model"), task_id=tid, namespace=turn.task["namespace"],
+                       scopes=tuple(x.value for x in turn.scopes), origin=turn.task["origin"],
+                       depth=int(pl.get("depth", 0)) + 1, parent_run_id=pl.get("parent_run_id"), resume=resume,
+                       decisions=decisions, timeout=min(args.get("timeout") or self.s.providers.run_timeout_seconds,
+                                                         max(turn.budget.remaining_seconds(), 0.001)))
+        bound = ad.bind(spec, turn.cancel,
+                        lambda: RunState.cancelled if self.ledger.cancel_requested(tid) else RunState.interrupted)
+        cap = turn.budget.max_tokens - turn.budget.tokens - _egress.estimate_tokens(self.s, prompt) - 1
+        try:
+            reply = _egress.send(bound, prompt, s=self.s, budget=turn.budget, purpose=f"execute:{name}",
+                                 source_ids=[str(turn.stim.id)], max_tokens=max(cap, 1))
+        except DelegationRefused as e:
+            return self._result(prop, ActStatus.failed, "delegate", detail=str(e)), None
+        r = reply.run
+        self.boundary("executed", tid)
+        rc = receipt(ReceiptKind.provider_run, f"{name} run {r.run_id} session {r.session_id}")
+        cost = Cost(tokens=(r.usage.input_tokens + r.usage.output_tokens) if r.usage else 0,
+                    seconds=float(r.meta.get("duration_ms") or 0) / 1000, usd=(r.usage.usd or 0) if r.usage else 0)
+        if r.request is not None:
+            q = r.request
+            turn.wait_state = TaskState.waiting_for_input if q.kind.value == "input" else TaskState.waiting_for_approval
+            return self._result(prop, ActStatus.waiting, f"{name} run {r.run_id} waiting",
+                                detail=f"{q.kind.value} request {q.id}: {q.target} (expires {q.expires_at:%H:%M:%S}Z; "
+                                       f"`humanai approve {q.id}` or `humanai reject {q.id}`); nothing executed",
+                                rc=rc, evidence=[rc.id], cost=cost), None
+        ok = r.state == RunState.completed
+        publish = {"namespace": turn.task["namespace"], "scope": turn.stim.scope.value, "receipt_id": rc.id,
+                   "source_actor": "provider",
+                   "content": f"Delegated to {name} (run {r.run_id}, session {r.session_id}) in {args['cwd']}: "
+                              f"{r.state.value}" + (f" ({r.error})" if r.error else "") + f"; reported: {r.text[:300]}"}
+        return self._result(prop, ActStatus.succeeded if ok else ActStatus.failed, f"delegated to {name} "
+                            f"({r.state.value})", rc=rc, evidence=[rc.id], cost=cost,
+                            detail=None if ok else f"{r.state.value}: {r.error}",
+                            uncertainty="the provider's report is a claim; the task's check step judges the result"
+                            ), publish
 
     # ----- publication (execution finished -> memory published), idempotent -----
 

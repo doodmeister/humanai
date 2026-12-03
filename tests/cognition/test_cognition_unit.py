@@ -74,13 +74,19 @@ def test_budget_caps_are_checked_before_the_work(env):
         b.reserve(100, "x")
     b = Budget(s, led, "t2", "foreground")
     with pytest.raises(BudgetExceeded, match="cycle tokens"):
-        b.reserve(s.budget.cycle_tokens + 1, "x")
+        b.reserve(s.budget.foreground_cycle_tokens + 1, "x")
+    with pytest.raises(BudgetExceeded, match="cycle tokens"):  # SPEC 7.5 defaults bind background cycles
+        Budget(s, led, "t2b", "background").reserve(s.budget.cycle_tokens + 1, "x")
     for _ in range(s.budget.max_tool_actions):
         b.take_tool()
     with pytest.raises(BudgetExceeded, match="tool actions"):
         b.take_tool()
     clock = Clock()
     b = Budget(s, led, "t3", "foreground", clock=clock)
+    clock.t += s.budget.foreground_cycle_seconds
+    with pytest.raises(BudgetExceeded, match="wall clock"):
+        b.take_tool()
+    b = Budget(s, led, "t4", "background", clock=clock)
     clock.t += s.budget.cycle_seconds
     with pytest.raises(BudgetExceeded, match="wall clock"):
         b.take_tool()

@@ -42,3 +42,32 @@ The token is never on the command line or in the client's config. Claude Code is
 - **Codex `exec` (headless) asks for approval of every MCP tool call** and fails it under `approval_policy = never`. To let a headless Codex use these tools, pre-approve this server only: `[mcp_servers.humanai] default_tools_approval_mode = "approve"` in `~/.codex/config.toml` (or `-c mcp_servers.humanai.default_tools_approval_mode='approve'`). Registration does not set it; that is the user's choice. Interactive Codex prompts as usual.
 - **Claude Code**: `claude mcp add-json -` (JSON on stdin) is refused when run inside a Claude Code session; registration passes the JSON as an argument. Headless `claude -p` needs `--allowedTools mcp__humanai__<tool>` (or an interactive approval).
 - MCP availability does not make a client call the tools. Paste the opt-in snippet (`src/humanai/mcp/snippet.md`) into `CLAUDE.md` / `AGENTS.md` to encourage `context_get` at task start and outcome capture at task end. Companion behavior is the host agent's; no claim is made that every interactive session is captured.
+
+## Provider adapter: Claude (WP-13)
+
+Verified 2026-12-03 on Windows 11 (native) with the installed CLI:
+
+| Item | Value |
+| --- | --- |
+| Executable | `%USERPROFILE%\.local\bin\claude.exe` (override: `[providers] claude_exe`) |
+| CLI version | 2.1.335 (the SDK bundles 2.1.332; the adapter passes the native path, so the native CLI is what runs) |
+| SDK | `claude-agent-sdk` 0.2.189 (Python, official), pinned by `uv.lock` |
+| Auth | `claude auth status` -> `loggedIn: true`, `authMethod: api_key`, `apiProvider: firstParty` (only these fields are kept) |
+| Diagnostics | `claude --version`, `claude auth status` (one bounded attempt each); never token files |
+
+Sources: [Claude Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview) (rechecked 2026-12-03 against the installed SDK's own types: `ClaudeAgentOptions`, `can_use_tool`, PreToolUse hooks, `resume`, `Transport`).
+
+Capability matrix (`humanai.providers.claude.CAPABILITIES`):
+
+| Capability | Claude | How |
+| --- | --- | --- |
+| Reasoning (restricted) | yes | `--tools ""`, 1 turn, own system prompt, no MCP, no settings, empty cwd |
+| Execution | yes | cwd + granted roots, grantable tools only, worker MCP profile for memory |
+| Streaming events | yes | SDK messages -> `run_started`, `text_delta`, `tool_started`, `tool_result`, `approval_required`/`input_required`, `usage`, `completed`/`failed`/`cancelled`/`interrupted` |
+| Approvals / input | yes | PreToolUse gate + `can_use_tool`; request persisted, run stops, resumed after a human decision (`humanai status --pending`, `approve`, `reject`) |
+| Cancellation / timeout | yes | watcher closes the client (kills the CLI tree); recorded `cancelled` / `interrupted` |
+| Resume | yes | `resume=<session id>`; Claude Code reports a new session id for the resumed run (both persisted) |
+| Usage | yes | input + cache-creation + output tokens and USD from the result; cache reads in run meta |
+| Structured output | via controller | schema in the prompt + bounded repair turns (`parse_with_repair`) |
+
+Enable for service-owned runs: `[providers] enabled = ["claude"]` in `<root>\config\settings.toml`, then restart the daemon. Background model calls additionally need `[egress] autonomous_model_calls = true`. Without Claude installed/logged in the adapter is reported unavailable with the command to run, and local memory works unchanged.

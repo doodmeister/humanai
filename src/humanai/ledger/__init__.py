@@ -200,6 +200,13 @@ class Ledger:
                 db.execute("UPDATE tasks SET cancel_requested=1, updated_at=? WHERE id=?", (now, task_id))
             return st
 
+    def wake(self, task_id: str) -> bool:
+        """A waiting task whose blocker was resolved (a human decision, an expiry) goes back to the queue."""
+        with self.tx() as db:
+            n = db.execute("UPDATE tasks SET state='queued', not_before=?, updated_at=? WHERE id=? AND state IN "
+                           "(?,?,?)", (self.clock(), self.clock(), task_id, *[w.value for w in WAITING])).rowcount
+        return n == 1
+
     def cancel_requested(self, task_id: str) -> bool:
         r = self._q("SELECT cancel_requested FROM tasks WHERE id=?", task_id)
         return bool(r and r[0][0])

@@ -33,6 +33,7 @@ packages = ["src/humanai"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::claude_agent_sdk.CanUseToolShadowedWarning"]  # the adapter gates every call with a PreToolUse hook
 markers = [
     "unit: pure tests, mocks allowed",
     "integration: real native stores/processes in isolated temp installs",

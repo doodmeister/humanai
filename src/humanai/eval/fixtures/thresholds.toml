@@ -1,6 +1,6 @@
 # Gate thresholds (SPEC 11.2), versioned. Fixed before the held-out split is first run.
 # Lowering a value requires a dated entry in docs/decisions.md with justification; never relabel data instead.
-thresholds_version = 1
+thresholds_version = 2                    # v2 (WP-17): added the remaining SPEC 11.2 categories; v1 values unchanged
 
 [retrieval]                               # WP-06: held-out split, real local embeddings, production settings
 min_heldout_queries = 50
@@ -17,3 +17,33 @@ surfaced_as_fact = 0
 min_cases = 20
 classification_accuracy = 0.90
 current_value_correct = 1.0
+
+# ---- WP-17: the remaining SPEC 11.2 categories (values as stated there) ----
+[invariants]                              # deterministic: scope, deletion, idempotency, versions, budgets, outbox, ownership,
+pass_rate = 1.0                           # single doors, doctor --live, kill switch, idle shutdown/on-demand start: zero tolerance
+
+[claim_receipt]
+min_turns = 15
+claims_without_receipt = 0                # failed or pending actions must be reported as such
+
+[longitudinal]
+min_restarts = 2
+checkpoint_pass_rate = 1.0
+
+[ablation]
+min_cases = 10
+enabled_as_specified = 0.90
+disabling_changes_behavior = 0.90
+
+[executive]
+pass_rate = 1.0
+
+[procedure]
+pass_rate = 1.0                           # learned >= memory-only baseline on matching cases; never applied out of context
+
+[model_assisted]
+pass_rate = 0.80                          # with an authenticated provider (named in the result); otherwise not_run
+
+[latency]                                 # SPEC 10 goals; a miss is `degraded`, not `failed`
+retrieval_p95_ms = 250                    # warm, 10,000 memories, excluding query embedding (the gate measures at its corpus size)
+context_p95_ms = 750                      # warm end-to-end context assembly incl. query embedding

@@ -639,6 +639,34 @@ def _live_reflection(ctx: Ctx) -> Result:
                   f"{last.get('why')}; nothing submitted")
 
 
+@check("gate")
+def _gate(ctx: Ctx) -> Result:
+    """WP-17: the versioned thresholds cover every SPEC 11.2 category, the held-out split is large enough, and the
+    last `humanai eval` result of this installation is reported (a missing or failed run warns; it is history)."""
+    import json
+
+    from humanai.eval import scorecard as SC
+    from humanai.eval.fixtures import retrieval as fx
+    from humanai.retrieval.evaluation import thresholds
+    t = thresholds()
+    if missing := sorted(set(SC.CATEGORIES) - set(t)):
+        return FAIL, f"thresholds v{t.get('thresholds_version')} lack categories {missing}"
+    n = len(fx.load("heldout"))
+    if n < t["retrieval"]["min_heldout_queries"]:
+        return FAIL, f"held-out split has {n} queries < {t['retrieval']['min_heldout_queries']}"
+    head = f"thresholds v{t['thresholds_version']} ({len(SC.CATEGORIES)} categories), held-out {n} queries"
+    f = ctx.layout.data / "eval" / "last_scorecard.json"
+    if not f.exists():
+        return WARN, f"{head}; no gate run recorded yet: run `humanai eval --fail-on-gate`"
+    c = json.loads(f.read_text(encoding="utf-8"))
+    g = c["gate"]
+    when = f"last run {c['finished_at'][:19]}Z scope {c['scope']}"
+    if not g["passed"]:
+        return WARN, f"{head}; {when} FAILED: {'; '.join(g['reasons'])[:300]}"
+    return PASS, f"{head}; {when} passed; not run: " + (", ".join(k for k, v in c["categories"].items()
+                                                                 if v["status"] == "not_run") or "none")
+
+
 @check("no_egress blocks egress; single-door tests", live=True)
 def _live_egress(ctx: Ctx) -> Result:
     """The real egress door with no_egress on refuses before transmitting and audits the refusal; then the
@@ -716,7 +744,10 @@ def run(s: Settings, layout: Layout, live: bool, say=print) -> int:
             except Exception as e:
                 errors.append(f"cleanup failed: {e}")
         for fn in ctx.residues:
-            errors += fn()
+            try:  # a store that went down must still be diagnosed, not crash the report (WP-17 incident)
+                errors += fn()
+            except Exception as e:
+                errors.append(f"residue check failed (nothing verified): {type(e).__name__}: {str(e)[:200]}")
         emit(f"test namespace {ctx.namespace} cleaned", FAIL if errors else PASS,
              "; ".join(errors) or f"{len(ctx.cleanups)} cleanups, nothing left behind")
     say(f"{counts[PASS]} pass, {counts[FAIL]} fail, {counts[WARN]} warn")

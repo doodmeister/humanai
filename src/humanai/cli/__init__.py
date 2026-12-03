@@ -86,8 +86,18 @@ def main(argv: list[str] | None = None) -> int:
         r = sub.add_parser(name, help=hlp)
         r.add_argument("client", choices=["claude_code", "codex"])
         r.add_argument("--exe", help="path override for the client executable")
+    ev = sub.add_parser("eval", help="shipping-configuration regression gate and scorecard (SPEC 11.1)")
+    ev.add_argument("--fail-on-gate", action="store_true", help="exit nonzero when a required category fails or did not run")
+    ev.add_argument("--live", action="store_true", help="also run live-provider checks (paid; needs an authenticated provider)")
+    ev.add_argument("--scope", choices=["all", "core", "suites"], default="all")
+    ev.add_argument("--out", type=Path, help="scorecard JSON path (default: <work>/scorecard.json)")
+    ev.add_argument("--work", type=Path, help="work directory for the isolated install (default: a new temp dir)")
     args = ap.parse_args(argv)
 
+    if args.cmd == "eval":  # builds its own isolated install from this root's configuration
+        from humanai.eval.gate import run as gate
+        code, _ = gate(args.root, scope=args.scope, live=args.live, out=args.out, work=args.work)
+        return code if args.fail_on_gate else 0
     s, layout = load(args.root)
     if args.cmd == "install":
         layout.ensure()

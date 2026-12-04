@@ -341,8 +341,10 @@ def test_cycles_feed_measured_load_into_the_working_self(env):
     ss = SelfState(s, layout)
     t = task(led, steps=[{"act": "respond"}])
     Controller(with_(s, "egress", no_egress=True), layout, led, reasoner=Scripted(), selfstate=ss).run(t, OWNER)
-    assert ss.state.appraisal.load == pytest.approx(1.0)  # 1 of 1 recent tasks failed
+    # load decays toward 0 (30-min half-life) between the measurement and this read; 0.01 is ~26 s of decay,
+    # far from the 0.5 step between 1-of-1 and 1-of-2, so slow machines pass and a wrong fraction still fails
+    assert ss.state.appraisal.load == pytest.approx(1.0, abs=0.01)  # 1 of 1 recent tasks failed
     assert any(c.evidence_id == t["id"] and "load" in c.change for c in ss.state.trace)
     t = task(led, steps=[{"act": "clarify"}])
     Controller(s, layout, led, selfstate=ss).run(t, OWNER)
-    assert ss.state.appraisal.load == pytest.approx(0.5)  # 1 of 2
+    assert ss.state.appraisal.load == pytest.approx(0.5, abs=0.01)  # 1 of 2

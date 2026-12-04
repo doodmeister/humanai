@@ -195,3 +195,11 @@ Decided: see decisions.md #43.
 Open: `tests/cognition/test_cognition_unit.py` timing-dependent assertion passed this run but was reported failing 3/3 by Codex. CLI chat null reply. Larger-corpus recall gate.
 Needs: none
 Next: Make the cognition load test's assertion independent of wall-clock decay.
+
+## 2026-12-04 claude-code incident fix (WP-10 test) verified
+Did: `tests/cognition/test_cognition_unit.py::test_cycles_feed_measured_load_into_the_working_self` load assertions now use `abs=0.01` (allowing for designed decay), so slow machines no longer fail it. Test-only change.
+Evidence: reproduced with a 1 s/read SelfState clock -> "Obtained: 0.9996175167646197 Expected: 1.0 ± 1.0e-06"; same clock after the fix -> 1 passed; `uv run pytest -m "not integration and not live" -q` -> 212 passed, 129 deselected. doctor --live not re-run (no shared code, contract, prompt or settings change; last run 32 pass, 0 fail, 0 warn).
+Decided: see decisions.md #44.
+Open: CLI `humanai chat` returns a null reply (calls the context-only endpoint; UI uses cognition_request). Larger-corpus recall gate (recall@5 0.741 at 10k, 0.690 at 100k).
+Needs: none
+Next: Decide CLI chat: route it through cognition_request when a provider is configured, or document it as context-only.

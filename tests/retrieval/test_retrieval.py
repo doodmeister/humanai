@@ -1,6 +1,7 @@
 """WP-06 behavior (SPEC 6; S3, S17, S1/S2 pieces): scope isolation incl. graph expansion, injected instructions,
 token-budgeted packet, conflicts, history, attribution labels, caches, degraded vector store. Real stores only.
 """
+import threading
 import uuid
 from datetime import datetime, timezone
 
@@ -148,6 +149,34 @@ def test_cache_and_invalidation(env):
     before = len(env.svc._qvec)
     env.svc.search(Query("When does the   BACKUP run?", View(n, ("project",))))  # normalized: same cache entry
     assert len(env.svc._qvec) == before
+
+
+def test_inflight_context_build_does_not_recache_after_deletion(env, monkeypatch):
+    """A deletion that lands while a packet is being built must not be undone by that build's cache write."""
+    n = ns()
+    a = remember(env, n, "The staging cluster restarts every Sunday at 4 am.")
+    q = Query("when does the staging cluster restart?", View(n, ("project",)), event_id="turn-race")
+    read, release = threading.Event(), threading.Event()
+    real_search = env.svc.search
+
+    def paused_search(query):
+        res = real_search(query)  # the build has read the memory...
+        read.set()
+        assert release.wait(30)  # ...and stalls here while the deletion commits
+        return res
+
+    monkeypatch.setattr(env.svc, "search", paused_search)
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("pkt", env.svc.context(q)))
+    t.start()
+    assert read.wait(60)
+    assert env.cap.delete(n, a.memory_id, uuid.uuid4().hex).committed
+    release.set()
+    t.join(60)
+    assert a.memory_id in [str(i.memory_id) for i in out["pkt"].items]  # the in-flight answer predates the delete
+    monkeypatch.setattr(env.svc, "search", real_search)
+    again = env.svc.context(q)  # same foreground event, after the deletion
+    assert a.memory_id not in [str(i.memory_id) for i in again.items]
 
 
 def test_degraded_vector_store_reports_lexical_only(env, tmp_path):

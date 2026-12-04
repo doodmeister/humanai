@@ -16,7 +16,7 @@ import re
 import statistics
 import threading
 import time
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -120,6 +120,7 @@ class RetrievalService:
         self._qvec: OrderedDict[tuple[str, str], object] = OrderedDict()
         self._packets: OrderedDict[tuple, tuple[ContextGetOut, frozenset[str]]] = OrderedDict()
         self._lock = threading.Lock()
+        self._gen: Counter[str] = Counter()  # per-namespace invalidation count: in-flight builds compare it
         self.cache_hits = 0
         self._stages: dict[str, deque[float]] = {k: deque(maxlen=self.r.latency_window) for k in STAGES}
         if capture is not None:
@@ -161,6 +162,7 @@ class RetrievalService:
     def invalidate(self, namespace: str, memory_id: str) -> None:
         """Capture hook (revision/deletion): drop every packet that could include the namespace."""
         with self._lock:
+            self._gen[namespace] += 1
             for k in [k for k, (_, nss) in self._packets.items() if namespace in nss]:
                 del self._packets[k]
 
@@ -322,8 +324,10 @@ class RetrievalService:
 
     def _context(self, q: Query) -> ContextGetOut:
         key = (q.event_id, q.view, q.text, q.mode, q.kinds, q.time_range, q.lifecycles, q.task, q.token_budget)
+        nss = frozenset(ns for ns, _ in q.view.groups())
         if q.event_id:
             with self._lock:
+                gen0 = [self._gen[ns] for ns in nss]
                 if key in self._packets:
                     self.cache_hits += 1
                     self._packets.move_to_end(key)
@@ -362,7 +366,9 @@ class RetrievalService:
                             token_count=used, degraded=res.degraded)
         if q.event_id:
             with self._lock:
-                self._packets[key] = (out, frozenset(ns for ns, _ in q.view.groups()))
+                if [self._gen[ns] for ns in nss] != gen0:
+                    return out  # invalidated mid-build: serve this answer once, never cache it
+                self._packets[key] = (out, nss)
                 while len(self._packets) > self.r.packet_cache_size:
                     self._packets.popitem(last=False)
         return out

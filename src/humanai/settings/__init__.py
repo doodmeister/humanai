@@ -107,6 +107,7 @@ class EmbeddingS(_S):
 
 class VectorS(_S):
     ann_min_rows: int
+    compact_min_fragments: int
     ann_rows_per_partition: int
     ann_num_sub_vectors: int
     nprobes: int
@@ -143,6 +144,7 @@ class RetrievalS(_S):
     workers: int
     query_cache_size: int
     packet_cache_size: int
+    latency_window: int
 
 
 class DaemonS(_S):

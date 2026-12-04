@@ -406,6 +406,7 @@ class Daemon:
             "last_background": self.last_background, "subscribers": len(self.subscribers),
             "cpu_percent": p.cpu_percent(interval=None), "rss_mb": round(p.memory_info().rss / 2**20, 1),
             "packet_cache_hits": getattr(self.retrieval, "cache_hits", 0),
+            "latency": self.retrieval.stage_latency() if self.retrieval else None,
             "self": self.selfstate.summary() if self.selfstate else None,
             "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
             "goals": self.goals.summary() if self.goals else None,

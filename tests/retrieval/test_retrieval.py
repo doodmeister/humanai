@@ -175,3 +175,28 @@ def test_due_commitment_reserves_space(env):
         remember(env, n, f"Unrelated note {j} about the garden and tomatoes.")
     pkt = env.svc.context(Query("tomatoes in the garden", View(n, ("project",))))
     assert str(pkt.items[0].memory_id) == c.memory_id and pkt.items[0].reason == "commitment due"
+
+
+def test_stage_latency_is_reported(env):
+    """SPEC 10 (WP-19 audit finding, decisions.md #39): per-stage p50/p95 latency, bounded window, no content."""
+    n = ns()
+    remember(env, n, "The Kestrel build server compiles the Orion backend.", entities=["Kestrel"])
+    remember(env, n, "Kestrel is rebooted every Sunday night.", entities=["Kestrel"])
+    view = View(n, ("project",))
+    count = lambda stage: env.svc.stage_latency()[stage].get("n", 0)  # noqa: E731 (the service is session-shared)
+    before = {k: count(k) for k in ("context", "query_embedding")}
+    texts = [f"which machine builds Orion? ({uuid.uuid4().hex[:6]})", "when is Kestrel restarted, really?", "Kestrel"]
+    for text in texts:
+        env.svc.context(Query(text, view))
+    lat = env.svc.stage_latency()
+    assert set(lat) == {"query_embedding", "dense", "lexical", "graph", "search", "context"}  # numbers only
+    for stage in lat:
+        assert lat[stage]["n"] >= 1 and 0 <= lat[stage]["p50_ms"] <= lat[stage]["p95_ms"], (stage, lat)
+    window = env.s.retrieval.latency_window
+    assert lat["context"]["n"] == min(window, before["context"] + 3)
+    emb = count("query_embedding")
+    env.svc.context(Query(texts[0], view))
+    assert count("query_embedding") == emb  # cached embedding: not timed as an embedding again
+    for _ in range(window + 5):
+        env.svc.search(Query("Kestrel", view, mode="lexical"))
+    assert count("lexical") == window

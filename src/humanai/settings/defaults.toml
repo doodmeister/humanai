@@ -87,6 +87,7 @@ files = { "onnx/model.onnx" = "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f0
 
 [vector]                                  # WP-04 embedded LanceDB (SPEC 4, 10)
 ann_min_rows = 20000                      # below this, search is exact (flat scan, cheap at this size) and reported as such
+compact_min_fragments = 32                # exact regime: maintenance compacts once writes left more fragments than this (decisions.md #39)
 ann_rows_per_partition = 1024             # IVF partitions = max(1, rows // this): ~20 at 20k, ~100 at 100k
 ann_num_sub_vectors = 48                  # PQ sub-vectors; must divide the embedding dimension
 nprobes = 8                               # IVF partitions probed per query (capped at the partition count; reported as probed_fraction)
@@ -121,6 +122,7 @@ max_goals = 5
 workers = 4                               # bounded thread pool for blocking native calls (ONNX, LanceDB, Bolt)
 query_cache_size = 1024                   # query embeddings keyed by normalized text + model version
 packet_cache_size = 256                   # context packets keyed by foreground event; evicted on revision/deletion
+latency_window = 512                      # SPEC 10: last N timings per retrieval stage for status p50/p95 (numbers only)
 
 [daemon]                                  # WP-07 (SPEC 3, 3.1, 3.3): one daemon owns vector handles and workers
 host = "127.0.0.1"                        # loopback only; anything else is refused at startup

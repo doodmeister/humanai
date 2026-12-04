@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import math
 import re
+import statistics
 import threading
-from collections import OrderedDict
+import time
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -41,6 +43,7 @@ was we were what when where which while who whom whose why will with would you y
 s t ll re ve d m o y also get got still right currently anymore ever okay ok please
 """.split())
 MODES = ("dense", "lexical", "hybrid")
+STAGES = ("query_embedding", "dense", "lexical", "graph", "search", "context")  # status `latency` (SPEC 10)
 
 
 @dataclass(frozen=True)
@@ -118,11 +121,25 @@ class RetrievalService:
         self._packets: OrderedDict[tuple, tuple[ContextGetOut, frozenset[str]]] = OrderedDict()
         self._lock = threading.Lock()
         self.cache_hits = 0
+        self._stages: dict[str, deque[float]] = {k: deque(maxlen=self.r.latency_window) for k in STAGES}
         if capture is not None:
             capture.invalidators.append(self.invalidate)
 
     def close(self) -> None:
         self.pool.shutdown(wait=True)
+
+    # ---------- per-stage latency (SPEC 10): bounded windows of numbers, no query text ----------
+
+    def _timed(self, stage: str, t0: float) -> None:
+        self._stages[stage].append((time.perf_counter() - t0) * 1000)
+
+    def stage_latency(self) -> dict[str, dict]:
+        out = {}
+        for k, q in self._stages.items():
+            xs = sorted(q)
+            pct = (lambda p: xs[0] if len(xs) == 1 else statistics.quantiles(xs, n=100, method="inclusive")[p - 1])
+            out[k] = {"n": len(xs), "p50_ms": round(pct(50), 2), "p95_ms": round(pct(95), 2)} if xs else {"n": 0}
+        return out
 
     # ---------- caches ----------
 
@@ -132,7 +149,9 @@ class RetrievalService:
             if key in self._qvec:
                 self._qvec.move_to_end(key)
                 return self._qvec[key]
+        t0 = time.perf_counter()
         vec = self.embedder.embed([text], query=True)[0]
+        self._timed("query_embedding", t0)
         with self._lock:
             self._qvec[key] = vec
             while len(self._qvec) > self.r.query_cache_size:
@@ -149,6 +168,7 @@ class RetrievalService:
 
     def _dense(self, q: Query, text: str, lifecycles: list[str]) -> tuple[list[tuple[MemoryRecord, float]], dict]:
         vec = self._embed_query(text)
+        t0 = time.perf_counter()
         found, info = [], {"mode": "exact", "rejected": 0}
         for ns, scopes in q.view.groups():
             res = self.index.search(vec, ns, scopes, self.r.dense_k,
@@ -159,16 +179,26 @@ class RetrievalService:
             info["rejected"] += len(v.rejected)
             found += [(rec, c.score) for c, rec in v.accepted]
         found.sort(key=lambda x: -x[1])
+        self._timed("dense", t0)
         return found[:self.r.dense_k], info
 
     def _lexical(self, q: Query, lifecycles: list[str]) -> list[tuple[MemoryRecord, float]]:
+        t0 = time.perf_counter()
         terms = [w for w in WORD_RE.findall(q.text.lower()) if w not in STOPWORDS]
         got = self.store.fulltext(q.view.pairs(), terms, lifecycles, self.r.lexical_k)
+        self._timed("lexical", t0)
         return [(r, s) for r, s in got if not q.kinds or r.kind in q.kinds]
 
     # ---------- search ----------
 
     def search(self, q: Query) -> Result:
+        t0 = time.perf_counter()
+        try:
+            return self._search(q)
+        finally:
+            self._timed("search", t0)
+
+    def _search(self, q: Query) -> Result:
         if q.mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         history = q.lifecycles is None and bool(HISTORY_RE.search(q.text))
@@ -216,7 +246,9 @@ class RetrievalService:
                 h.score += weights[name] / (self.r.rrf_k + rank + 1)
                 h.reasons.append(f"{name} #{rank + 1} ({raw:.3f})")
         seeds = [k for k, _ in sorted(fused.items(), key=lambda kv: -kv[1].score)[:self.r.graph_seeds]]
+        tg = time.perf_counter()
         expanded = self.store.neighbors(q.view.pairs(), seeds, self.r.graph_hops, lifecycles, self.r.graph_max)
+        self._timed("graph", tg)
         seed_rank = {sid: i for i, sid in enumerate(seeds)}
         expanded = sorted([(r, why) for r, why in expanded if q.view.allows(r) and self._in_time(q, r)
                            and (not q.kinds or r.kind in q.kinds)],  # recheck after expansion
@@ -282,6 +314,13 @@ class RetrievalService:
         return max(1, math.ceil(len(text) / self.r.chars_per_token))
 
     def context(self, q: Query) -> ContextGetOut:
+        t0 = time.perf_counter()
+        try:
+            return self._context(q)
+        finally:
+            self._timed("context", t0)
+
+    def _context(self, q: Query) -> ContextGetOut:
         key = (q.event_id, q.view, q.text, q.mode, q.kinds, q.time_range, q.lifecycles, q.task, q.token_budget)
         if q.event_id:
             with self._lock:

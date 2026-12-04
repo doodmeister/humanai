@@ -237,7 +237,11 @@ class VectorIndex:
         has_index, unindexed = self._index_state()
         if not has_index:
             if rows < self.s.vector.ann_min_rows:
-                return f"exact: {rows} rows < ann_min_rows {self.s.vector.ann_min_rows}"
+                msg = f"exact: {rows} rows < ann_min_rows {self.s.vector.ann_min_rows}"
+                if (frags := self.fragments()) > self.s.vector.compact_min_fragments:
+                    t.optimize()  # every write appends a fragment; a flat scan pays per fragment
+                    msg += f"; compacted {frags} fragments"
+                return msg
             from lancedb.index import IvfPq
             parts = max(1, rows // self.s.vector.ann_rows_per_partition)
             t.create_index("vector", replace=True,  # new API: column first, then config (status.md R3)
@@ -250,6 +254,9 @@ class VectorIndex:
             t.optimize()
             return f"optimized: {unindexed} unindexed rows folded in"
         return "ann index current"
+
+    def fragments(self) -> int:
+        return int(self._t().stats()["fragment_stats"]["num_fragments"])
 
     def health(self) -> Health:
         if self.table is None:

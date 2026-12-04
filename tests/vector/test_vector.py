@@ -225,6 +225,53 @@ def test_ann_mode_recall_and_rows_before_refresh(env, tmp_path):
     assert i.search(nv[3], "ann", ["user"], 1).unindexed_rows == 0
 
 
+def test_exact_regime_compacts_one_fragment_per_write(env, tmp_path):
+    """Incident (WP-19 perf, decisions.md): each capture appends a LanceDB fragment; below ann_min_rows maintain()
+    never compacted, so exact search paid per-fragment overhead (599 fragments at 604 rows: 32 ms vs 5 ms)."""
+    s, _, _, emb = env
+    i = VectorIndex(s, tmp_path / "frag", emb.version, emb.dim)
+    texts = [f"fragment fact {k}: the invoice job runs at {k % 24}:00" for k in range(s.vector.compact_min_fragments + 8)]
+    recs = [memory("frag", t) for t in texts]
+    vecs = emb.embed(texts)
+    from humanai.vector import rows_for
+    for r, v in zip(recs, vecs):  # one write per record, like foreground captures
+        i.upsert_many([(str(r.id), 1, rows_for(r, v[None, :], [r.content], emb.version))])
+    assert i.fragments() > s.vector.compact_min_fragments
+    msg = i.maintain()
+    assert msg.startswith("exact:") and "compacted" in msg, msg
+    assert i.fragments() == 1
+    hit = i.search(vecs[5], "frag", ["user"], 1)
+    assert hit.mode == "exact" and hit.candidates[0].record_id == str(recs[5].id)
+    assert "compacted" not in i.maintain()  # nothing to do the second time
+
+
+def test_projector_skips_records_already_indexed_at_their_version(env):
+    """Incident (WP-19 perf, decisions.md #39): a foreground capture indexes its record at once, and its outbox event
+    then made the projector embed the same record again before the version guard dropped the result (idle CPU)."""
+    s, _, store, emb = env
+    drain(env)
+    n = ns()
+    done = [memory(n, f"already indexed fact {k}: the archive job runs nightly") for k in range(5)]
+    fresh = memory(n, "a fact that only the projector will index")
+    for r in [*done, fresh]:
+        store.create_memory(r)
+    i = idx(env)
+    i.upsert_many([(str(r.id), r.record_version, build_rows(s, r, emb)) for r in done])
+    calls = []
+
+    class Spy:
+        version, dim = emb.version, emb.dim
+
+        def embed(self, texts, query=False):
+            calls.append(list(texts))
+            return emb.embed(texts, query)
+
+    st = project_once(s, store, i, Spy())
+    assert not st.failed and st.unchanged == 5 and st.written == 1, st
+    assert calls == [[fresh.content]], calls
+    assert store.outbox_pending_count() == 0
+
+
 def test_reindex_validates_then_switches(env, root):
     s, layout, store, emb = env
     drain(env)

@@ -66,11 +66,15 @@ def project_once(s: Settings, store: GraphStore, index: VectorIndex, embedder,
         upserts, deletes, done = [], [], []
         for ns, rids in by_ns.items():
             canon = store.get_memories(ns, ALL_SCOPES, rids)  # latest canonical state, whatever the event said
+            # foreground captures index at once: do not embed again what is already indexed at this version
+            have = index.indexed_versions([r for r in rids if r in canon])
             for rid in rids:
                 rec = canon.get(rid)
                 try:
                     if rec is None:
                         deletes.append(rid)
+                    elif have.get(str(rec.id), 0) >= rec.record_version:
+                        st.unchanged += 1
                     else:
                         parts, cut = _parts(s, rec)
                         upserts.append((rid, rec.record_version, rows_for(rec, embedder.embed(parts), parts,
@@ -88,7 +92,7 @@ def project_once(s: Settings, store: GraphStore, index: VectorIndex, embedder,
             done = []
             result = {}
         st.written = sum(v == "written" for v in result.values())
-        st.unchanged = sum(v == "stale" for v in result.values())
+        st.unchanged += sum(v == "stale" for v in result.values())
         if after_vector_write:
             after_vector_write()
         for ns, rid in done:

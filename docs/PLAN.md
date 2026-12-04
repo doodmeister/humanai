@@ -326,14 +326,19 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: changing thresholds.
 
 ### WP-18 Inspection UI, import/export, demo
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-12
 Owns: `src/humanai/ui`, `src/humanai/importexport`, `tests/ui`
 Spec: 10 (UI), 12 (import/export, demo command)
 Scenarios: none
 Deliver: minimal server-rendered UI (conversation, memory search with correct/delete, goals/jobs, reflection history, budgets, health, pause/resume); versioned JSON export/import with dry-run and idempotency; demo command with synthetic data.
 Exit: import dry-run reports without writing; repeat import is idempotent; UI actions go through the daemon API.
+Exit commands (workspace root, Windows PowerShell):
+1. `uv run pytest tests/ui -q -m "not integration"` -> 0 failed. Unit (pure, no stores): export document contract (format/version, MemoryRecord v2, events, goals + versions, content-free tombstones, `not_included` list); import plan per record (create / update older local / unchanged / kept newer local / skipped deleted (tombstone wins, never resurrected) / conflict (id in another namespace) / invalid (contract, duplicate id, scope not allowed)) and namespace remap; the demo bundle is a valid export (correction chain, provenance event, hypothetical dream, candidate procedure, goal with history, tombstone); UI: every page escapes stored content, unauthenticated / wrong Host / cross-origin requests are refused, the `humanai.ui` package imports no store, ledger or daemon-internal module (only the daemon HTTP client).
+2. `uv run pytest tests/ui -q -m integration` -> 0 failed. Real daemon on an isolated native install: `humanai demo` = dry run then import into namespace `demo`; a `humanai import --dry-run` reports without writing (export of the target namespace unchanged, no new nodes); import -> export reproduces ids, versions, provenance, timestamps, scope, revision links and tombstones; a repeat import writes nothing (all unchanged) and the export is identical; a record deleted after import stays deleted on re-import; a real remember -> correct -> delete in another namespace exports the superseded chain and a content-free tombstone, and a dry run of it into a third namespace reports id conflicts and writes nothing; the UI server (thread) against the daemon: login key -> cookie, search, record detail with provenance + revision chain, correct, delete, pause/resume, goals/jobs, task trace, reflection/outcome history, budgets/health, each action observed through the daemon API (memory_get, status); requests without the cookie, with a foreign Host or a foreign Origin are refused; with the stack off the UI answers `disabled` and starts nothing.
+3. Regression: `uv run pytest tests/contracts tests/capture -q`, `uv run pytest tests/daemon -q`, `uv run pytest tests/retention -q -m "not integration"` -> 0 failed.
+4. `uv run humanai start; uv run humanai doctor --live; uv run humanai off` -> doctor `N pass, 0 fail, N warn` with an "import/export" check (probe namespace: remember, correct, delete -> export -> dry-run re-import reports all unchanged, nothing written); `off` -> owned processes remaining 0.
 Non-goals: graph visualization, frontend build tooling.
 
 ### WP-19 Performance, documentation, final audit

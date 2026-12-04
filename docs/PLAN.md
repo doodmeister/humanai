@@ -342,13 +342,18 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: graph visualization, frontend build tooling.
 
 ### WP-19 Performance, documentation, final audit
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: all other packets
 Flags: serial
-Owns: `README.md`, `docs/` (final pass), `docs/perf.md`
+Owns: `README.md`, `docs/` (final pass), `docs/perf.md`, `scripts/perf.py`
 Spec: 10, 13, 12
 Scenarios: S19, S22 (final clean-install replay); audits S1..S30; includes cold on-demand start time in the performance report
 Deliver: performance report (>=200 timed queries, p50/p95, machine specs, per-process RAM/CPU, disk growth); README tested from an empty workspace; final capability report mapping every SPEC requirement and scenario to evidence or an explicit unverified limitation; demo transcript with evidence IDs.
 Exit: following the README on a clean native setup reproduces the install and the gate; the audit table has no requirement without evidence or a stated limitation.
+Exit commands (Windows PowerShell):
+1. `uv run python scripts/perf.py --memories 10000 --out docs/perf.json` (workspace root) -> exit 0; isolated install through the normal `install`/`start` path, 10,000 memories written through the capture door, ANN index built, >= 200 varied timed queries after warmup: p50/p95 for dense, lexical and hybrid retrieval (excluding embedding), query embedding separately, context assembly including embedding, with recall@5/nDCG@10 of the labeled fixture queries measured inside the same 10k corpus; cold start (Neo4j ready, model load, daemon ready), idle/active CPU, peak/steady RSS of the daemon and Neo4j, disk growth; machine specs, embedding revision, Java heap/page cache, concurrency. `docs/perf.md` reports it, including any missed target with its diagnosis.
+2. Clean replay of `README.md` from a fresh clone (`git clone` of the committed tree into a new directory whose path has a space and a non-ASCII character, new empty `HUMANAI_HOME`, no shared `.venv`, model or Neo4j): bootstrap -> doctor green -> start -> remember -> search finds it -> `doctor --live` 0 fail -> uninstall the Python application (delete `.venv`) and reinstall (`uv sync`) -> start -> the memory is still found -> `eval --fail-on-gate` exit 0 -> `off` with 0 owned processes. Commands and outputs pasted in HANDOFF.
+3. `docs/audit.md` maps every SPEC requirement (sections 1-13) and S1..S30 to evidence (test/command/result) or an explicit unverified limitation; `uv run python -c` row check (below in HANDOFF) -> no row with an empty evidence/limitation cell. Demo transcript with evidence ids in `docs/demo.md`.
+4. `uv run python scripts/check_plan.py` -> OK; `uv run humanai start; uv run humanai doctor --live; uv run humanai off` (operator install) -> `N pass, 0 fail, N warn`; `off` -> owned processes remaining 0.
 Non-goals: new features.

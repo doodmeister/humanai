@@ -758,6 +758,7 @@ class Controller:
         try:
             ack = self.capture.remember(p["namespace"], st, f"{p['namespace']}:publish:{t['id']}")
         except Exception as e:  # stays pending; retried on the next pass / restart
+            logging.getLogger(__name__).warning("publication of task %s left pending", t["id"], exc_info=True)
             return {"task_id": t["id"], "publication": "pending", "detail": f"{type(e).__name__}: {e}"}
         self.boundary("published", t["id"])
         ok = ack.committed and ack.memory_id is not None

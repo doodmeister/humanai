@@ -172,6 +172,25 @@ def test_idempotency_key_replays_original_result(store):
     assert count(store, "MATCH (o:Outbox {record_id: $id}) RETURN count(o)", id=results[0].record_id) == 1
 
 
+def test_same_key_and_id_committed_between_key_check_and_write_replays(store, monkeypatch):
+    """Incident (WP-19 clean-replay gate, decisions.md #40): capture derives the record id from the event, so two
+    concurrent publications of one outcome carry the same key AND id. When the other writer commits after this
+    transaction's key check but before its existence check, the write must replay, not raise VersionConflict."""
+    n = ns()
+    rec = memory(n)
+    real, fired = GraphStore._tombstoned, []
+
+    def winner_commits_now(tx, rid):  # runs inside the loser's transaction, after its key check
+        if not fired:
+            fired.append(1)
+            store.create_memory(rec, idempotency_key="k-race")  # another session: commits first
+        return real(tx, rid)
+    monkeypatch.setattr(GraphStore, "_tombstoned", staticmethod(winner_commits_now))
+    w = store.create_memory(rec, idempotency_key="k-race")
+    assert fired and w.replayed and w.record_id == str(rec.id)
+    assert count(store, "MATCH (o:Outbox {record_id: $id}) RETURN count(o)", id=str(rec.id)) == 1
+
+
 def test_namespace_and_scope_filtering(store):
     n = ns()
     rec = memory(n, scope="project")

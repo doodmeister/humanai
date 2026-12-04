@@ -49,7 +49,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 3.1 | CPython 3.13, `src/` package, `pyproject.toml`, lockfile, uv | `.python-version` 3.13.5, `uv.lock` | R: `uv sync --frozen` from a fresh clone | verified |
 | 3.2 | Pydantic, FastAPI, typed models, small CLI | `contracts`, `api`, `cli` | `tests/contracts` (G) | verified |
 | 3.3 | Neo4j Community native with local Java; no Desktop/cloud/Enterprise | `lifecycle/neo4j.py` | R: bootstrap downloads 2026.10.2 (SHA-256), `start` -> "neo4j: ready" | verified |
-| 3.4 | Embedded LanceDB behind `VectorIndex`; actual ANN indexing | `vector` | `tests/vector` (ANN recall@10 >= 0.9 vs exact, probed fraction < 0.5) (G); P: ANN at 100k if run, else exact at 10k reported as such | verified (see P for scale) |
+| 3.4 | Embedded LanceDB behind `VectorIndex`; actual ANN indexing | `vector` | `tests/vector` (ANN recall@10 >= 0.9 vs exact, probed fraction < 0.5) (G); P: exact at 10k (reported `exact`), IVF_PQ ANN at 100k (reported `ann`), ANN top 10 = 0.961 of exact | verified |
 | 3.5 | SQLite for jobs/leases/receipts, not a belief store | `ledger` | `tests/cognition` (G, S12) | verified |
 | 3.6 | Local CPU embedding model behind one provider; MiniLM baseline vs one alternative; license/revision; one shared instance, bounded worker | `embedding` (ONNX Runtime), `[embedding.models.bge_small]` comparison | decisions #17 (comparison on the dev split); `test_embedding_provider_is_shared_normalized_and_pinned` (G); P: model load time, RSS | verified |
 | 3.7 | No LangChain/queues/Redis/K8s | `pyproject.toml` dependency list | dependency list (13 direct deps) | verified |
@@ -222,9 +222,9 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 10.2 | Expose store/embedding readiness, projection lag, failed outbox, degraded capabilities, task state, last cognitive op, budgets, provider status | `/v1/status`, `humanai status` | `tests/daemon` (G); R status output | verified |
 | 10.3 | Per-stage p50/p95 latency exposed | `RetrievalService.stage_latency` -> `/v1/status` `latency` (WP-19, decisions #39) | `tests/retrieval/test_retrieval.py::test_stage_latency_is_reported` | verified |
 | 10.4 | Bounded logs/metrics; no sensitive content in telemetry | log rotation (`log_keep_files`), 14-day log retention | `tests/retention` (G) | partial: a single run's log file is not size-capped |
-| 10.5 | Retrieval p95 <= 250 ms warm at 10k, <= 500 ms at 100k (excl. embedding); embedding separately | - | P | see P |
-| 10.6 | Context assembly p95 <= 750 ms at 10k incl. embedding and graph expansion | - | P | see P |
-| 10.7 | ANN at larger sizes; exact behavior at small sizes reported; no repeated model loading | `vector`, shared embedder | P | see P |
+| 10.5 | Retrieval p95 <= 250 ms warm at 10k, <= 500 ms at 100k (excl. embedding); embedding separately | - | P: hybrid p95 27.4 ms at 10k, 62.5 ms at 100k; query embedding p95 2.6 ms | verified (met) |
+| 10.6 | Context assembly p95 <= 750 ms at 10k incl. embedding and graph expansion | - | P: 33.2 ms at 10k (69.9 ms at 100k); over HTTP p95 89.8 ms | verified (met) |
+| 10.7 | ANN at larger sizes; exact behavior at small sizes reported; no repeated model loading | `vector`, shared embedder | P: modes reported per size; one embedder instance per process | verified; quality at scale drops (held-out hybrid recall@5 0.741 at 10k, 0.690 at 100k vs 0.931 at 117; P diagnosis, status.md) |
 | 10.8 | >= 200 varied timed queries after warmup; p50/p95 with quality; dense vs lexical vs hybrid+graph; machine/RAM/OS/revision/dims/concurrency/errors/budgets | `scripts/perf.py` | P | verified |
 | 10.9 | Goal-execution path and idle worker profiled separately; cold start; idle/active CPU; peak/steady RSS for daemon + Neo4j; disk growth; heap/page cache; concurrency limits | `scripts/perf.py` daemon phase | P | verified |
 | 10.10 | Inspection UI: conversation, memory/provenance search, correct/delete, goals/jobs, reflection/outcome history, budgets, health, pause/resume; server-rendered | `ui` | `tests/ui` (H-WP-18; G suites) | partial: not clicked in a real browser (status.md) |

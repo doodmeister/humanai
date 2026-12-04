@@ -205,6 +205,12 @@ class GraphStore:
             if scoped and (prior := self._tx(replay, write=False)):
                 return prior
             raise GraphError(f"constraint violated, transaction rolled back: {e.message}") from None
+        except VersionConflict:
+            # same key and same record id, committed between our key check and our existence check (read
+            # committed): that write is this one (decisions.md #40)
+            if scoped and (prior := self._tx(replay, write=False)):
+                return prior
+            raise
 
     @staticmethod
     def _append_outbox(tx: ManagedTransaction, namespace: str, record_type: str, record_id: str, version: int,

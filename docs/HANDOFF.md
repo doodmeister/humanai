@@ -187,3 +187,11 @@ Decided: see decisions.md #42.
 Open: graph expansion still time-filters after `graph_max`. `ids_in_window` scans the visible namespace/scope rows (no event_time index). Remaining review items: CLI chat null reply, duplicate test_unit.py collection, wall-clock cognition assertion, and a larger-corpus recall gate.
 Needs: none
 Next: Fix README fast-test collection (duplicate test_unit.py basenames), then the wall-clock assertion in tests/cognition/test_cognition_unit.py.
+
+## 2026-12-04 claude-code incident fix (README fast suite) verified
+Did: Renamed the five `tests/<dir>/test_unit.py` files to `test_<dir>_unit.py`. Updated `src/humanai/doctor/__init__.py` (guard path), `docs/PLAN.md` (WP exit command paths), `docs/audit.md`.
+Evidence: `uv run pytest -m "not integration and not live" -q` -> 212 passed, 129 deselected in 275.43s; after `stop`/`start`, `doctor --live` -> 32 pass, 0 fail, 0 warn; `check_plan.py` -> OK.
+Decided: see decisions.md #43.
+Open: `tests/cognition/test_cognition_unit.py` timing-dependent assertion passed this run but was reported failing 3/3 by Codex. CLI chat null reply. Larger-corpus recall gate.
+Needs: none
+Next: Make the cognition load test's assertion independent of wall-clock decay.

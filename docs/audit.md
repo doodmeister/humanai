@@ -65,7 +65,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | # | Requirement | Implemented in | Evidence | Status |
 | --- | --- | --- | --- | --- |
 | 3.1.1 | Bootstrap script + equivalent manual commands; no required elevation | `scripts/bootstrap.ps1` (manual commands in its header and the README) | R: bootstrap from a fresh clone, no admin | verified |
-| 3.1.2 | Arguments as arrays everywhere; nothing interpolated into command strings or Cypher | `lifecycle/procs.py`, tool executor, parameterized Cypher | `tests/lifecycle/test_unit.py`, `tests/cognition` tool executor tests (G) | verified |
+| 3.1.2 | Arguments as arrays everywhere; nothing interpolated into command strings or Cypher | `lifecycle/procs.py`, tool executor, parameterized Cypher | `tests/lifecycle/test_lifecycle_unit.py`, `tests/cognition` tool executor tests (G) | verified |
 | 3.1.3 | Dependency inventory; reuse compatible installs without changing PATH/credentials; official sources, pinned, checksummed | `[neo4j] url/sha256`, `[embedding.models.*] files` | README requirements table; `docs/status.md` probe; R (checksums verified on download) | verified |
 | 3.1.4 | Storage layout under `%LOCALAPPDATA%\HumanAILocal`, overridable | `settings.Layout` | R (fresh `HUMANAI_HOME`); every isolated test install | verified |
 | 3.1.5 | Neo4j paths explicit; dedicated instance local-only (loopback, no phone-home); external instance validated | `lifecycle/neo4j.py` (decisions #13) | doctor --live "Neo4j process has no non-loopback connections" (R). External reuse: built minimally, not exercised | partial: external Neo4j reuse unverified (`docs/status.md`) |

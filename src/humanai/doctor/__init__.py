@@ -740,7 +740,7 @@ def _live_egress(ctx: Ctx) -> Result:
     real = (_api(ctx, "GET", "/v1/status").get("cognition") or {}).get("no_egress")
     tests = Path(humanai.__file__).resolve().parents[2] / "tests"
     guards = [tests / "capture" / "test_single_door.py", tests / "cognition" / "test_guards.py",
-              tests / "selfstate" / "test_unit.py"]
+              tests / "selfstate" / "test_selfstate_unit.py"]
     if not all(g.exists() for g in guards):
         return WARN, "no_egress refusal verified; guard tests not present in this install (source tree only)"
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *map(str, guards), "-k",

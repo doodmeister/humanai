@@ -12,8 +12,9 @@ Status values:
 - **limitation**: not built, or not verifiable here; the reason and the command that would close it are stated
   (`docs/status.md` holds the same rows).
 
-Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval --fail-on-gate`, scope `all`,
-2026-12-03: gate PASSED, invariants 265/265) = **G**; `docs/HANDOFF.md` packet entries = **H-WP-xx**;
+Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval --fail-on-gate`, scope `all`, run
+2026-12-04 by the WP-19 clean-install replay of commit 9ee142b: gate PASSED, invariants 282/282; S1..S30: 22 passed,
+8 `not_run` only for their live-provider tests) = **G**; `docs/HANDOFF.md` packet entries = **H-WP-xx**;
 `docs/perf.md` = **P**; the WP-19 clean-install replay (HANDOFF WP-19 entry) = **R**.
 
 ## 1. Product intent and boundaries
@@ -115,7 +116,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 4.5 | ANN once enough data; new rows queryable before refresh; bounded background maintenance/compaction; honest exact vs indexed | `VectorIndex.maintain` (IVF_PQ at `ann_min_rows`; exact-regime compaction, decisions #39) | `test_ann_mode_recall_and_rows_before_refresh`, `test_exact_regime_compacts_one_fragment_per_write` (WP-19 incident); P reports the mode per size | verified |
 | 4.6 | Transactional outbox; idempotent bounded projector; version guard; stale candidates rejected; crash/duplicate/out-of-order tests | `graph` outbox, `projector` (skips records already indexed at their version, decisions #39), `reject_stale` | S12, S13 tests (G); `test_projector_skips_records_already_indexed_at_their_version` (WP-19 incident) | verified |
 | 4.7 | Interrupted index maintenance tested | - | LanceDB commits are atomic; a kill during `maintain()` is not tested | limitation (`docs/status.md`) |
-| 4.8 | SQLite tasks reference goal id/version; receipt committed locally then published idempotently; finished vs publication pending | `ledger`, `cognition` | `tests/cognition` kill tests (G, S12) | verified |
+| 4.8 | SQLite tasks reference goal id/version; receipt committed locally then published idempotently; finished vs publication pending | `ledger`, `cognition`; `graph._write` replays concurrent same-key writes (decisions #40) | `tests/cognition` kill tests (G, S12); `test_same_key_and_id_committed_between_key_check_and_write_replays` (WP-19 incident: a concurrent publication left `pending` in the first clean-replay gate) | verified |
 | 4.9 | Deletion hides at once, purges vectors/caches/payloads, content-free tombstones | `capture.delete` | S15 tests (G); doctor store/retrieve/delete chain (R) | verified |
 | 4.10 | Offline native backup (quiesce, dump, SQLite, manifest, staging, return to previous state); restore into isolated location, rebuild vectors, deletions reapplied | `backup` | `test_backup_running_stack_then_isolated_restore_keeps_deletions` (G, S15) | verified |
 | 4.11 | Shared user-managed graph: scoped logical export or diagnosis | `humanai export` (WP-18) | `tests/ui` export/import (H-WP-18) | partial: export works for any instance; backup of an external Neo4j not exercised |
@@ -269,7 +270,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 
 ## Scenarios S1..S30
 
-G = the 2026-12-03 gate (scope all, no `--live`). Every scenario's home tests are listed in the scorecard.
+G = the 2026-12-04 clean-replay gate (scope all, no `--live`); statuses checked against it row by row. Every scenario's home tests are listed in the scorecard.
 
 | Scenario | Gate status | Evidence | Status |
 | --- | --- | --- | --- |

@@ -81,8 +81,9 @@ uv run python scripts/perf.py --memories 10000 --out docs/perf-10k-remember.json
 | 100k | lexical | 2.7 | 3.9 | 0.638 / 0.533 | 0.609 | 0.993 / 0.907 |
 | 100k | hybrid+graph | 59.0 | 62.5 | 0.690 / 0.645 | 0.764 | 0.907 / 0.872 |
 
-\* The gate's 117-memory latency (2026-12-03) was measured before the fragment fix below. A fragmented vector table
-made each exact search slower than the 10k search after compaction.
+\* The gate's 117-memory latency of 2026-12-03 was measured before the fragment fix below. A fragmented vector table
+made each exact search slower than the 10k search after compaction. The gate of the clean-install replay after the
+fix (2026-12-04, `docs/eval/scorecard.json`): retrieval p50 30.0 / p95 31.7 ms, context p50 32.3 / p95 34.8 ms.
 
 Concurrency 4 (hybrid): 10k p50 70.5 ms / p95 84.4 ms at 57.7 queries/s; 100k p50 104.1 ms / p95 132.0 ms at
 38.7 queries/s. Graph expansion added records for 9 (10k) and 7 (100k) of the 260 hybrid queries. The synthetic

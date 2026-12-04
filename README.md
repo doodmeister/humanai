@@ -110,7 +110,15 @@ autonomous_model_calls = true   # also allow background reflection (budgeted: 8,
 ```
 
 Then `uv run humanai stop; uv run humanai start`. Goals with local tool steps (`goal_upsert`) run without any
-provider. When a provider run asks for approval and nobody is attached, it waits:
+provider, but only inside directories and executables you grant (both empty by default = no local execution):
+
+```toml
+[tools]
+allowed_roots = ['C:\Users\me\projects']                   # runs may be granted these directories
+allowlist = ['C:\dev\humanai\.venv\Scripts\python.exe']    # and these executables
+```
+
+When a provider run asks for approval and nobody is attached, it waits:
 `uv run humanai status --pending`, `uv run humanai approve <id>`, `uv run humanai reject <id> --reason "..."`.
 Requests expire as rejections after 15 minutes.
 

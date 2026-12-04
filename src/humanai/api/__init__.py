@@ -182,7 +182,8 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
             return {"embedding_version": d.embedder.version, "dim": d.embedder.dim,
                     "embedding_ok": v.shape == (1, d.embedder.dim) and abs(norm - 1) <= 1e-4,
                     "embedding_detail": f"shape {v.shape}, norm^2 {norm:.4f}", "healthy": h.healthy,
-                    "detail": h.detail, "generation": h.generation, "mode": h.mode}
+                    "detail": h.detail, "generation": h.generation, "mode": h.mode,
+                    "fragments": h.extra.get("fragments")}
         return await asyncio.to_thread(_probe)
 
     @app.post("/v1/shutdown")

@@ -374,6 +374,9 @@ def _live_vector(ctx: Ctx) -> Result:
         return FAIL, f"embedding probe failed: {h['embedding_detail']}"
     if not h["healthy"]:
         return FAIL, f"vector index degraded ({h['generation']}): {h['detail']}"
+    if (h.get("fragments") or 0) > ctx.s.vector.fragments_warn:  # incident #39: compaction not keeping up
+        return WARN, (f"vector {h['detail']}: more than {ctx.s.vector.fragments_warn} fragments slow every search; "
+                      "maintenance runs every [daemon] maintain_interval_seconds (or restart the daemon)")
     return PASS, f"{h['embedding_version']} dim {h['dim']}; vector {h['generation']}: {h['detail']} (daemon-owned)"
 
 

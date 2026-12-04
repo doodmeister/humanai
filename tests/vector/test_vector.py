@@ -237,6 +237,7 @@ def test_exact_regime_compacts_one_fragment_per_write(env, tmp_path):
     for r, v in zip(recs, vecs):  # one write per record, like foreground captures
         i.upsert_many([(str(r.id), 1, rows_for(r, v[None, :], [r.content], emb.version))])
     assert i.fragments() > s.vector.compact_min_fragments
+    assert i.health().extra["fragments"] == i.fragments()  # doctor's warning reads this (incident #39)
     msg = i.maintain()
     assert msg.startswith("exact:") and "compacted" in msg, msg
     assert i.fragments() == 1

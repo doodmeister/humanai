@@ -270,8 +270,9 @@ class VectorIndex:
                 t.search().select(["record_id", "vector"]).limit(rows).to_arrow()
             has_index, unindexed = self._index_state()
             mode = "ann" if has_index else "exact"
-            return Health(True, f"{rows} rows, {mode} search" + (f", {unindexed} unindexed rows" if has_index else ""),
-                          rows, mode, unindexed, self.generation)
+            frags = self.fragments()
+            return Health(True, f"{rows} rows, {mode} search" + (f", {unindexed} unindexed rows" if has_index else "")
+                          + f", {frags} fragments", rows, mode, unindexed, self.generation, {"fragments": frags})
         except Exception as e:
             return Health(False, f"vector store unreadable: {type(e).__name__}: {e}", generation=self.generation)
 

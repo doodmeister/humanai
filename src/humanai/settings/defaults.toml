@@ -88,6 +88,7 @@ files = { "onnx/model.onnx" = "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f0
 [vector]                                  # WP-04 embedded LanceDB (SPEC 4, 10)
 ann_min_rows = 20000                      # below this, search is exact (flat scan, cheap at this size) and reported as such
 compact_min_fragments = 32                # exact regime: maintenance compacts once writes left more fragments than this (decisions.md #39)
+fragments_warn = 256                      # doctor warns above this many fragments: maintenance is not keeping up (decisions.md #39)
 ann_rows_per_partition = 1024             # IVF partitions = max(1, rows // this): ~20 at 20k, ~100 at 100k
 ann_num_sub_vectors = 48                  # PQ sub-vectors; must divide the embedding dimension
 nprobes = 8                               # IVF partitions probed per query (capped at the partition count; reported as probed_fraction)

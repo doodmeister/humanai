@@ -86,7 +86,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 3.2.4 | Every SPEC default is a named settings key | `settings/defaults.toml` (versioned) | review of `defaults.toml`; packets added keys under their sections | verified |
 | 3.2.5 | `doctor --live`: real chains, tick/cross, `N pass, N fail, N warn`, nonzero on failure, test namespace cleaned | `doctor` | R: `doctor --live` on the clean install; operator install (H-WP-19); S28 faults (G) | verified |
 | 3.2.6 | Minimum checks: stale daemon, store/retrieve/delete, embedding/vector honesty, providers by model id, token ACL, loopback, MCP stdout, no_egress + bypass tests | `doctor` | each is a named doctor check (R output); provider-by-model-id check passed with both CLIs (H-WP-13, H-WP-14) | verified |
-| 3.2.7 | A check per real incident | doctor checks added in incidents #18, #20, #35, #37 and this packet's #39 (vector fragments) | decisions.md incident entries | verified |
+| 3.2.7 | A check per real incident | doctor checks added in incidents #18, #20, #35, #37; #39: the vector health line reports fragments and doctor warns when maintenance is not keeping up; the projector re-embedding is guarded by its regression test (doctor cannot observe embedding calls) | decisions.md incident entries | verified |
 
 ### 3.3 Kill switch and background footprint
 
@@ -113,7 +113,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 4.3 | Neo4j authoritative; labels/relations; constraints; parameterized Cypher; migrations | `graph` | `tests/graph` (G) | verified |
 | 4.4 | LanceDB derived rows with typed filter columns; one table per embedding version; bounded chunking | `vector`, `projector` | `tests/vector` (G) | verified |
 | 4.5 | ANN once enough data; new rows queryable before refresh; bounded background maintenance/compaction; honest exact vs indexed | `VectorIndex.maintain` (IVF_PQ at `ann_min_rows`; exact-regime compaction, decisions #39) | `test_ann_mode_recall_and_rows_before_refresh`, `test_exact_regime_compacts_one_fragment_per_write` (WP-19 incident); P reports the mode per size | verified |
-| 4.6 | Transactional outbox; idempotent bounded projector; version guard; stale candidates rejected; crash/duplicate/out-of-order tests | `graph` outbox, `projector`, `reject_stale` | S12, S13 tests (G) | verified |
+| 4.6 | Transactional outbox; idempotent bounded projector; version guard; stale candidates rejected; crash/duplicate/out-of-order tests | `graph` outbox, `projector` (skips records already indexed at their version, decisions #39), `reject_stale` | S12, S13 tests (G); `test_projector_skips_records_already_indexed_at_their_version` (WP-19 incident) | verified |
 | 4.7 | Interrupted index maintenance tested | - | LanceDB commits are atomic; a kill during `maintain()` is not tested | limitation (`docs/status.md`) |
 | 4.8 | SQLite tasks reference goal id/version; receipt committed locally then published idempotently; finished vs publication pending | `ledger`, `cognition` | `tests/cognition` kill tests (G, S12) | verified |
 | 4.9 | Deletion hides at once, purges vectors/caches/payloads, content-free tombstones | `capture.delete` | S15 tests (G); doctor store/retrieve/delete chain (R) | verified |

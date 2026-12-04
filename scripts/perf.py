@@ -313,7 +313,12 @@ def phase_inprocess(root: Path, prefix: str, ids: dict, target: int, syn_all: li
                 if mode == "hybrid":
                     graph.append(res.stats.get("graph", 0))
                 runs.append((q, [str(h.record.id) for h in res.hits]))
-            modes[mode] = {**lat(ms),
+            syn_ids = {v for k, v in ids.items() if k.startswith("syn-")}
+            misses = [{"id": q["id"], "category": q.get("category"), "query": q["query"],
+                       "top5_synthetic": sum(g in syn_ids for g in got[:5]),
+                       "relevant_rank": next((i + 1 for i, g in enumerate(got) if g in q["relevant"]), None)}
+                      for q, got in runs if q["set"] == "heldout" and not set(q["relevant"]) <= set(got[:5])]
+            modes[mode] = {**lat(ms), "heldout_misses": misses,
                            "quality_fixture_heldout": quality([r for r in runs if r[0]["set"] == "heldout"]),
                            "quality_fixture_all": quality([r for r in runs if r[0]["set"] != "synthetic"]),
                            "quality_synthetic": quality([r for r in runs if r[0]["set"] == "synthetic"])}
@@ -428,6 +433,52 @@ def phase_daemon(root: Path, work: Path, prefix: str, queries: list[dict], say) 
     return out
 
 
+# ---------------- ANN vs exact on an existing perf root ----------------
+
+def ann_vs_exact(root: Path, report: Path, say) -> dict:
+    """Same dense queries, ANN (configured nprobes/refine) vs forced exact scan: top-10 overlap and latency."""
+    from humanai.daemon import Daemon
+    from humanai.eval.fixtures import retrieval as fx
+    from humanai.settings import load
+    rep_ = json.loads(report.read_text(encoding="utf-8"))
+    rng = random.Random(SEED)
+    used = {e for x in fx.load("corpus") for e in x.get("entities", [])}
+    syn = synth(max(s["memories"] for s in rep_["sizes"]), rng, used)
+    rc, o = G.cli(root, "on")
+    rc, o = G.cli(root, "start", "--neo4j-only")
+    assert rc == 0, o[-500:]
+    s, layout = load(root)
+    d = Daemon(s, layout)
+    d.open_services()
+    try:
+        ns = set(d.index.table.search().select(["namespace"]).limit(None).to_arrow().column("namespace").to_pylist())
+        texts = [q["query"] for split in ("dev", "heldout") for q in fx.load(split)] +                 [x["query"] for x in rng.sample(syn[:10000], SYNTH_QUERIES)]
+        overlap, ann_ms, exact_ms = [], [], []
+        for text in texts:
+            vec = d.embedder.embed([text], query=True)[0]
+            for n in sorted(ns):
+                scopes = ["user"] if n.endswith("-me") else ["project", "session"]
+                t0 = time.perf_counter()
+                a = d.index.search(vec, n, scopes, 10)
+                ann_ms.append((time.perf_counter() - t0) * 1000)
+                t0 = time.perf_counter()
+                e = d.index.search(vec, n, scopes, 10, exact=True)
+                exact_ms.append((time.perf_counter() - t0) * 1000)
+                if e.candidates:
+                    ea = {c.record_id for c in e.candidates}
+                    overlap.append(len(ea & {c.record_id for c in a.candidates}) / len(ea))
+        out = {"searches": len(ann_ms), "ann_mode": a.mode, "probed_fraction": round(a.probed_fraction, 3),
+               "partitions": d.index.ann_partitions(), "ann_recall@10_vs_exact": round(sum(overlap) / len(overlap), 3),
+               "ann": lat(ann_ms), "exact": lat(exact_ms), "rows": d.index.table.count_rows()}
+    finally:
+        d.close_services()
+        G.cli(root, "off", timeout=300)
+    rep_["ann_vs_exact"] = out
+    report.write_text(json.dumps(rep_, indent=2), encoding="utf-8")
+    say(f"ann vs exact: {out}")
+    return out
+
+
 # ---------------- main ----------------
 
 def main(argv=None) -> int:
@@ -437,7 +488,12 @@ def main(argv=None) -> int:
     ap.add_argument("--work", type=Path)
     ap.add_argument("--import-above", type=int, default=10**9,
                     help="memories beyond this count are written by the capture door's batched import path")
+    ap.add_argument("--ann-vs-exact", type=Path, metavar="ROOT",
+                    help="only compare ANN with exact search on an existing perf install root; adds to --out")
     a = ap.parse_args(argv)
+    if a.ann_vs_exact:
+        ann_vs_exact(a.ann_vs_exact, a.out, print)
+        return 0
     from humanai.eval.fixtures import retrieval as fx
     from humanai.retrieval import evaluation as E
     from humanai.settings import load

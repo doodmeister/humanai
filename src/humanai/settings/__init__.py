@@ -108,6 +108,7 @@ class EmbeddingS(_S):
 class VectorS(_S):
     ann_min_rows: int
     compact_min_fragments: int
+    fragments_warn: int
     ann_rows_per_partition: int
     ann_num_sub_vectors: int
     nprobes: int

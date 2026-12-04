@@ -326,7 +326,7 @@ Exit commands (workspace root, Windows PowerShell):
 Non-goals: changing thresholds.
 
 ### WP-18 Inspection UI, import/export, demo
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-12
 Owns: `src/humanai/ui`, `src/humanai/importexport`, `tests/ui`

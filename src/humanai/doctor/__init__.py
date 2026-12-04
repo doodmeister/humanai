@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import json
 import sys
 import uuid
 from dataclasses import dataclass, field
@@ -268,6 +269,47 @@ def _live_memory(ctx: Ctx) -> Result:
     if _api(ctx, "POST", "/v1/tools/experience_record", rec)["memory_ids"]:
         return FAIL, "replayed capture resurrected a deleted memory"
     return PASS, "remember (indexed) -> replay -> paraphrase retrieval -> stale correction refused -> delete purged"
+
+
+@check("import/export", live=True)
+def _live_importexport(ctx: Ctx) -> Result:
+    """WP-18 through the daemon: remember, correct, delete in the probe namespace -> versioned export keeps the
+    superseded chain and a content-free tombstone -> a dry-run re-import and a real one both write nothing."""
+    from humanai.importexport import FORMAT, FORMAT_VERSION
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    made: list[str] = []
+    ctx.cleanup(lambda: [_err(lambda i=i: _api(ctx, "POST", "/v1/memory/delete", {"memory_id": i})) for i in made])
+
+    def remember(text: str, key: str) -> str:
+        ev = {"content": text, "occurred_at": "2026-01-01T00:00:00Z", "source_actor": "system", "scope": "session",
+              "assertion": {"subject": "doctor", "predicate": "export_probe", "value": key}}
+        made.append(_api(ctx, "POST", "/v1/tools/experience_record", {"event": ev, "idempotency_key": key})
+                    ["memory_ids"][0])
+        return made[-1]
+    first = remember("doctor export probe: first value", "doctor-export-a")
+    new = _api(ctx, "POST", "/v1/tools/memory_correct", {"memory_id": first, "expected_version": 1,
+                                                         "correction": "doctor export probe: corrected value"})["memory_id"]
+    made.append(new)
+    secret = "doctor export probe: deleted text zq7"
+    gone = remember(secret, "doctor-export-gone")
+    _api(ctx, "POST", "/v1/memory/delete", {"memory_id": gone})
+    made.remove(gone)
+    doc = _api(ctx, "GET", "/v1/export")
+    by = {m["id"]: m for m in doc["memories"]}
+    if (doc["format"], doc["format_version"]) != (FORMAT, FORMAT_VERSION):
+        return FAIL, f"export format {doc['format']} v{doc['format_version']}"
+    if by.get(first, {}).get("revision", {}).get("superseded_by") != new or by.get(new, {}).get("revision", {}).get(
+            "supersedes") != [first]:
+        return FAIL, "export lost the revision chain (supersedes / superseded_by)"
+    if gone in by or gone not in {t["id"] for t in doc["tombstones"]} or "zq7" in json.dumps(doc):
+        return FAIL, "deleted record missing from tombstones, or its content was exported"
+    dry = _api(ctx, "POST", "/v1/import", {"document": doc, "dry_run": True})
+    real = _api(ctx, "POST", "/v1/import", {"document": doc, "dry_run": False})
+    if set(dry["counts"].get("memory", {})) != {"unchanged"} or any(real["written"].values()):
+        return FAIL, f"re-import was not a no-op: dry run {dry['counts']}, written {real['written']}"
+    return PASS, (f"export {FORMAT} v{FORMAT_VERSION}: {len(doc['memories'])} memories (superseded chain kept), "
+                  f"{len(doc['tombstones'])} content-free tombstone(s), {len(doc['events'])} events; dry-run and real "
+                  "re-import: all unchanged, nothing written")
 
 
 @check("context retrieval", live=True)

@@ -260,6 +260,15 @@ class Ledger:
             out[(ns, sc)] = (n, ids)
         return out
 
+    TASK_FILTERS = {"all": "1=1", "conversation": "json_extract(stimulus, '$.kind') = 'user_turn'",
+                    "reflection": "json_extract(payload, '$.idle_unit') IS NOT NULL", "outcome": "origin = 'outcome'",
+                    "open": "state NOT IN ('succeeded','failed','cancelled','interrupted')"}
+
+    def recent(self, namespace: str, which: str, limit: int) -> list[dict]:
+        """Inspection (WP-18): one namespace's most recently updated tasks, filtered by a named view."""
+        return [_row(r) for r in self._q(f"SELECT * FROM tasks WHERE namespace=? AND {self.TASK_FILTERS[which]} "
+                                         "ORDER BY updated_at DESC, rowid DESC LIMIT ?", namespace, limit)]
+
     def counts(self) -> dict[str, int]:
         c = {r[0]: r[1] for r in self._q("SELECT state, count(*) FROM tasks GROUP BY state")}
         c["publication_pending"] = self._q("SELECT count(*) FROM tasks WHERE publication='pending'")[0][0]

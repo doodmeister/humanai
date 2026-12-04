@@ -677,6 +677,14 @@ class GraphStore:
                         write=False)
         return [Goal.model_validate_json(r["doc"]) for r in rows]
 
+    def goals_in(self, namespace: str, scopes: Collection[Scope], statuses: Collection[str], limit: int) -> list[Goal]:
+        """Inspection (WP-18): one namespace's goals in the given statuses, highest priority first."""
+        rows = self._tx(lambda tx: tx.run("MATCH (g:Goal {namespace: $ns}) WHERE g.status IN $st AND g.scope IN $sc "
+                                          "RETURN g.doc AS doc ORDER BY g.priority DESC, g.id LIMIT $n", ns=namespace,
+                                          st=list(statuses), sc=[Scope(x).value for x in scopes], n=limit).data(),
+                        write=False)
+        return [Goal.model_validate_json(r["doc"]) for r in rows]
+
     def goal_versions(self, namespace: str, goal_id: str) -> list[Goal]:
         """Earlier versions of a goal, oldest first (the current one is `get_goal`)."""
         rows = self._tx(lambda tx: tx.run("MATCH (v:GoalVersion {goal_id: $id, namespace: $ns}) RETURN v.doc AS doc "
@@ -700,3 +708,123 @@ class GraphStore:
         return self._tx(lambda tx: tx.run(
             "UNWIND $s AS q MATCH (o:Outbox {seq: q}) WHERE o.acked = false SET o.acked = true, o.acked_at = $t "
             "RETURN count(o) AS n", s=list(seqs), t=_now()).single()["n"], write=True)
+
+    # ---------- namespace export / import (WP-18) ----------
+
+    def namespace_dump(self, namespace: str) -> dict[str, list]:
+        """Everything canonical in one namespace (export): memories in every lifecycle, source events (purged text
+        stays purged), goals with their earlier versions, and the content-free tombstones."""
+        def work(tx):
+            def q(cypher: str) -> list[dict]:
+                return tx.run(cypher, ns=namespace).data()
+            return {
+                "memories": [MemoryRecord.model_validate_json(r["d"]) for r in q(
+                    "MATCH (m:Memory {namespace: $ns}) RETURN m.doc AS d ORDER BY m.recorded_time, m.id")],
+                "events": [dict(r["p"]) for r in q(
+                    "MATCH (e:Event {namespace: $ns}) RETURN properties(e) AS p ORDER BY e.recorded_at, e.id")],
+                "goals": [Goal.model_validate_json(r["d"]) for r in q(
+                    "MATCH (g:Goal {namespace: $ns}) RETURN g.doc AS d ORDER BY g.id")],
+                "goal_versions": [Goal.model_validate_json(r["d"]) for r in q(
+                    "MATCH (v:GoalVersion {namespace: $ns}) RETURN v.doc AS d ORDER BY v.goal_id, v.version")],
+                "tombstones": [dict(r["p"]) for r in q(
+                    "MATCH (t:Tombstone {namespace: $ns}) RETURN properties(t) AS p ORDER BY t.id")]}
+        return self._tx(work, write=False)
+
+    def presence(self, memory_ids: Collection[str], event_ids: Collection[str],
+                 goal_ids: Collection[str]) -> dict[str, dict]:
+        """Import planning: where ids already live, in any namespace: memory/goal id -> (namespace, version),
+        event id -> namespace, plus every tombstoned id among them."""
+        def work(tx):
+            def rows(cypher: str, ids) -> list[dict]:
+                return tx.run(cypher, ids=_ids(ids)).data()
+            return {
+                "memory": {r["id"]: (r["ns"], r["v"]) for r in rows(
+                    "UNWIND $ids AS i MATCH (m:Memory {id: i}) RETURN m.id AS id, m.namespace AS ns, "
+                    "m.record_version AS v", memory_ids)},
+                "event": {r["id"]: r["ns"] for r in rows(
+                    "UNWIND $ids AS i MATCH (e:Event {id: i}) RETURN e.id AS id, e.namespace AS ns", event_ids)},
+                "goal": {r["id"]: (r["ns"], r["v"]) for r in rows(
+                    "UNWIND $ids AS i MATCH (g:Goal {id: i}) RETURN g.id AS id, g.namespace AS ns, g.version AS v",
+                    goal_ids)},
+                "tombstoned": {r["id"] for r in rows("UNWIND $ids AS i MATCH (t:Tombstone {id: i}) RETURN t.id AS id",
+                                                     [*memory_ids, *event_ids, *goal_ids])}}
+        return self._tx(work, write=False)
+
+    def import_records(self, namespace: str, memories: list[MemoryRecord], events: list[dict], goals: list[Goal],
+                       goal_versions: list[Goal]) -> dict[str, list[str]]:
+        """Import (WP-18) in ONE transaction; ids and versions are kept. Absent -> created; an older local version ->
+        replaced by the imported one; an equal or newer local version -> untouched. A tombstoned id is never written
+        (deletion wins) and an id that lives in another namespace fails the whole import. Returns the written ids.
+        ponytail: one transaction per import; batch with a relink pass if imports outgrow ~50k records."""
+        memories = [_valid(m) for m in memories]
+        goals = [_valid(g) for g in goals]
+        if any(x.namespace != namespace for x in [*memories, *goals, *goal_versions]):
+            raise InvalidWrite("all imported records must be in the import's namespace")
+        written: dict[str, list[str]] = {}
+
+        def where(tx, label: str, vprop: str, rid: str) -> tuple[str, int] | None:
+            lock = "SET n._lock = true " if label != "Event" else ""  # events are immutable: the constraint suffices
+            r = tx.run(f"MATCH (n:{label} {{id: $id}}) {lock}RETURN n.namespace AS ns, n.{vprop} AS v", id=rid).single()
+            if r and r["ns"] != namespace:
+                raise InvalidWrite(f"{label.lower()} {rid} exists in another namespace; ids are preserved on import")
+            return (r["ns"], r["v"]) if r else None
+
+        def op(tx):
+            out, mems, gls, evs = [], [], [], []
+            for e in events:
+                eid = str(e["id"])
+                if not self._tombstoned(tx, eid) and where(tx, "Event", "recorded_at", eid) is None:
+                    tx.run("CREATE (e:Event) SET e = $p", p={**e, "id": eid, "namespace": namespace}).consume()
+                    evs.append(eid)
+            for rec in memories:
+                rid = str(rec.id)
+                if self._tombstoned(tx, rid):
+                    continue
+                cur = where(tx, "Memory", "record_version", rid)
+                if cur is None:
+                    tx.run("CREATE (m:Memory) SET m = $p, m:$($label)", p=_memory_props(rec),
+                           label=KIND_LABEL[rec.kind]).consume()
+                elif cur[1] < rec.record_version:
+                    kind = tx.run("MATCH (m:Memory {id: $id}) RETURN m.kind AS k", id=rid).single()["k"]
+                    if kind != rec.kind.value:
+                        raise InvalidWrite(f"memory {rid}: kind cannot change ({kind} -> {rec.kind.value})")
+                    tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=rid, p=_memory_props(rec)).consume()
+                else:
+                    continue
+                mems.append(rec)
+                out.append(("memory", rid, rec.record_version, "upsert"))
+            for m in mems:  # after every node exists, so links between imported records resolve
+                self._link_memory(tx, m)
+            for g in goals:
+                gid = str(g.id)
+                if self._tombstoned(tx, gid):
+                    continue
+                cur = where(tx, "Goal", "version", gid)
+                if cur is None:
+                    tx.run("CREATE (g:Goal) SET g = $p", p=_goal_props(g)).consume()
+                elif cur[1] < g.version:
+                    tx.run("MATCH (g:Goal {id: $id}) MERGE (v:GoalVersion {goal_id: g.id, namespace: g.namespace, "
+                           "version: g.version}) ON CREATE SET v.doc = g.doc", id=gid).consume()  # history kept
+                    tx.run("MATCH (g:Goal {id: $id}) SET g += $p", id=gid, p=_goal_props(g)).consume()
+                else:
+                    continue
+                gls.append(g)
+                out.append(("goal", gid, g.version, "upsert"))
+            for g in gls:
+                tx.run("MATCH (g:Goal {id: $id})-[x:DEPENDS_ON|ADVANCES]->() DELETE x", id=str(g.id)).consume()
+                tx.run("MATCH (g:Goal {id: $id}) UNWIND $ids AS t MATCH (d:Goal {id: t, namespace: g.namespace}) "
+                       "MERGE (g)-[:DEPENDS_ON]->(d)", id=str(g.id), ids=_ids(g.depends_on)).consume()
+                tx.run("MATCH (g:Goal {id: $id}) UNWIND $ids AS t MATCH (p:Goal {id: t, namespace: g.namespace}) "
+                       "MERGE (g)-[:ADVANCES]->(p)", id=str(g.id), ids=_ids([g.parent_id] if g.parent_id else [])).consume()
+            hist = []
+            for v in goal_versions:
+                if tx.run("MERGE (v:GoalVersion {goal_id: $id, namespace: $ns, version: $v}) "
+                          "ON CREATE SET v.doc = $d, v._new = true WITH v, coalesce(v._new, false) AS fresh "
+                          "REMOVE v._new RETURN fresh", id=str(v.id), ns=namespace, v=v.version,
+                          d=v.model_dump_json()).single()["fresh"]:
+                    hist.append(f"{v.id}@{v.version}")
+            written.update(memory=[str(m.id) for m in mems], event=evs, goal=[str(g.id) for g in gls],
+                           goal_version=hist)
+            return [("import", namespace, len(out), None), *out]
+        self._write(namespace, None, op)
+        return written

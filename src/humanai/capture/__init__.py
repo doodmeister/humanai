@@ -291,6 +291,18 @@ class CaptureService:
                 out["already"] += 1
         return out
 
+    def import_namespace(self, namespace: str, memories: list[MemoryRecord], events: list[dict], goals: list,
+                         goal_versions: list, tombstones: list[dict]) -> dict:
+        """JSON import (WP-18): records keep ids and versions (store rules: absent -> created, older local ->
+        replaced, deleted ids never written), then the export's deletions are applied here like a restore's deletion
+        ledger, so a record deleted at the source is deleted here too. Explicit imports are indexed now."""
+        written = self.store.import_records(namespace, memories, events, goals, goal_versions)
+        deletions = self.apply_deletions([{**t, "namespace": namespace} for t in tombstones])
+        for mid in written["memory"]:
+            self._invalidate(namespace, mid)
+        indexing = self._index_now(written["memory"], namespace) if written["memory"] else None
+        return {"written": written, "deletions": deletions, "indexing": indexing.value if indexing else None}
+
     # ---------- retention (WP-12, SPEC 5.1): the policy lives in `humanai.retention`; writes come through here ----------
 
     def archive(self, namespace: str, memory_id: str, expected_version: int, reason: str, idempotency_key: str) -> Ack:

@@ -86,6 +86,20 @@ def main(argv: list[str] | None = None) -> int:
         r = sub.add_parser(name, help=hlp)
         r.add_argument("client", choices=["claude_code", "codex"])
         r.add_argument("--exe", help="path override for the client executable")
+    ex = sub.add_parser("export", help="versioned JSON export of one namespace (ids, provenance, revisions, tombstones)")
+    ex.add_argument("path", type=Path, help="output file")
+    ex.add_argument("--namespace", help="default: the CLI profile's namespace")
+    im = sub.add_parser("import", help="import an export file: dry-run report first, then idempotent writes")
+    im.add_argument("path", type=Path, help="the export file to import (explicitly selected; nothing else is read)")
+    im.add_argument("--namespace", help="target namespace (default: the CLI profile's)")
+    im.add_argument("--dry-run", action="store_true", help="report what would happen; write nothing")
+    dm = sub.add_parser("demo", help="import synthetic demonstration data into its own namespace (explicit only)")
+    dm.add_argument("--namespace", help="default: [importexport] demo_namespace")
+    dm.add_argument("--dry-run", action="store_true")
+    ui = sub.add_parser("ui", help="local inspection UI: a server-rendered client of the daemon API (Ctrl-C stops it)")
+    ui.add_argument("--namespace", help="namespace to inspect (default: the CLI profile's)")
+    ui.add_argument("--port", type=int, help="default: [ui] port (0 = free port)")
+    ui.add_argument("--no-browser", action="store_true", help="print the login URL instead of opening a browser")
     ev = sub.add_parser("eval", help="shipping-configuration regression gate and scorecard (SPEC 11.1)")
     ev.add_argument("--fail-on-gate", action="store_true", help="exit nonzero when a required category fails or did not run")
     ev.add_argument("--live", action="store_true", help="also run live-provider checks (paid; needs an authenticated provider)")
@@ -166,6 +180,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "pin":
         return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
                                                              "expected_version": args.version, "pinned": not args.off})
+    if args.cmd in ("export", "import", "demo"):
+        return _importexport(s, layout, args)
+    if args.cmd == "ui":
+        from humanai import ui
+        return ui.main(s, layout, args.namespace, args.port, not args.no_browser)
     if args.cmd in ("backup", "restore"):
         return _backup(s, layout, args)
     if args.cmd == "tool":
@@ -201,6 +220,71 @@ def _client(s, layout, method: str, path: str, body: dict | None = None, timeout
         return 1
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
+
+
+def _importexport(s, layout, args) -> int:
+    """export / import / demo through the daemon API (operator profile): the CLI reads or writes only the file
+    named on the command line; import always shows the dry-run report before anything is written."""
+    import urllib.parse
+
+    from humanai.daemon.client import ApiCallError, DaemonDown, StartRefused, call_starting, cli_token
+    timeout = s.daemon.reindex_timeout_seconds
+
+    def api(method: str, path: str, body: dict | None = None) -> dict:
+        return call_starting(s, layout, method, path, body, cli_token(s, layout), timeout,
+                             say=lambda m: print(m, file=sys.stderr))
+
+    def show(rep: dict) -> None:
+        print(json.dumps({k: rep.get(k) for k in ("dry_run", "namespace", "source_namespace", "valid", "counts",
+                                                  "errors", "warnings", "items", "items_not_shown", "written", "deletions",
+                                                  "indexing", "detail")
+                          if k in rep}, ensure_ascii=False, indent=2))
+    try:
+        if args.cmd == "export":
+            q = f"?namespace={urllib.parse.quote(args.namespace)}" if args.namespace else ""
+            doc = api("GET", "/v1/export" + q)
+            args.path.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"export: namespace {doc['source_namespace']} -> {args.path}: {len(doc['memories'])} memories, "
+                  f"{len(doc['events'])} events, {len(doc['goals'])} goals (+{len(doc['goal_versions'])} earlier "
+                  f"versions), {len(doc['tombstones'])} tombstones; format {doc['format']} v{doc['format_version']}")
+            return 0
+        if args.cmd == "import":
+            try:
+                doc = json.loads(args.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                print(f"import: cannot read {args.path}: {e}", file=sys.stderr)
+                return 2
+            ns = args.namespace
+        else:
+            from humanai.importexport import demo_bundle
+            doc, ns = demo_bundle(), args.namespace or s.importexport.demo_namespace
+        body = {"document": doc, "namespace": ns}
+        show(api("POST", "/v1/import", {**body, "dry_run": True}))
+        if args.dry_run:
+            return 0
+        rep = api("POST", "/v1/import", {**body, "dry_run": False})
+        show(rep)
+        if args.cmd == "demo":
+            print(f"demo: synthetic data in namespace {rep['namespace']!r}; evidence ids:")
+            for m in doc["memories"]:
+                print(f"  memory {m['id']}  {m['lifecycle']:10} {m['content'][:70]}")
+            for t in doc["tombstones"]:
+                print(f"  tombstone {t['id']}  (deleted record: content-free)")
+            print(f"browse it: humanai ui --namespace {rep['namespace']}")
+        return 0
+    except StartRefused as e:
+        print(f"{e.code}: {e.message}", file=sys.stderr)
+        return 3
+    except DaemonDown as e:
+        print(f"unavailable: {e}", file=sys.stderr)
+        return 3
+    except ApiCallError as e:
+        err = e.body.get("error", {})
+        if isinstance(err.get("details"), dict) and "valid" in err["details"]:
+            show(err["details"])
+        else:
+            print(json.dumps(e.body, ensure_ascii=False))
+        return 1
 
 
 def _pending(s, layout) -> int:

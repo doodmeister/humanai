@@ -411,12 +411,24 @@ class Daemon:
             "goals": self.goals.summary() if self.goals else None,
             "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
             "learning": self.learning.summary() if self.learning else None,
+            "budgets": self._budgets(),
             "reflection": self.reflection.summary() if self.reflection else None,
             "providers": {"enabled": self.s.providers.enabled, "diagnosis": self.provider_diag,
                           "active_runs": {n: a.active() for n, a in self.providers.items()},
                           "pending_requests": len(self.provider_store.pending()) if self.provider_store else 0,
                           "reasoner": getattr(getattr(self.controller, "reasoner", None), "provider", None)},
         }
+
+    def _budgets(self) -> dict | None:
+        """Usage against the configured caps (SPEC 10), rolling 24 h; None before the ledger is open."""
+        if getattr(self, "ledger", None) is None:
+            return None
+        b = self.s.budget
+        return {"foreground_tokens_24h": self.ledger.tokens_used("foreground"),
+                "background_tokens_24h": self.ledger.tokens_used("background"),
+                "daily_background_tokens": b.daily_background_tokens, "cycle_tokens": b.cycle_tokens,
+                "foreground_cycle_tokens": b.foreground_cycle_tokens, "max_model_calls": b.max_model_calls,
+                "max_tool_actions": b.max_tool_actions}
 
     def run(self) -> int:
         """Foreground daemon. Returns a process exit code."""

@@ -314,6 +314,18 @@ class ReflectionS(_S):
     dream_max_evidence: int
 
 
+class UiS(_S):
+    host: str
+    port: int
+    list_limit: int
+    request_timeout_seconds: float
+
+
+class ImportExportS(_S):
+    report_items: int
+    demo_namespace: str
+
+
 class Settings(_S):
     settings_version: int
     paths: PathsS
@@ -341,6 +353,8 @@ class Settings(_S):
     providers: ProvidersS
     learning: LearningS
     reflection: ReflectionS
+    ui: UiS
+    importexport: ImportExportS
 
 
 def _merge(base: dict, over: dict) -> dict:

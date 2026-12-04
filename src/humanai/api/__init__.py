@@ -94,6 +94,12 @@ class DecisionIn(BaseModel):
     reason: str | None = None  # a rejection reason, or the answer to an input request
 
 
+class ImportIn(BaseModel):
+    document: dict  # the export document itself: the daemon never opens a path on a client's behalf
+    namespace: str | None = None  # target namespace (default: the profile's)
+    dry_run: bool = True
+
+
 class RetentionIn(BaseModel):
     action: str = "status"  # status | dry_run | run (a whole run, batch by batch)
     limit: int | None = None
@@ -284,6 +290,73 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
             return await call("retention", d.retention.run_to_end)
         raise ApiError("invalid_argument", "action must be status, dry_run or run")
 
+    # ----- inspection, export/import (WP-18) -----
+
+    @app.get("/v1/tasks")
+    async def tasks(req: Request, view: str = "all", limit: int | None = None):
+        """This namespace's recent tasks: all | conversation | reflection | outcome | open."""
+        p = profile(req)
+        if view not in d.ledger.TASK_FILTERS:
+            raise ApiError("invalid_argument", f"view must be one of {sorted(d.ledger.TASK_FILTERS)}")
+        n = max(1, min(limit or s.ui.list_limit, s.ui.list_limit))
+        return {"tasks": [_task_view(t) for t in await call("tasks", lambda: d.ledger.recent(p.namespace, view, n))]}
+
+    @app.get("/v1/tasks/{task_id}")
+    async def task_trace(req: Request, task_id: str):
+        """One task's trace on demand: acts (operation, status, receipt, evidence, cost), receipts, open requests."""
+        p = profile(req)
+
+        def _do():
+            t = _own_task(d, p, task_id)
+            return {"task": _task_view(t), "payload": t["payload"],
+                    "acts": [{"result": a["result"].model_dump(mode="json"), "critic": a["critic"]}
+                             for a in d.ledger.acts(task_id)],
+                    "receipts": [r.model_dump(mode="json") for r in d.ledger.receipts(task_id)],
+                    "pending_requests": [d.provider_store.contract(r).model_dump(mode="json")
+                                         for r in (d.provider_store.pending(task_id) if d.provider_store else [])]}
+        return await call("task", _do)
+
+    @app.get("/v1/goals")
+    async def goals(req: Request, status: str = "open"):
+        """This client's goals (open = proposed/active/blocked/paused, all, or one status) with readiness."""
+        from humanai.contracts import GoalStatus
+        from humanai.graph.store import OPEN_GOALS
+        p = profile(req)
+        sts = list(OPEN_GOALS) if status == "open" else [x.value for x in GoalStatus] if status == "all" else [status]
+        if not set(sts) <= {x.value for x in GoalStatus}:
+            raise ApiError("invalid_argument", "status must be open, all or a goal status")
+
+        def _do():
+            out = []
+            for g in d.graph.goals_in(p.namespace, p.allowed_scopes, sts, s.ui.list_limit):
+                a = d.goals.status(g) if d.goals else None
+                out.append({"goal": g.model_dump(mode="json"), "ready": a.ready if a else None,
+                            "blocked_reasons": a.reasons if a else []})
+            return {"goals": out}
+        return await call("goals", _do)
+
+    @app.get("/v1/export")
+    async def export_ns(req: Request, namespace: str | None = None):
+        """Versioned JSON export of one namespace (default: the profile's). Operator only."""
+        from humanai import importexport
+        p = profile(req, "operator")
+        return await call("export", lambda: importexport.export(d.graph, namespace or p.namespace))
+
+    @app.post("/v1/import")
+    async def import_ns(req: Request, body: ImportIn):
+        """Dry run (default) or import into the chosen namespace through the capture door. An invalid document or
+        plan answers invalid_argument with the full report and writes nothing. Operator only."""
+        from humanai import importexport
+        p = profile(req, "operator")
+        ns = body.namespace or p.namespace
+        rep = await call("import", lambda: importexport.run(d.capture, d.graph, body.document, ns, p.allowed_scopes,
+                                                            body.dry_run, s.importexport.report_items))
+        if not rep["valid"]:
+            raise ApiError("invalid_argument", rep["detail"] + ": " + "; ".join(rep["errors"][:5]), False, rep)
+        if rep.get("written"):
+            d.publish({"type": "memory", "op": "import", "namespace": ns})
+        return rep
+
     # ----- MCP companion tools -----
 
     @app.post("/v1/tools/{name}")
@@ -409,6 +482,16 @@ def _default_scope(p: ClientProfile, scope: Scope | None) -> tuple[Scope, list[S
 def _task_ns(d, r: dict) -> str | None:
     t = d.ledger.get(r["task_id"]) if r.get("task_id") else None
     return t["namespace"] if t else None
+
+
+def _task_view(t: dict) -> dict:
+    def at(x):
+        return datetime.fromtimestamp(x, timezone.utc).isoformat() if x else None
+    st = t.get("stimulus") or {}
+    return {"id": t["id"], "origin": t["origin"], "kind": st.get("kind"), "objective": st.get("content"),
+            "state": t["state"], "publication": t["publication"], "episode_id": t["episode_id"], "summary": t["summary"],
+            "attempts": t["attempts"], "idle_unit": (t.get("payload") or {}).get("idle_unit"),
+            "created_at": at(t["created_at"]), "updated_at": at(t["updated_at"])}
 
 
 def _own_task(d, p: ClientProfile, task_id) -> dict:

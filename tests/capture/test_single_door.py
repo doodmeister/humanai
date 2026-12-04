@@ -11,7 +11,7 @@ pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[2] / "src" / "humanai"
 WRITE_METHODS = {"create_memory", "update_memory", "delete_memory", "commit_memories", "record_event",
                  "upsert_goal", "ack_outbox", "archive_memory", "touch_access", "expire_event", "compact_outbox",
-                 "ensure_tombstone"}
+                 "ensure_tombstone", "import_records"}
 ALLOWED = {"capture": WRITE_METHODS, "graph": WRITE_METHODS | {"*cypher*"},
            "projector": {"ack_outbox"}}  # the projector records its own progress on outbox events
 CYPHER_WRITE = re.compile(r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|FOREACH|LOAD CSV)\b")

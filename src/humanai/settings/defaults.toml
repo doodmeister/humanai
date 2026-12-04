@@ -297,3 +297,13 @@ max_evidence = 10                         # most recent failure runs shown to th
 scan_observations = 500                   # verified runs scanned per idle pass (newest)
 dream_min_evidence = 3                    # SPEC 5: new published outcome episodes per dream (one dream per this many)
 dream_max_evidence = 8                    # episodes a dream may draw on
+
+[ui]                                      # WP-18 (SPEC 10): `humanai ui`, a server-rendered client of the daemon API
+host = "127.0.0.1"                        # loopback only
+port = 0                                  # 0 = a free port chosen at start
+list_limit = 30                           # rows per list (tasks, goals, search hits, history)
+request_timeout_seconds = 120             # one UI action waiting on the daemon (a foreground conversation turn)
+
+[importexport]                            # WP-18 (SPEC 12): versioned JSON export/import, `humanai demo`
+report_items = 200                        # changed-record rows listed in an import report (counts always cover all)
+demo_namespace = "demo"                   # where `humanai demo` imports its synthetic data (never the default namespace)

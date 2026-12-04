@@ -179,6 +179,34 @@ def test_inflight_context_build_does_not_recache_after_deletion(env, monkeypatch
     assert a.memory_id not in [str(i.memory_id) for i in again.items]
 
 
+@pytest.fixture(scope="module")
+def crowded_window(env):
+    """35 strong out-of-range matches (more than dense_k/lexical_k) and one weaker in-range match."""
+    n = ns()
+    for j in range(35):
+        remember(env, n, f"Deploy freeze checklist item {j}: the deploy freeze checklist blocks every release.",
+                 at=datetime(2025, 1, 1, 9, j, tzinfo=timezone.utc))
+    inside = remember(env, n, "During the deploy freeze we also moved the team offsite to Thursday.",
+                      at=datetime(2026, 6, 1, 9, 0, tzinfo=timezone.utc))
+    return n, inside.memory_id
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_time_range_filters_before_candidate_caps(env, crowded_window, mode):
+    n, inside = crowded_window
+    window = (datetime(2026, 5, 1, tzinfo=timezone.utc), datetime(2026, 7, 1, tzinfo=timezone.utc))
+    res = env.svc.search(Query("deploy freeze checklist", View(n, ("project",)), mode=mode, time_range=window))
+    assert ids(res) == [inside], (mode, res.stats)
+
+
+def test_wide_time_window_reports_post_filter(env, crowded_window, monkeypatch):
+    n, inside = crowded_window
+    monkeypatch.setattr(env.svc, "r", env.svc.r.model_copy(update={"time_prefilter_max_ids": 3}))
+    window = (datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2027, 1, 1, tzinfo=timezone.utc))
+    res = env.svc.search(Query("deploy freeze checklist", View(n, ("project",)), mode="dense", time_range=window))
+    assert res.stats["time_filter"] == "after_cap" and res.hits  # 36 ids > 3: post-filtered, and says so
+
+
 def test_degraded_vector_store_reports_lexical_only(env, tmp_path):
     n = ns()
     a = remember(env, n, "The staging database password rotates every 30 days.")

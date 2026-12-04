@@ -172,9 +172,15 @@ class RetrievalService:
         vec = self._embed_query(text)
         t0 = time.perf_counter()
         found, info = [], {"mode": "exact", "rejected": 0}
+        window = None  # vectors carry no event time: restrict to the window's ids so the cap cannot starve it
+        if q.time_range:
+            window = self.store.ids_in_window(q.view.pairs(), lifecycles, q.time_range,
+                                              self.r.time_prefilter_max_ids + 1)
+            if len(window) > self.r.time_prefilter_max_ids:
+                window, info["time_filter"] = None, "after_cap"  # wide window: post-filter, reported in stats
         for ns, scopes in q.view.groups():
             res = self.index.search(vec, ns, scopes, self.r.dense_k,
-                                    kinds=[k.value for k in q.kinds] if q.kinds else None)
+                                    kinds=[k.value for k in q.kinds] if q.kinds else None, ids=window)
             info["mode"] = res.mode if res.mode == "ann" else info["mode"]
             info["probed_fraction"] = res.probed_fraction
             v = reject_stale(self.store, ns, scopes, res.candidates, lifecycles)
@@ -187,7 +193,7 @@ class RetrievalService:
     def _lexical(self, q: Query, lifecycles: list[str]) -> list[tuple[MemoryRecord, float]]:
         t0 = time.perf_counter()
         terms = [w for w in WORD_RE.findall(q.text.lower()) if w not in STOPWORDS]
-        got = self.store.fulltext(q.view.pairs(), terms, lifecycles, self.r.lexical_k)
+        got = self.store.fulltext(q.view.pairs(), terms, lifecycles, self.r.lexical_k, q.time_range)
         self._timed("lexical", t0)
         return [(r, s) for r, s in got if not q.kinds or r.kind in q.kinds]
 
@@ -230,6 +236,8 @@ class RetrievalService:
             if name in ("dense", "task"):
                 out, info = out
                 stats[f"{name}_rejected_stale"] = info["rejected"]
+                if "time_filter" in info:
+                    stats["time_filter"] = info["time_filter"]
                 vmode = info["mode"] if name == "dense" else vmode
             lists[name] = [(r, s) for r, s in out if q.view.allows(r) and self._in_time(q, r)]
             stats[name] = len(lists[name])

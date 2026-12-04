@@ -191,9 +191,13 @@ class VectorIndex:
 
     def search(self, vector, namespace: str, scopes: Collection[str], limit: int,
                kinds: Collection[str] | None = None, lifecycles: Collection[str] | None = None,
-               exact: bool = False) -> SearchResult:
-        """Prefiltered cosine search, deduplicated to the best chunk per record."""
+               exact: bool = False, ids: Collection[str] | None = None) -> SearchResult:
+        """Prefiltered cosine search, deduplicated to the best chunk per record. `ids` restricts it to those records."""
+        if ids is not None and not ids:
+            return SearchResult([], "exact", 0, 1.0)
         where = [f"namespace = {_lit(namespace)}", f"scope IN ({', '.join(_lit(x) for x in scopes)})"]
+        if ids is not None:
+            where.append(f"record_id IN ({', '.join(_lit(_uuid(i)) for i in ids)})")
         if kinds:
             where.append(f"kind IN ({', '.join(_lit(k) for k in kinds)})")
         if lifecycles:
@@ -202,7 +206,7 @@ class VectorIndex:
         q = (self._t().search(list(map(float, vector)), vector_column_name="vector").distance_type("cosine")
              .where(" AND ".join(where), prefilter=True).limit(limit * self.s.vector.overfetch)
              .select(["record_id", "record_version", "content_version", "chunk", "namespace", "_distance"]))
-        ann = has_index and not exact
+        ann = has_index and not exact and ids is None  # an id subset is small: compare all of it, miss none
         probes = min(self.s.vector.nprobes, self.ann_partitions() or self.s.vector.nprobes)
         if ann:
             q = q.nprobes(probes).refine_factor(self.s.vector.refine_factor)

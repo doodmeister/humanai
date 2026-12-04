@@ -146,6 +146,7 @@ class RetrievalS(_S):
     query_cache_size: int
     packet_cache_size: int
     latency_window: int
+    time_prefilter_max_ids: int
 
 
 class DaemonS(_S):

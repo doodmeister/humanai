@@ -115,6 +115,17 @@ def _memory_props(r: MemoryRecord) -> dict[str, Any]:
             "doc": r.model_dump_json()}
 
 
+def _in_window(var: str) -> str:
+    """Cypher clause (after a WHERE) keeping `var` inside the $start/$end event-time window; nulls are open ends."""
+    return (f"AND ($start IS NULL OR datetime({var}.event_time) >= datetime($start)) "
+            f"AND ($end IS NULL OR datetime({var}.event_time) <= datetime($end)) ")
+
+
+def _window(time_range: tuple | None) -> dict[str, str | None]:
+    start, end = time_range or (None, None)
+    return {"start": start.isoformat() if start else None, "end": end.isoformat() if end else None}
+
+
 def _goal_props(g: Goal) -> dict[str, Any]:
     return {"id": str(g.id), "namespace": g.namespace, "scope": g.scope.value, "status": g.status.value,
             "version": g.version, "priority": g.priority, "doc": g.model_dump_json()}
@@ -540,18 +551,28 @@ class GraphStore:
     # ---------- retrieval reads (WP-06). `pairs` = allowed [namespace, scope] pairs; nothing else is visible ----------
 
     def fulltext(self, pairs: list[list[str]], terms: list[str], lifecycles: list[str],
-                 limit: int) -> list[tuple[MemoryRecord, float]]:
-        """Lexical candidates from the `memory_content` full-text index (english analyzer), filtered BEFORE the limit.
+                 limit: int, time_range: tuple | None = None) -> list[tuple[MemoryRecord, float]]:
+        """Lexical candidates from the `memory_content` full-text index (english analyzer), filtered BEFORE the limit
+        (visibility, lifecycle and event-time window alike).
         `terms` must be plain word tokens; they are lowercased so Lucene operators (AND/OR/NOT) cannot appear."""
         words = [t.lower() for t in terms if t.isalnum()]
         if not words:
             return []
         rows = self._tx(lambda tx: tx.run(
             "CALL db.index.fulltext.queryNodes('memory_content', $q) YIELD node, score "
-            "WHERE [node.namespace, node.scope] IN $pairs AND node.lifecycle IN $lc "
+            "WHERE [node.namespace, node.scope] IN $pairs AND node.lifecycle IN $lc " + _in_window("node") +
             "RETURN node.doc AS doc, score LIMIT $n",
-            q=" ".join(words), pairs=pairs, lc=lifecycles, n=limit).data(), write=False)
+            q=" ".join(words), pairs=pairs, lc=lifecycles, n=limit, **_window(time_range)).data(), write=False)
         return [(MemoryRecord.model_validate_json(r["doc"]), float(r["score"])) for r in rows]
+
+    def ids_in_window(self, pairs: list[list[str]], lifecycles: list[str], time_range: tuple,
+                      limit: int) -> list[str]:
+        """Visible memory ids whose event time falls in `time_range` (start/end inclusive, either may be None).
+        ponytail: scans the visible namespace/scope rows; add an event_time index if windows over 100k get slow."""
+        return [r["id"] for r in self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory) WHERE [m.namespace, m.scope] IN $pairs AND m.lifecycle IN $lc " + _in_window("m") +
+            "RETURN m.id AS id LIMIT $n", pairs=pairs, lc=lifecycles, n=limit, **_window(time_range)).data(),
+            write=False)]
 
     def neighbors(self, pairs: list[list[str]], seeds: list[str], hops: int, lifecycles: list[str],
                   limit: int) -> list[tuple[MemoryRecord, dict]]:

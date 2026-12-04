@@ -179,3 +179,11 @@ Decided: see decisions.md #41.
 Open: Date-filtered search still applies `time_range` after the lexical/dense candidate caps (`_in_time` at retrieval `_search`), so eligible records can be crowded out. This affects both lexical and dense, not only lexical. Not yet fixed. CLI chat null reply, duplicate test_unit.py collection, and the wall-clock cognition assertion from the same review are also still open.
 Needs: none
 Next: Fix the date filter (push `time_range` into `GraphStore.fulltext`, plus overfetch or exact scan for dense) with a failing regression test first.
+
+## 2026-12-04 claude-code incident fix (WP-06 code; WP-03/WP-04 touched) verified
+Did: Time-filtered search no longer loses in-range records to candidate caps. `src/humanai/graph/store.py` (`fulltext(time_range)`, `ids_in_window`, `_in_window`/`_window`), `src/humanai/vector/__init__.py` (`search(ids=...)`, exact over an id subset), `src/humanai/retrieval/__init__.py` (`_dense` id prefilter with `after_cap` fallback in stats, `_lexical` passes the window), new setting `[retrieval] time_prefilter_max_ids = 2000`. Tests in `tests/retrieval/test_retrieval.py` watched fail first (all 3 modes returned 0 candidates).
+Evidence: `uv run pytest tests/retrieval -q -s` -> 16 passed; `uv run pytest tests/contracts tests/graph tests/vector -q` -> 59 passed; `contracts.gen --check` -> up to date; `check_plan.py` -> OK; after `stop`/`start` (source 8074653331629d2a) `doctor --live` -> 32 pass, 0 fail, 0 warn.
+Decided: see decisions.md #42.
+Open: graph expansion still time-filters after `graph_max`. `ids_in_window` scans the visible namespace/scope rows (no event_time index). Remaining review items: CLI chat null reply, duplicate test_unit.py collection, wall-clock cognition assertion, and a larger-corpus recall gate.
+Needs: none
+Next: Fix README fast-test collection (duplicate test_unit.py basenames), then the wall-clock assertion in tests/cognition/test_cognition_unit.py.

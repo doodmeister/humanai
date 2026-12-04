@@ -124,6 +124,7 @@ workers = 4                               # bounded thread pool for blocking nat
 query_cache_size = 1024                   # query embeddings keyed by normalized text + model version
 packet_cache_size = 256                   # context packets keyed by foreground event; evicted on revision/deletion
 latency_window = 512                      # SPEC 10: last N timings per retrieval stage for status p50/p95 (numbers only)
+time_prefilter_max_ids = 2000             # time-filtered dense search prefilters on the window's ids up to this many; above it, filters after the cap (stats: time_filter)
 
 [daemon]                                  # WP-07 (SPEC 3, 3.1, 3.3): one daemon owns vector handles and workers
 host = "127.0.0.1"                        # loopback only; anything else is refused at startup

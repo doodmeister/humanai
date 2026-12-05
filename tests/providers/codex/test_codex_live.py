@@ -275,6 +275,9 @@ def test_provider_switch_keeps_identity_and_cited_context(tmp_path, ready):
             sent = [e for e in eg if e["purpose"] == "respond"]
             assert sent and sent[0]["provider"] == first and mid in json.loads(sent[0]["memory_ids"])  # cited
             answers[first] = (t["summary"], st["self"]["identity_id"], st["self"]["identity_version"])
+            code, out = cli(root, "chat", q)  # the CLI conversation runs the same cognitive turn
+            turn = json.loads(out)
+            assert code == 0 and turn["state"] == "succeeded" and "Kestrel" in turn["reply"], out
         assert "Kestrel" in answers["claude"][0] and "Kestrel" in answers["codex"][0], answers
         assert answers["claude"][1:] == answers["codex"][1:]  # one identity across the switch
     finally:

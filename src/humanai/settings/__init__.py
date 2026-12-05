@@ -158,6 +158,7 @@ class DaemonS(_S):
     tick_seconds: float
     maintain_interval_seconds: float
     client_timeout_seconds: float
+    chat_wait_seconds: float
     reindex_timeout_seconds: float
     sse_keepalive_seconds: float
     sse_queue_size: int

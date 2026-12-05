@@ -203,3 +203,11 @@ Decided: see decisions.md #44.
 Open: CLI `humanai chat` returns a null reply (calls the context-only endpoint; UI uses cognition_request). Larger-corpus recall gate (recall@5 0.741 at 10k, 0.690 at 100k).
 Needs: none
 Next: Decide CLI chat: route it through cognition_request when a provider is configured, or document it as context-only.
+
+## 2026-12-05 claude-code incident fix (WP-07 code) verified
+Did: `humanai chat` runs a real cognitive turn when a provider is enabled. Changed `src/humanai/api/__init__.py` (`/v1/chat` routes through `t_cognition_request` with a `wait`), `src/humanai/cli/__init__.py` (chat timeout), `src/humanai/settings/{__init__.py,defaults.toml}` (`[daemon] chat_wait_seconds`), and `tests/providers/codex/test_codex_live.py` (CLI chat asserted per reasoner).
+Evidence: `uv run pytest tests/providers/codex/test_codex_live.py -k provider_switch -m live -q` -> 1 passed in 67.80s; `uv run pytest tests/daemon -q` -> 19 passed; `uv run pytest -m "not integration and not live" -q` -> 212 passed, 129 deselected; `contracts.gen --check` -> up to date; after `stop`/`start`, `doctor --live` -> 32 pass, 0 fail, 0 warn; operator install (no provider) `humanai chat` -> reply null, "reasoner: no provider enabled ([providers] enabled); context retrieved, no reply generated".
+Decided: see decisions.md #45.
+Open: Larger-corpus recall gate from the Codex review (recall@5 0.741 at 10k, 0.690 at 100k vs 0.931 at 117) is new work, not an incident.
+Needs: none
+Next: Propose a larger-corpus recall gate as a new packet in PLAN.md (decisions.md PROPOSED entry if it changes SPEC thresholds).

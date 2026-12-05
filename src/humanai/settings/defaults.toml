@@ -135,6 +135,7 @@ http_stop_timeout_seconds = 5             # stop/off: graceful shutdown request;
 tick_seconds = 10                         # background loop period (projection pass when backlog, idle check)
 maintain_interval_seconds = 600           # ANN maintenance step period
 client_timeout_seconds = 60               # CLI -> daemon request timeout
+chat_wait_seconds = 180                  # `humanai chat` waits this long for a reasoner's reply (CLI timeout adds client_timeout_seconds)
 reindex_timeout_seconds = 3600            # CLI waits this long for `reindex`
 sse_keepalive_seconds = 15                # SSE comment line period for idle subscribers
 sse_queue_size = 256                      # per-subscriber event buffer; a slow subscriber drops oldest events

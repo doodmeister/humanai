@@ -21,8 +21,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from humanai.auth import ScopeDenied, narrow
-from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestOut, CognitionStatusOut,
-                               ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut, MemoryGetOut, MemorySearchOut,
+from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestIn, CognitionRequestOut,
+                               CognitionStatusOut, ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut, MemoryGetOut, MemorySearchOut,
                                GoalStatusOut, GoalUpsertOut, OutcomeRecordOut, Scope, SearchHit, SearchMode)
 from humanai.lifecycle.state import update_state
 
@@ -219,10 +219,18 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
     @app.post("/v1/chat")
     async def chat(req: Request, body: ChatIn):
         p = profile(req)
-        pkt = await call("chat", lambda: _context(d, p, body.message, body.scope, None))
-        return {"reply": None, "context": pkt.model_dump(mode="json"),
-                "degraded": pkt.degraded + ["reasoner: none configured (provider adapters WP-13/WP-14); "
-                                            "context retrieved, no reply generated"]}
+        if getattr(d.controller, "reasoner", None) is None:  # no provider enabled: context only, never a made-up reply
+            pkt = await call("chat", lambda: _context(d, p, body.message, body.scope, None))
+            return {"reply": None, "context": pkt.model_dump(mode="json"),
+                    "degraded": pkt.degraded + ["reasoner: no provider enabled ([providers] enabled); "
+                                                "context retrieved, no reply generated"]}
+        inp = CognitionRequestIn(objective=body.message, scope=body.scope)  # the same turn as the UI's chat
+        out = await call("chat", lambda: t_cognition_request(d, p, inp, wait=s.daemon.chat_wait_seconds))
+        t = d.ledger.get(str(out.task_id))
+        done = t["state"] == "succeeded"
+        return {"reply": t["summary"] if done else None, "task_id": t["id"], "state": t["state"],
+                "degraded": [] if done else [f"no reply: task {t['state']}: {t['summary'] or ''}".strip()
+                                            + f"; follow it with cognition_status task_id {t['id']}"]}
 
     @app.post("/v1/memory/delete")
     async def delete(req: Request, body: DeleteIn):
@@ -502,7 +510,7 @@ def _own_task(d, p: ClientProfile, task_id) -> dict:
     return t
 
 
-def t_cognition_request(d, p, inp):
+def t_cognition_request(d, p, inp, wait: float | None = None):
     from humanai.cognition import stimulus
     from humanai.contracts import StimulusKind, TaskState
     from humanai.providers.base import WORKER_ROLE
@@ -512,7 +520,7 @@ def t_cognition_request(d, p, inp):
     limits = inp.limits.model_dump(exclude_none=True) if inp.limits else {}
     t, _ = d.scheduler.submit(p.namespace, stimulus(StimulusKind.user_turn, p.namespace, scope, inp.objective),
                               {"scopes": [x.value for x in scopes], "limits": limits})
-    t = d.scheduler.run_foreground(t["id"])
+    t = d.scheduler.run_foreground(t["id"], wait)
     return CognitionRequestOut(task_id=t["id"], state=TaskState(t["state"]))
 
 

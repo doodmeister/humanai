@@ -199,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         rc = 0
         for m in msgs:
             if m:
-                rc = _client(s, layout, "POST", "/v1/chat", {"message": m}) or rc
+                rc = _client(s, layout, "POST", "/v1/chat", {"message": m},
+                             s.daemon.chat_wait_seconds + s.daemon.client_timeout_seconds) or rc
         return rc
     return 2
 

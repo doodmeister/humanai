@@ -100,6 +100,23 @@ def main(argv: list[str] | None = None) -> int:
     ui.add_argument("--namespace", help="namespace to inspect (default: the CLI profile's)")
     ui.add_argument("--port", type=int, help="default: [ui] port (0 = free port)")
     ui.add_argument("--no-browser", action="store_true", help="print the login URL instead of opening a browser")
+    xp = sub.add_parser("extract", help="reviewable memory extraction from a note you select (nothing is remembered "
+                        "until you accept a candidate)")
+    xps = xp.add_subparsers(dest="action", required=True)
+    xs = xps.add_parser("submit", help="submit one UTF-8 text file; returns a receipt before any model call")
+    xs.add_argument("path", type=Path, help="the note (explicitly selected; nothing else is read)")
+    xs.add_argument("--scope", choices=["user", "project", "session"], help="default: project (within your grants)")
+    xs.add_argument("--source", choices=["excerpt", "user-note"], default="excerpt",
+                    help="user-note = your own words (first person is you); excerpt = pasted or imported text")
+    xs.add_argument("--idempotency-key", help="default: derived from source, scope and text")
+    xst = xps.add_parser("status", help="job state (pending + reason, running, preview_ready, failed, "
+                         "source_unavailable) and the candidates with their source spans")
+    xst.add_argument("event_id")
+    for name, hlp in (("accept", "promote one candidate to memory, against the original note"),
+                      ("reject", "dismiss one candidate; nothing is written")):
+        xr = xps.add_parser(name, help=hlp)
+        xr.add_argument("event_id")
+        xr.add_argument("candidate_id")
     ev = sub.add_parser("eval", help="shipping-configuration regression gate and scorecard (SPEC 11.1)")
     ev.add_argument("--fail-on-gate", action="store_true", help="exit nonzero when a required category fails or did not run")
     ev.add_argument("--live", action="store_true", help="also run live-provider checks (paid; needs an authenticated provider)")
@@ -177,6 +194,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "retention":
         return _client(s, layout, "POST", "/v1/retention", {"action": args.action.replace("-", "_"), "limit": args.limit},
                        timeout=s.daemon.reindex_timeout_seconds)
+    if args.cmd == "extract":
+        if args.action == "submit":
+            try:
+                text = args.path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as e:
+                print(f"extract: cannot read {args.path} as UTF-8 text: {e}", file=sys.stderr)
+                return 2
+            return _client(s, layout, "POST", "/v1/extract", {"text": text, "scope": args.scope,
+                                                              "source_type": args.source,
+                                                              "idempotency_key": args.idempotency_key})
+        if args.action == "status":
+            return _client(s, layout, "GET", f"/v1/extract/{args.event_id}")
+        return _client(s, layout, "POST", f"/v1/extract/{args.event_id}/{args.candidate_id}/{args.action}")
     if args.cmd == "pin":
         return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
                                                              "expected_version": args.version, "pinned": not args.off})

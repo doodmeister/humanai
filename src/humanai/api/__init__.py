@@ -54,6 +54,12 @@ def _map(e: Exception) -> ApiError:
     from humanai.graph import Protected
     if isinstance(e, NotFound):
         return ApiError("not_found", "no such record in this client's scope")
+    from humanai.capture import SubmissionConflict
+    from humanai.graph import SourceUnavailable
+    if isinstance(e, SubmissionConflict):
+        return ApiError("invalid_argument", str(e), False, {"idempotency_key_reused": True})
+    if isinstance(e, SourceUnavailable):
+        return ApiError("invalid_argument", str(e), False, {"source_unavailable": True})
     if isinstance(e, Protected):
         return ApiError("invalid_argument", str(e), False, {"protected": e.rules})
     if isinstance(e, ScopeDenied):
@@ -98,6 +104,13 @@ class ImportIn(BaseModel):
     document: dict  # the export document itself: the daemon never opens a path on a client's behalf
     namespace: str | None = None  # target namespace (default: the profile's)
     dry_run: bool = True
+
+
+class ExtractIn(BaseModel):
+    text: str  # the note itself: the daemon never opens a path on a client's behalf
+    scope: Scope | None = None
+    source_type: str = "excerpt"  # excerpt | user-note
+    idempotency_key: str | None = None  # default: derived from source type, scope and text
 
 
 class RetentionIn(BaseModel):
@@ -283,6 +296,41 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         resumed = await asyncio.to_thread(d.resume_task, r["task_id"]) if r["task_id"] else False
         return {"request": d.provider_store.contract(out).model_dump(mode="json"), "task_id": r["task_id"],
                 "task_resumed": resumed}
+
+    # ----- reviewable extraction (WP-20): operator only; a user-note is the operator's own note -----
+
+    def _extract_status(p, event_id: str) -> dict:
+        return d.extraction.status(p.namespace, p.allowed_scopes, event_id, gate=d.scheduler._model_gate)
+
+    @app.post("/v1/extract")
+    async def extract_submit(req: Request, body: ExtractIn):
+        p = profile(req, "operator")
+        scope = narrow(p, body.scope)[0] if body.scope else (Scope.project if Scope.project in p.allowed_scopes
+                                                              else p.allowed_scopes[0])
+        key = body.idempotency_key or "sha256:" + hashlib.sha256(
+            f"{body.source_type}|{scope.value}|{body.text}".encode()).hexdigest()
+
+        def _do():
+            r = d.extraction.submit(p.namespace, scope, body.text, body.source_type, key)
+            st = _extract_status(p, r["event_id"])
+            return {**r, "state": st["state"], "reason": st["reason"], "idempotency_key": key}
+        return await call("extract", _do)
+
+    @app.get("/v1/extract/{event_id}")
+    async def extract_status(req: Request, event_id: str):
+        p = profile(req, "operator")
+        return await call("extract", lambda: _extract_status(p, event_id))
+
+    @app.post("/v1/extract/{event_id}/{candidate_id}/{decision}")
+    async def extract_review(req: Request, event_id: str, candidate_id: str, decision: str):
+        if decision not in ("accept", "reject"):
+            raise ApiError("not_found", "use accept or reject")
+        p = profile(req, "operator")
+        fn = d.extraction.accept if decision == "accept" else d.extraction.reject
+        out = await call("extract", lambda: fn(p.namespace, p.allowed_scopes, event_id, candidate_id))
+        if out.get("committed") and not out.get("replayed"):
+            d.publish({"type": "memory", "op": "extract_accept", "id": out["memory_id"]})
+        return out
 
     @app.post("/v1/retention")
     async def retention(req: Request, body: RetentionIn):

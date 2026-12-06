@@ -27,14 +27,13 @@ def run_cli(root: Path, *args: str, timeout: float = 600) -> tuple[int, str]:
     return r.returncode, r.stdout + r.stderr
 
 
-@pytest.fixture(scope="session")
-def root(tmp_path_factory) -> Path:
-    r = tmp_path_factory.getbasetemp() / "extraction root ü"
+def make_root(r: Path, extra: tuple[str, ...] = ()) -> Path:
     (r / "config").mkdir(parents=True)
     lines = ["[neo4j]", f"bolt_port = {_free_port()}"]
     cache = Path(os.environ.get("LOCALAPPDATA", "")) / "HumanAILocal" / "cache"
     if any(cache.glob("neo4j-community-*")):
         lines.append(f"download_cache = '{cache.as_posix()}'")
+    lines += extra
     (r / "config" / "settings.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     s, layout = load(r)
     m = s.embedding.models[s.embedding.active]
@@ -42,14 +41,30 @@ def root(tmp_path_factory) -> Path:
         shutil.copytree(src, model_dir(layout, m))
     else:
         provision(s, layout, s.embedding.active)
-    try:  # `off` even when setup fails half-way, so no owned Neo4j outlives the test
-        for cmd in (("install",), ("start", "--neo4j-only")):
+    return r
+
+
+def started(r: Path, *start: str):
+    try:  # `off` even when setup fails half-way, so no owned process outlives the test
+        for cmd in (("install",), ("start", *start)):
             code, out = run_cli(r, *cmd)
             assert code == 0, out
         yield r
     finally:
         code, out = run_cli(r, "off", timeout=180)
         assert code == 0, out
+        assert "owned processes remaining: 0" in out, out
+
+
+@pytest.fixture(scope="session")
+def root(tmp_path_factory) -> Path:
+    yield from started(make_root(tmp_path_factory.getbasetemp() / "extraction root ü"), "--neo4j-only")
+
+
+@pytest.fixture(scope="module")
+def daemon_root(tmp_path_factory) -> Path:
+    """The whole stack (Neo4j + daemon), no provider enabled: the CLI and API path."""
+    yield from started(make_root(tmp_path_factory.getbasetemp() / "extraction daemon ü"))
 
 
 @pytest.fixture(scope="session")

@@ -82,6 +82,26 @@ Each memory keeps its source, time, scope and epistemic status (user-asserted, o
 hypothetical). `memory_correct` supersedes a value and keeps its history. A delete leaves only a content-free
 tombstone. The tool contracts are in `docs/contracts.md`.
 
+### Extract memories from a note (reviewed)
+
+Submit a UTF-8 text file you select. The daemon stores it and returns a receipt at once. A background job then
+asks the enabled reasoner for candidates. Nothing becomes memory until you accept a candidate. Extraction needs
+a provider in `[providers] enabled` and egress allowed. Otherwise `status` stays `pending` and says why, and
+nothing is sent.
+
+```powershell
+uv run humanai extract submit .\note.txt --source user-note --scope project   # user-note = your own words; default excerpt
+uv run humanai extract status <event-id>     # pending (+ reason) | running | preview_ready | failed | source_unavailable
+uv run humanai extract accept <event-id> <candidate-id>   # one memory, linked to the note, with the quote as evidence
+uv run humanai extract reject <event-id> <candidate-id>   # nothing is written
+```
+
+Each candidate shows its statement, the exact quoted span, who said it and any stated uncertainty. Commitments and
+anything flagged (uncertain, or a first-person excerpt) are review-only:
+you can reject them but not accept them here. Resubmitting the same file, or
+reusing the same `--idempotency-key`, returns the original receipt; reusing a key for different text is refused.
+When the note's text expires or is deleted, its candidates' copied text is removed and they can no longer be accepted.
+
 ### Connect Claude Code and Codex (companion mode)
 
 ```powershell

@@ -114,9 +114,12 @@ def validate(note: str, out: ExtractionOutput, source_type: str, max_candidates:
     return kept, dropped
 
 
-class CandidateRefused(Exception):
+class CandidateRefused(ValueError):
     """The candidate exists and is visible, but this review action is not allowed for it (review-only, rejected,
-    already accepted)."""
+    already accepted). `details` says which, for the API error envelope."""
+    def __init__(self, message: str, **details):
+        super().__init__(message)
+        self.details = {"refused": True, **details}
 
 
 class ExtractionService:
@@ -171,6 +174,39 @@ class ExtractionService:
         return c._result(prop, ActStatus.succeeded, f"extraction preview stored: {len(ids)} candidate(s)", rc=rc,
                          evidence=[eid]), None
 
+    # ---------- step 4: status ----------
+
+    def status(self, namespace: str, scopes, event_id: str, gate=None) -> dict:
+        """Job state of one submitted note: pending (with the block reason), running, preview_ready, failed or
+        source_unavailable. Candidate disposition is separate (per candidate). `gate(task)` is the scheduler's model
+        gate, so a pending job says why it is not running."""
+        from humanai.graph import NotFound
+        ev = self.capture.store.get_event(namespace, str(event_id))
+        if ev is None or ev["scope"] not in {Scope(x).value for x in scopes} or ev["source_type"] not in SOURCE_TYPES:
+            raise NotFound(f"no submitted note {event_id}")
+        t = self.ledger.find(f"extract:{namespace}:{event_id}")
+        pv = self.ledger.preview(namespace, str(event_id))
+        reason = None
+        if ev.get("content") is None:
+            if pv:
+                self.ledger.scrub_preview(namespace, ev["id"])
+                pv = self.ledger.preview(namespace, str(event_id))
+            state, reason = "source_unavailable", "the note's text expired or was deleted"
+        elif pv:
+            state = "preview_ready"
+        elif t is None:
+            state, reason = "pending", "not enqueued yet: submit again with the same key, or restart the daemon"
+        elif t["state"] in ("queued", "waiting"):
+            state = "pending"
+            reason = (gate(t) if gate else None) or t["summary"] or "queued: waits for the next scheduler pass"
+        elif t["state"] in ("leased", "running"):
+            state = "running"
+        else:
+            state, reason = "failed", t["summary"] or t["state"]
+        return {"event_id": ev["id"], "state": state, "reason": reason, "task_id": t and t["id"],
+                "scope": ev["scope"], "source_type": ev["source_type"],
+                "candidates": pv["candidates"] if pv else [], "dropped": pv["dropped"] if pv else []}
+
     # ---------- step 3: individual review ----------
 
     def accept(self, namespace: str, scopes, event_id: str, candidate_id: str) -> dict:
@@ -179,9 +215,9 @@ class ExtractionService:
         ev, c = self._candidate(namespace, scopes, event_id, candidate_id)
         d = c["disposition"]
         if d == CandidateDisposition.review_only:
-            raise CandidateRefused(f"candidate {candidate_id} is review-only: {c.get('review_reason')}")
+            raise CandidateRefused(f"candidate {candidate_id} is review-only: {c.get('review_reason')}", review_only=True)
         if d == CandidateDisposition.rejected:
-            raise CandidateRefused(f"candidate {candidate_id} was rejected")
+            raise CandidateRefused(f"candidate {candidate_id} was rejected", disposition="rejected")
         if d == CandidateDisposition.accepted:  # replay: no write, report what the memory is now
             gone = self.capture.store.is_tombstoned(c["memory_id"])
             return self._out(c, d, c["memory_id"], committed=not gone, replayed=True,
@@ -202,7 +238,7 @@ class ExtractionService:
         _, c = self._candidate(namespace, scopes, event_id, candidate_id)
         if c["disposition"] == CandidateDisposition.accepted:
             raise CandidateRefused(f"candidate {candidate_id} was accepted as memory {c['memory_id']}; "
-                                   "delete that memory instead")
+                                   "delete that memory instead", disposition="accepted")
         replayed = c["disposition"] == CandidateDisposition.rejected
         if not replayed:
             self.ledger.set_disposition(namespace, candidate_id, CandidateDisposition.rejected)

@@ -359,7 +359,7 @@ Exit commands (Windows PowerShell):
 Non-goals: new features.
 
 ### WP-20 Reviewable memory extraction
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-05, WP-07, WP-10, WP-12, WP-13, WP-19
 Flags: serial

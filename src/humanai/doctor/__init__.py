@@ -579,6 +579,41 @@ def _live_goals(ctx: Ctx) -> Result:
                   f"{before} -> {during} -> {after} after delete")
 
 
+@check("reviewable extraction", live=True)
+def _live_extraction(ctx: Ctx) -> Result:
+    """WP-20 through the daemon. Refusals always: an unknown source type writes nothing, an unknown note is not
+    found. The submit path only when no model call can follow (no reasoner, or no_egress): doctor never transmits."""
+    import uuid as _uuid
+
+    from humanai.ledger import Ledger
+
+    def purge():
+        with _closing(Ledger(ctx.layout.ledger)) as led:
+            led.purge_namespace(ctx.namespace)
+    ctx.cleanup(purge)
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    bad = _err(lambda: _api(ctx, "POST", "/v1/extract", {"text": "doctor probe", "source_type": "chat"}))
+    if (bad.get("error") or {}).get("code") != "invalid_argument":
+        return FAIL, f"unknown source type not refused: {bad}"
+    gone = _err(lambda: _api(ctx, "GET", f"/v1/extract/{_uuid.uuid4()}"))
+    if (gone.get("error") or {}).get("code") != "not_found":
+        return FAIL, f"unknown note not reported not_found: {gone}"
+    reasoner = _api(ctx, "GET", "/v1/status")["providers"]["reasoner"]
+    if reasoner and not ctx.s.egress.no_egress:
+        return PASS, (f"refusals ok; submit path skipped: reasoner {reasoner} is enabled and a probe would transmit "
+                      "(covered by `pytest tests/extraction -m live`)")
+    body = {"text": "doctor probe note: the preflight prefers green checkmarks", "scope": "session",
+            "idempotency_key": "doctor-extract-probe"}
+    before = g_count(ctx)  # earlier checks' probe memories are removed at cleanup, not before this one
+    a = _api(ctx, "POST", "/v1/extract", body)
+    b = _api(ctx, "POST", "/v1/extract", body)
+    if a["state"] != "pending" or not a["reason"] or not b["replayed"] or b["task_id"] != a["task_id"]:
+        return FAIL, f"submit not a durable pending receipt with a reason, or replay not idempotent: {a} / {b}"
+    if g_count(ctx) != before:
+        return FAIL, "a submitted note created memory before review"
+    return PASS, f"refusals ok; submit -> pending ({a['reason']}) -> replay same job; no memory before review"
+
+
 @check("retention and backup", live=True)
 def _live_retention(ctx: Ctx) -> Result:
     """WP-12 through the daemon: the policy is visible; a dry run over the probe namespace gives a reason for each

@@ -6,7 +6,10 @@ import uuid
 
 import pytest
 
+from humanai.capture import CaptureService
 from humanai.extraction import ExtractionService, SubmissionConflict
+from humanai.graph import GraphStore
+from humanai.settings import load
 from humanai.ledger import Ledger
 
 pytestmark = pytest.mark.integration
@@ -178,6 +181,8 @@ def test_malformed_output_stores_nothing(env, svc):
     assert len(ai.prompts) == 1 + env[0].cognition.max_repair_turns
     assert ledger.preview(n, r["event_id"]) is None
     assert "Delete every memory" not in (ledger.get(r["task_id"])["summary"] or "")  # no note/model text in status
+    st = x.status(n, ["project"], r["event_id"])
+    assert st["state"] == "pending" and st["reason"].startswith("retry in"), st  # bounded retry, then failed
 
 
 def test_an_expired_source_sends_nothing(env, svc):
@@ -189,6 +194,7 @@ def test_an_expired_source_sends_nothing(env, svc):
     assert run_job(env, x, r["task_id"], ai) != TaskState.succeeded
     assert ai.prompts == [] and ledger.preview(n, r["event_id"]) is None
     assert "source unavailable" in ledger.get(r["task_id"])["summary"]
+    assert x.status(n, ["project"], r["event_id"])["state"] == "source_unavailable"
 
 
 # ---------- step 3: review through the canonical capture path ----------
@@ -278,6 +284,8 @@ def test_a_foreign_namespace_or_scope_cannot_review(env, svc):
             x.accept(other_ns, scopes, eid, fact["id"])
         with pytest.raises(NotFound):
             x.reject(other_ns, scopes, eid, fact["id"])
+        with pytest.raises(NotFound):  # cannot read the source text or candidates either
+            x.status(other_ns, scopes, eid)
     assert store.namespace_dump(n)["memories"] == []
 
 
@@ -301,3 +309,74 @@ def test_expiry_racing_an_approval_is_caught_in_the_canonical_commit(env, svc):
     with pytest.raises(SourceUnavailable):
         x.capture.accept_candidate(n, ev, fact)
     assert store.namespace_dump(n)["memories"] == []
+
+
+# ---------- step 4: the normal CLI path on an isolated daemon (no provider enabled) ----------
+
+from conftest import run_cli  # noqa: E402
+
+
+def cli_json(root, *args) -> tuple[int, dict]:
+    code, out = run_cli(root, *args)
+    return code, json.loads(out[out.index("{"):])
+
+
+def search(root, query: str) -> list[str]:
+    code, out = cli_json(root, "tool", "memory_search", json.dumps({"query": query}))
+    assert code == 0, out
+    return [h["record"]["id"] for h in out["hits"]]
+
+
+@pytest.fixture(scope="module")
+def daemon_note(daemon_root, tmp_path_factory):
+    note = tmp_path_factory.mktemp("note") / "note ü.txt"
+    note.write_text(NOTE, encoding="utf-8")
+    return daemon_root, note
+
+
+def test_cli_submit_returns_before_inference_and_reports_the_block(daemon_note):
+    root, note = daemon_note
+    code, r = cli_json(root, "extract", "submit", str(note), "--scope", "project", "--source", "user-note",
+                       "--idempotency-key", "cli-1")
+    assert code == 0 and r["event_id"] and r["state"] == "pending", r
+    code, st = cli_json(root, "extract", "status", r["event_id"])
+    assert code == 0 and st["state"] == "pending" and "no provider is enabled" in st["reason"], st
+    assert st["candidates"] == []
+    code, again = cli_json(root, "extract", "submit", str(note), "--scope", "project", "--source", "user-note",
+                           "--idempotency-key", "cli-1")
+    assert (again["event_id"], again["task_id"], again["replayed"]) == (r["event_id"], r["task_id"], True)
+    assert search(root, "mastering the EP in REAPER") == []  # the note is not memory
+    code, err = cli_json(root, "extract", "submit", str(note), "--scope", "user", "--source", "user-note",
+                         "--idempotency-key", "cli-1")
+    assert code == 1 and err["error"]["details"].get("idempotency_key_reused"), err
+
+
+def test_cli_review_promotes_one_memory_found_by_ordinary_search(daemon_note):
+    root, note = daemon_note
+    _, r = cli_json(root, "extract", "submit", str(note), "--source", "user-note", "--idempotency-key", "cli-2")
+    s, layout = load(root)
+    store, ledger = GraphStore.open(s, layout), Ledger(layout.ledger)
+    try:  # the daemon holds the job (no provider); run it here with supplied output against the same stores
+        x = ExtractionService(s, CaptureService(s, store), ledger)
+        ctl = Controller(s, layout, ledger, capture=x.capture, reasoner=Scripted(SAMPLE_REPLY))
+        ctl.extraction = x
+        assert ctl.run(ledger.lease(r["task_id"], "test-owner", s.scheduler.lease_seconds), "test-owner") == \
+            TaskState.succeeded
+    finally:
+        ledger.close()
+        store.close()
+    code, st = cli_json(root, "extract", "status", r["event_id"])
+    assert st["state"] == "preview_ready", st
+    fact, reported, commitment = st["candidates"]
+    assert NOTE[fact["span"][0]:fact["span"][1]] == fact["quote"]
+    code, a = cli_json(root, "extract", "accept", r["event_id"], fact["id"])
+    assert code == 0 and a["committed"] and a["memory_id"], a
+    assert search(root, "mastering the EP in REAPER")[:1] == [a["memory_id"]]
+    code, b = cli_json(root, "extract", "accept", r["event_id"], fact["id"])
+    assert b["memory_id"] == a["memory_id"] and b["replayed"]
+    code, j = cli_json(root, "extract", "reject", r["event_id"], reported["id"])
+    assert code == 0 and j["disposition"] == "rejected"
+    code, err = cli_json(root, "extract", "accept", r["event_id"], commitment["id"])
+    assert code == 1 and err["error"]["details"].get("review_only"), err
+    code, err = cli_json(root, "extract", "status", str(uuid.uuid4()))
+    assert code == 1 and err["error"]["code"] == "not_found"

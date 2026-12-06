@@ -211,3 +211,19 @@ Decided: see decisions.md #45.
 Open: Larger-corpus recall gate from the Codex review (recall@5 0.741 at 10k, 0.690 at 100k vs 0.931 at 117) is new work, not an incident.
 Needs: none
 Next: Propose a larger-corpus recall gate as a new packet in PLAN.md (decisions.md PROPOSED entry if it changes SPEC thresholds).
+
+## 2026-12-05 Codex repository recheck (ebdfd18)
+Did: Reviewed five incident commits since 462d782. Checked retrieval behavior, CLI chat wiring, the formerly colliding pytest collection and the measured-load assertion.
+Evidence: `uv run --frozen --offline python scripts/check_plan.py` -> OK; contract generation check -> up to date; README fast-suite collection -> 212 selected, 129 deselected. Focused cognition, contract, selfstate and UI tests -> 57 passed. The daemon ACL test failed under the same sandbox restrictions as the prior review. The cache regression and a 35-distractor lexical date-filter regression passed in an isolated native Neo4j using canonical capture and delete; 0 owned processes and the Bolt port available after cleanup. Dense/hybrid integration rerun was blocked by a LanceDB manifest access error; off/status reporting hit the sandbox's registry and TCP table restrictions. Provider chat and doctor results are the recorded WP-07 incident evidence above.
+Decided: Scoped the recheck to local verification and used real Neo4j with lexical retrieval when the LanceDB setup failed.
+Open: An already in-flight context build can still finish with its pre-deletion snapshot, but cannot re-cache it. For date windows over 2,000 eligible ids, dense retrieval can still starve the in-range candidates, and the public memory_search response drops the internal fallback indicator (confirmed by a component check). Larger-corpus recall gate is outstanding.
+Needs: none
+Next: Surface the wide-window fallback to clients and cover it in the larger-corpus recall gate.
+
+## 2026-12-06 Codex WP-20 todo
+Did: Wrote the [unstructured memory extraction proposal](proposals/unstructured-memory-extraction.md) and registered WP-20 in PLAN.md with implementation scope and exit checks.
+Evidence: `uv run --frozen --offline python scripts/check_plan.py` -> check_plan: OK.
+Decided: First release takes an explicitly selected text note, extracts candidates in the background, and presents the original evidence for individual review. WP-19 keeps its historical dependencies fixed at WP-00 through WP-18.
+Open: Implementation and live reasoner verification are pending.
+Needs: none
+Next: Claude Code claims WP-20, opens the proposal, and starts with the failing raw-note submission and restart-recovery test.

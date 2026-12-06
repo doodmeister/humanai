@@ -344,7 +344,7 @@ Non-goals: graph visualization, frontend build tooling.
 ### WP-19 Performance, documentation, final audit
 Status: verified
 Agent: claude-opus-5-5
-Depends: all other packets
+Depends: WP-00, WP-01, WP-02, WP-03, WP-04, WP-05, WP-06, WP-07, WP-08, WP-09, WP-10, WP-11, WP-12, WP-13, WP-14, WP-15, WP-16, WP-17, WP-18
 Flags: serial
 Owns: `README.md`, `docs/` (final pass), `docs/perf.md`, `scripts/perf.py`
 Spec: 10, 13, 12
@@ -357,3 +357,15 @@ Exit commands (Windows PowerShell):
 3. `docs/audit.md` maps every SPEC requirement (sections 1-13) and S1..S30 to evidence (test/command/result) or an explicit unverified limitation; `uv run python -c` row check (below in HANDOFF) -> no row with an empty evidence/limitation cell. Demo transcript with evidence ids in `docs/demo.md`.
 4. `uv run python scripts/check_plan.py` -> OK; `uv run humanai start; uv run humanai doctor --live; uv run humanai off` (operator install) -> `N pass, 0 fail, N warn`; `off` -> owned processes remaining 0.
 Non-goals: new features.
+
+### WP-20 Reviewable memory extraction
+Status: todo
+Agent: -
+Depends: WP-05, WP-07, WP-10, WP-12, WP-13, WP-19
+Flags: serial
+Owns: `src/humanai/extraction`, `tests/extraction`, extraction-specific changes in `src/humanai/contracts`, `src/humanai/capture`, `src/humanai/graph`, `src/humanai/api`, `src/humanai/cli`, `src/humanai/daemon`, `src/humanai/cognition`, `src/humanai/scheduler`, `src/humanai/ledger`, `src/humanai/settings`, `src/humanai/retention`, `src/humanai/doctor`, `docs/contracts.md`, `README.md`
+Spec: 3.2, 5, 5.1, 8.1, 11.1
+Scenarios: extraction cases in the proposal, including provenance, false-memory resistance, replay, restart and retention
+Deliver: the first-release scope in [the enhancement proposal](proposals/unstructured-memory-extraction.md). Implement explicit CLI note submission, recoverable asynchronous extraction, review, and promotion through the canonical capture path with original source evidence and receipts.
+Exit: In Windows PowerShell, run `uv run python scripts/check_plan.py`, `uv run pytest tests/extraction -q -m "not live"`, and `uv run pytest tests/contracts tests/capture tests/graph tests/daemon -q -m "not live"`; all exit 0. Verify generated contract docs if applicable with `uv run python -m humanai.contracts.gen --check`. Run `uv run humanai doctor --live` on the started isolated stack with zero failures and record cleanup. Run `uv run pytest tests/extraction -q -m live` with a configured reasoner and permitted egress, or record the exact gap and remaining command before claiming live behavior.
+Non-goals: silent chat ingestion, bulk import, automatic approval, entity merges, commitment activation or execution, new provider adapters, and graphical review.

@@ -14,7 +14,7 @@ import uuid
 
 from humanai.capture import CaptureService, SubmissionConflict
 from humanai.contracts import (ActStatus, AttributionMode, CandidateDisposition, CandidateKind, ExtractionCandidate,
-                               ExtractionOutput, ReceiptKind, Scope, SourceActor, StimulusKind)
+                               ExtractionOutput, IndexingStatus, ReceiptKind, Scope, SourceActor, StimulusKind)
 from humanai.ledger import Ledger
 from humanai.settings import Settings
 
@@ -114,6 +114,11 @@ def validate(note: str, out: ExtractionOutput, source_type: str, max_candidates:
     return kept, dropped
 
 
+class CandidateRefused(Exception):
+    """The candidate exists and is visible, but this review action is not allowed for it (review-only, rejected,
+    already accepted)."""
+
+
 class ExtractionService:
     def __init__(self, s: Settings, capture: CaptureService, ledger: Ledger):
         self.s, self.capture, self.ledger = s, capture, ledger
@@ -166,6 +171,79 @@ class ExtractionService:
         return c._result(prop, ActStatus.succeeded, f"extraction preview stored: {len(ids)} candidate(s)", rc=rc,
                          evidence=[eid]), None
 
+    # ---------- step 3: individual review ----------
+
+    def accept(self, namespace: str, scopes, event_id: str, candidate_id: str) -> dict:
+        """Promote one candidate through the capture service, against the original event. Replays return the original
+        memory receipt; a deleted one is reported deleted, never recreated."""
+        ev, c = self._candidate(namespace, scopes, event_id, candidate_id)
+        d = c["disposition"]
+        if d == CandidateDisposition.review_only:
+            raise CandidateRefused(f"candidate {candidate_id} is review-only: {c.get('review_reason')}")
+        if d == CandidateDisposition.rejected:
+            raise CandidateRefused(f"candidate {candidate_id} was rejected")
+        if d == CandidateDisposition.accepted:  # replay: no write, report what the memory is now
+            gone = self.capture.store.is_tombstoned(c["memory_id"])
+            return self._out(c, d, c["memory_id"], committed=not gone, replayed=True,
+                             resolution="deleted" if gone else "replayed",
+                             indexing=(IndexingStatus.purged if gone else
+                                       self.capture.indexing_status(namespace, c["memory_id"])).value)
+        self._require_text(namespace, ev)
+        ack = self.capture.accept_candidate(namespace, ev, c)
+        if ack.committed:
+            self.ledger.set_disposition(namespace, candidate_id, CandidateDisposition.accepted, ack.memory_id)
+        return self._out(c, CandidateDisposition.accepted if ack.committed else d, ack.memory_id,
+                         committed=ack.committed, replayed=ack.event_replayed, resolution=ack.resolution,
+                         indexing=ack.indexing.value)
+
+    def reject(self, namespace: str, scopes, event_id: str, candidate_id: str) -> dict:
+        """Nothing canonical is written. A review-only candidate may be dismissed; an accepted one is undone by
+        deleting its memory, not by rejecting it."""
+        _, c = self._candidate(namespace, scopes, event_id, candidate_id)
+        if c["disposition"] == CandidateDisposition.accepted:
+            raise CandidateRefused(f"candidate {candidate_id} was accepted as memory {c['memory_id']}; "
+                                   "delete that memory instead")
+        replayed = c["disposition"] == CandidateDisposition.rejected
+        if not replayed:
+            self.ledger.set_disposition(namespace, candidate_id, CandidateDisposition.rejected)
+        return self._out(c, CandidateDisposition.rejected, None, committed=False, replayed=replayed,
+                         resolution="rejected", indexing=None)
+
+    def sweep(self) -> int:
+        """Retention: scrub copied note text from previews whose source expired or was scrubbed. Returns how many
+        candidate bodies were scrubbed."""
+        # ponytail: one bounded batch per call, by event lookup; enough for operator-submitted notes
+        n = 0
+        for p in self.ledger.previews_with_text(self.s.extraction.reconcile_batch):
+            ev = self.capture.store.get_event(p["namespace"], p["event_id"])
+            if not ev or ev.get("content") is None:
+                n += self.ledger.scrub_preview(p["namespace"], p["event_id"])
+        return n
+
+    def _candidate(self, namespace: str, scopes, event_id: str, candidate_id: str) -> tuple[dict, dict]:
+        """Server-side recheck: namespace, scope grant, stored preview. Anything not visible is NotFound."""
+        from humanai.graph import NotFound
+        ev = self.capture.store.get_event(namespace, str(event_id))
+        pv = self.ledger.preview(namespace, str(event_id)) if ev else None
+        if ev is None or ev["scope"] not in {Scope(x).value for x in scopes} or pv is None:
+            raise NotFound(f"no extraction preview for event {event_id}")
+        for c in pv["candidates"]:
+            if c["id"] == str(candidate_id):
+                return ev, c
+        raise NotFound(f"no candidate {candidate_id} in the preview of event {event_id}")
+
+    def _require_text(self, namespace: str, ev: dict) -> None:
+        from humanai.graph import SourceUnavailable
+        if ev.get("content") is None:
+            self.ledger.scrub_preview(namespace, ev["id"])
+            raise SourceUnavailable(f"{ev['id']}: the note's text expired or was deleted; its candidates cannot be "
+                                    "approved")
+
+    @staticmethod
+    def _out(c: dict, disposition, memory_id, **kw) -> dict:
+        return {"event_id": c["event_id"], "candidate_id": c["id"], "disposition": str(disposition),
+                "memory_id": memory_id and str(memory_id), **kw}
+
     def _enqueue(self, namespace: str, scope: Scope, event_id: str) -> dict:
         from humanai.cognition import stimulus
         # content-free stimulus: scheduler status and selection traces never carry the note's text
@@ -180,4 +258,4 @@ class ExtractionService:
         return t
 
 
-__all__ = ["ExtractionService", "SubmissionConflict", "SOURCE_TYPES", "build_prompt", "validate"]
+__all__ = ["CandidateRefused", "ExtractionService", "SubmissionConflict", "SOURCE_TYPES", "build_prompt", "validate"]

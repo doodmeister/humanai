@@ -377,6 +377,32 @@ class Ledger:
                 "candidates": [{**json.loads(r["body"]), "disposition": r["disposition"]} if r["body"] else
                                {"id": r["id"], "n": r["n"], "disposition": r["disposition"]} for r in rows]}
 
+    def set_disposition(self, namespace: str, candidate_id: str, disposition: str,
+                        memory_id: str | None = None) -> None:
+        with self.tx() as db:
+            r = db.execute("SELECT body FROM extraction_candidates WHERE id=? AND namespace=?",
+                           (candidate_id, namespace)).fetchone()
+            body = {**json.loads(r["body"]), "disposition": disposition, "memory_id": memory_id}
+            db.execute("UPDATE extraction_candidates SET disposition=?, body=?, updated_at=? WHERE id=?",
+                       (disposition, json.dumps(body), self.clock(), candidate_id))
+
+    def scrub_preview(self, namespace: str, event_id: str) -> int:
+        """The source is gone: replace candidate bodies with content-free ones (ids, disposition, memory id kept for
+        audit). Returns how many bodies still held text."""
+        with self.tx() as db:
+            rows = db.execute("SELECT id, n, body FROM extraction_candidates WHERE event_id=? AND namespace=? "
+                              "AND body LIKE '%\"statement\"%'", (event_id, namespace)).fetchall()
+            db.executemany("UPDATE extraction_candidates SET body=?, updated_at=? WHERE id=?", [
+                (json.dumps({"id": r["id"], "event_id": event_id, "n": r["n"],
+                             "memory_id": json.loads(r["body"]).get("memory_id"), "source_unavailable": True}),
+                 self.clock(), r["id"]) for r in rows])
+        return len(rows)
+
+    def previews_with_text(self, limit: int) -> list[dict]:
+        """(namespace, event_id) of previews whose candidates still hold copied note text (retention sweep)."""
+        return [dict(r) for r in self._q("SELECT DISTINCT namespace, event_id FROM extraction_candidates "
+                                         "WHERE body LIKE '%\"statement\"%' LIMIT ?", limit)]
+
     # ---------- doctor ----------
 
     def purge_namespace(self, namespace: str) -> int:

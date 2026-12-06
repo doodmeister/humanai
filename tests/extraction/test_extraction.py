@@ -189,3 +189,115 @@ def test_an_expired_source_sends_nothing(env, svc):
     assert run_job(env, x, r["task_id"], ai) != TaskState.succeeded
     assert ai.prompts == [] and ledger.preview(n, r["event_id"]) is None
     assert "source unavailable" in ledger.get(r["task_id"])["summary"]
+
+
+# ---------- step 3: review through the canonical capture path ----------
+
+from humanai.extraction import CandidateRefused  # noqa: E402
+from humanai.graph import NotFound, SourceUnavailable  # noqa: E402
+
+
+def previewed(env, svc, key):
+    x, store, ledger = svc
+    n = ns()
+    r = x.submit(n, "project", NOTE, "user-note", key)
+    run_job(env, x, r["task_id"], Scripted(SAMPLE_REPLY))
+    fact, reported, commitment = ledger.preview(n, r["event_id"])["candidates"]
+    return n, r["event_id"], fact, reported, commitment
+
+
+def test_accepting_a_candidate_records_one_memory_against_the_original_event(env, svc):
+    x, store, ledger = svc
+    n, eid, fact, *_ = previewed(env, svc, "a1")
+    a = x.accept(n, ["project"], eid, fact["id"])
+    assert a["disposition"] == "accepted" and a["committed"] and a["indexing"] == "indexed"
+    m = store.get_memory(n, ["project"], a["memory_id"])
+    assert m.content == fact["statement"] and m.provenance.source_event_ids == [uuid.UUID(eid)]
+    assert m.provenance.evidence_excerpt == "I'm mastering the EP in REAPER."
+    assert (m.provenance.source_type, m.epistemic_status.value) == ("user-note", "user_asserted")
+    again = x.accept(n, ["project"], eid, fact["id"])
+    assert again["memory_id"] == a["memory_id"] and again["replayed"]
+    assert len(store.namespace_dump(n)["memories"]) == 1
+    [c] = [c for c in ledger.preview(n, eid)["candidates"] if c["id"] == fact["id"]]
+    assert (c["disposition"], c["memory_id"]) == ("accepted", a["memory_id"])
+
+
+def test_a_reported_candidate_keeps_its_speaker(env, svc):
+    x, store, _ = svc
+    n, eid, _, reported, _ = previewed(env, svc, "a2")
+    m = store.get_memory(n, ["project"], x.accept(n, ["project"], eid, reported["id"])["memory_id"])
+    assert (m.attribution.mode.value, m.attribution.speaker, m.attribution.about) == ("reported", "Sam", "Sam")
+
+
+def test_a_crash_after_the_commit_returns_the_original_memory(env, svc):
+    x, store, ledger = svc
+    n, eid, fact, *_ = previewed(env, svc, "a3")
+    first = x.capture.accept_candidate(n, store.get_event(n, eid), fact)  # committed; review state never updated
+    assert ledger.preview(n, eid)["candidates"][0]["disposition"] == "pending"
+    a = x.accept(n, ["project"], eid, fact["id"])
+    assert a["memory_id"] == first.memory_id and len(store.namespace_dump(n)["memories"]) == 1
+
+
+def test_a_deleted_memory_stays_deleted_and_its_note_text_goes(env, svc):
+    x, store, ledger = svc
+    n, eid, fact, reported, _ = previewed(env, svc, "a4")
+    mid = x.accept(n, ["project"], eid, fact["id"])["memory_id"]
+    x.capture.delete(n, mid, "del-a4")
+    again = x.accept(n, ["project"], eid, fact["id"])
+    assert (again["committed"], again["resolution"]) == (False, "deleted")
+    assert store.namespace_dump(n)["memories"] == []
+    # SPEC 4: deleting the only memory citing the note scrubs the note, so the rest of its preview is unavailable
+    with pytest.raises(SourceUnavailable):
+        x.accept(n, ["project"], eid, reported["id"])
+    assert "Logic" not in json.dumps(ledger.preview(n, eid))
+
+
+def test_reject_leaves_no_memory_and_blocks_a_later_accept(env, svc):
+    x, store, _ = svc
+    n, eid, fact, *_ = previewed(env, svc, "a5")
+    assert x.reject(n, ["project"], eid, fact["id"])["disposition"] == "rejected"
+    assert x.reject(n, ["project"], eid, fact["id"])["disposition"] == "rejected"  # replay
+    with pytest.raises(CandidateRefused):
+        x.accept(n, ["project"], eid, fact["id"])
+    assert store.namespace_dump(n)["memories"] == []
+
+
+def test_a_review_only_candidate_cannot_be_accepted(env, svc):
+    x, store, _ = svc
+    n, eid, *_, commitment = previewed(env, svc, "a6")
+    with pytest.raises(CandidateRefused, match="review-only"):
+        x.accept(n, ["project"], eid, commitment["id"])
+    assert store.namespace_dump(n)["memories"] == []
+
+
+def test_a_foreign_namespace_or_scope_cannot_review(env, svc):
+    x, store, _ = svc
+    n, eid, fact, *_ = previewed(env, svc, "a7")
+    for other_ns, scopes in ((ns(), ["project"]), (n, ["user", "session"])):
+        with pytest.raises(NotFound):
+            x.accept(other_ns, scopes, eid, fact["id"])
+        with pytest.raises(NotFound):
+            x.reject(other_ns, scopes, eid, fact["id"])
+    assert store.namespace_dump(n)["memories"] == []
+
+
+def test_expiry_blocks_approval_and_scrubs_candidate_text(env, svc):
+    x, store, ledger = svc
+    n, eid, fact, *_ = previewed(env, svc, "a8")
+    x.capture.expire_trace(n, eid, "test expiry", "exp-a8")
+    assert x.sweep() >= 1  # retention pass: copied snippets go with the source
+    dump = json.dumps(ledger.preview(n, eid))
+    assert "REAPER" not in dump and "Logic" not in dump and fact["id"] in dump  # ids kept for audit
+    with pytest.raises(SourceUnavailable):
+        x.accept(n, ["project"], eid, fact["id"])
+    assert store.namespace_dump(n)["memories"] == []
+
+
+def test_expiry_racing_an_approval_is_caught_in_the_canonical_commit(env, svc):
+    x, store, _ = svc
+    n, eid, fact, *_ = previewed(env, svc, "a9")
+    ev = store.get_event(n, eid)  # the approval read the source ...
+    x.capture.expire_trace(n, eid, "test expiry", "exp-a9")  # ... then retention expired it
+    with pytest.raises(SourceUnavailable):
+        x.capture.accept_candidate(n, ev, fact)
+    assert store.namespace_dump(n)["memories"] == []

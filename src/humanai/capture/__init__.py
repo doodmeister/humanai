@@ -136,6 +136,33 @@ class CaptureService:
                                          f"(event {w.record_id})")
         return Ack(True, "event_only", event_id=w.record_id, extraction_pending=True, event_replayed=w.replayed)
 
+    def accept_candidate(self, namespace: str, event: dict, cand: dict) -> Ack:
+        """WP-20: a reviewed extraction candidate becomes memory against its ORIGINAL event (no new input event).
+        The memory id derives from (event, candidate n) and the write key from (event, candidate id), so a retry after
+        the commit replays the original receipt and a deleted memory stays deleted. The commit is refused
+        (graph.SourceUnavailable) unless the event still holds the text the candidate was read from."""
+        if event.get("content") is None:
+            from humanai.graph import SourceUnavailable
+            raise SourceUnavailable(f"{event['id']}: the note's text expired or was deleted; nothing written")
+        st = Statement(content=cand["statement"], scope=Scope(event["scope"]),
+                       occurred_at=datetime.fromisoformat(event["occurred_at"]),
+                       source_actor=SourceActor(event["source_actor"]), source_type=event["source_type"],
+                       attribution=Attribution.model_validate(cand["attribution"]), evidence=cand["quote"],
+                       tags=["extracted", cand["kind"]])
+        # ponytail: no assertion key, so an extracted statement never competes with (or supersedes) a belief; add
+        # key extraction if reviewers need conflicts surfaced at approval time
+        rec = self._record(namespace, st, event["id"], n=cand["n"])
+        try:
+            w = self.store.create_memory(rec, idempotency_key=f"extract:{event['id']}:{cand['id']}",
+                                         source_sha256=hashlib.sha256(event["content"].encode()).hexdigest())
+        except Resurrection:
+            w = None
+        if w is None or self.store.is_tombstoned(w.record_id):
+            return Ack(False, "deleted", memory_id=str(rec.id), event_id=event["id"], indexing=IndexingStatus.purged,
+                       detail="this candidate's memory was deleted; it is not recreated")
+        return Ack(True, "replayed" if w.replayed else "new", w.record_id, w.version, event_id=event["id"],
+                   indexing=self._index_now([w.record_id], namespace), event_replayed=w.replayed)
+
     # ---------- explicit remember ----------
 
     def remember(self, namespace: str, st: Statement, idempotency_key: str) -> Ack:

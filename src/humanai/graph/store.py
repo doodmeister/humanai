@@ -67,6 +67,10 @@ class InvalidWrite(GraphError):
     pass
 
 
+class SourceUnavailable(GraphError):
+    """WP-20: the source event's text expired, was scrubbed or changed, so nothing derived from it is written."""
+
+
 class Protected(GraphError):
     """A retention action was refused at commit time: the item is protected now (SPEC 5.1)."""
     def __init__(self, record_id: str, rules: list[str]):
@@ -249,7 +253,11 @@ class GraphStore:
 
     # ---------- memory ----------
 
-    def create_memory(self, rec: MemoryRecord, idempotency_key: str | None = None) -> WriteResult:
+    def create_memory(self, rec: MemoryRecord, idempotency_key: str | None = None,
+                      source_sha256: str | None = None) -> WriteResult:
+        """`source_sha256` (WP-20): the source events must still hold exactly that text when this commits. The event
+        lock serializes with `expire_event`, so an expiry racing an approval either runs first (refused here) or
+        after (the memory keeps provenance, as for any retained memory)."""
         rec = _valid(rec)
         if rec.record_version != 1:
             raise InvalidWrite("a new record starts at record_version 1")
@@ -260,6 +268,11 @@ class GraphStore:
                 raise Resurrection(rid)
             if cur := tx.run("MATCH (m:Memory {id: $id}) RETURN m.record_version AS v", id=rid).single():
                 raise VersionConflict(rid, cur["v"])
+            for eid in ([] if source_sha256 is None else _ids(rec.provenance.source_event_ids)):
+                row = tx.run("MATCH (e:Event {id: $id, namespace: $ns}) SET e._lock = true RETURN e.content AS c",
+                             id=eid, ns=rec.namespace).single()
+                if row is None or row["c"] is None or hashlib.sha256(row["c"].encode()).hexdigest() != source_sha256:
+                    raise SourceUnavailable(f"{eid}: the source text expired, was deleted or changed; nothing written")
             tx.run("CREATE (m:Memory) SET m = $p, m:$($label)", p=_memory_props(rec), label=KIND_LABEL[rec.kind]).consume()
             self._link_memory(tx, rec)
             return "memory", rid, 1, "upsert"

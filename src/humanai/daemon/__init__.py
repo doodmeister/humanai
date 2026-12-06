@@ -202,6 +202,7 @@ class Daemon:
         self.controller.extraction = self.extraction
         self.last_reconcile = self.scheduler.startup()  # tasks cut off by a crash/kill; pending publications
         self.last_reconcile["extraction_enqueued"] = self.extraction.reconcile()  # crash between event and enqueue
+        self.last_reconcile["extraction_scrubbed"] = self.extraction.sweep()  # sources that went while stopped
         self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
 
     def open_providers(self) -> None:
@@ -303,6 +304,7 @@ class Daemon:
             if retain:
                 r = self.retention.run_batch()
                 out["retention"] = {"run": r["run"], "phase": r["phase"], "counts": r["counts"]}
+                out["extraction_scrubbed"] = self.extraction.sweep()  # previews of expired/scrubbed notes (WP-20)
             if out:
                 self.last_background = {"at": time.time(), **out}
 

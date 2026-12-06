@@ -312,3 +312,6 @@ request_timeout_seconds = 120             # one UI action waiting on the daemon 
 [importexport]                            # WP-18 (SPEC 12): versioned JSON export/import, `humanai demo`
 report_items = 200                        # changed-record rows listed in an import report (counts always cover all)
 demo_namespace = "demo"                   # where `humanai demo` imports its synthetic data (never the default namespace)
+
+[extraction]                              # WP-20 (SPEC 5): reviewable extraction of memory candidates from a submitted note
+reconcile_batch = 50                      # notes whose enqueue was cut off (crash after the canonical write) recovered per pass

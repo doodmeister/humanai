@@ -632,8 +632,11 @@ class GraphStore:
     # ---------- source events ----------
 
     def record_event(self, namespace: str, scope: Scope, event_id: str, occurred_at: datetime, source_actor: str,
-                     source_type: str, content: str, idempotency_key: str | None = None) -> WriteResult:
-        """Store a raw source event (provenance target). Not projected, so no outbox event."""
+                     source_type: str, content: str, idempotency_key: str | None = None,
+                     extraction: bool = False) -> WriteResult:
+        """Store a raw source event (provenance target). Not projected, so no outbox event. `extraction` (WP-20) also
+        writes a pending-extraction marker in the same transaction, so a crash before the job is enqueued is
+        recovered from the marker (`pending_extractions`)."""
         if occurred_at.tzinfo is None:
             raise InvalidWrite("occurred_at must be timezone-aware")
         eid = str(event_id)
@@ -647,8 +650,21 @@ class GraphStore:
                    " source_type: $st, content: $c, recorded_at: $t})", id=eid, ns=namespace, scope=Scope(scope).value,
                    at=occurred_at.astimezone(timezone.utc).isoformat(), a=source_actor, st=source_type, c=content,
                    t=_now()).consume()
+            if extraction:  # a separate node: the event's exported shape (EventDoc) stays unchanged
+                tx.run("CREATE (:ExtractionPending {event_id: $id, namespace: $ns, scope: $scope, created_at: $t})",
+                       id=eid, ns=namespace, scope=Scope(scope).value, t=_now()).consume()
             return "event", eid, 1, None
         return self._write(namespace, idempotency_key, op)
+
+    def pending_extractions(self, limit: int) -> list[dict]:
+        """Submitted notes whose extraction job is not known to be enqueued yet, oldest first (bounded)."""
+        return self._tx(lambda tx: tx.run(
+            "MATCH (p:ExtractionPending) RETURN p.event_id AS event_id, p.namespace AS namespace, p.scope AS scope "
+            "ORDER BY p.created_at, p.event_id LIMIT $n", n=limit).data(), write=False)
+
+    def clear_extraction_marker(self, namespace: str, event_id: str) -> None:
+        self._tx(lambda tx: tx.run("MATCH (p:ExtractionPending {event_id: $id, namespace: $ns}) DELETE p",
+                                   id=str(event_id), ns=namespace).consume(), write=True)
 
     # ---------- goals ----------
 

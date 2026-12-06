@@ -319,6 +319,10 @@ class ReflectionS(_S):
     dream_max_evidence: int
 
 
+class ExtractionS(_S):
+    reconcile_batch: int
+
+
 class UiS(_S):
     host: str
     port: int
@@ -359,6 +363,7 @@ class Settings(_S):
     learning: LearningS
     reflection: ReflectionS
     ui: UiS
+    extraction: ExtractionS
     importexport: ImportExportS
 
 

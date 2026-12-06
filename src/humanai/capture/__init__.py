@@ -8,6 +8,7 @@ Unstructured text needs a reasoner to extract memories; without one the event is
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 import uuid
@@ -50,6 +51,10 @@ class Statement(Contract):
     evidence: str | None = None
     valid_from: UtcDatetime | None = None
     sources: list[str] = []  # memory ids this record is derived from (WP-15): a corrected/deleted source makes it stale
+
+
+class SubmissionConflict(Exception):
+    """An idempotency key was reused for a different submission (text, source type or scope)."""
 
 
 @dataclass
@@ -113,6 +118,23 @@ class CaptureService:
         return Ack(True, "event_only", event_id=w.record_id, extraction_pending=self.reasoner is None,
                    detail="no reasoner configured: extraction pending" if self.reasoner is None else "",
                    event_replayed=w.replayed)
+
+    def submit_note(self, namespace: str, scope: Scope, content: str, source_actor: SourceActor, source_type: str,
+                    idempotency_key: str, occurred_at: datetime | None = None) -> Ack:
+        """WP-20: a note submitted for reviewable extraction. The event and its pending-extraction marker commit in
+        one canonical write; no memory is created here. A replayed key must name the same submission."""
+        w = self.store.record_event(namespace, scope, uuid.uuid4(), occurred_at or datetime.now(timezone.utc),
+                                    SourceActor(source_actor).value, source_type, content,
+                                    idempotency_key=f"note:{idempotency_key}", extraction=True)
+        if w.replayed:
+            ev = self.store.get_event(namespace, w.record_id) or {}
+            sha = (hashlib.sha256(ev["content"].encode()).hexdigest() if ev.get("content") is not None
+                   else ev.get("content_sha256"))  # expired text keeps its hash; deletion-scrubbed text cannot be compared
+            if (ev.get("scope") != Scope(scope).value or ev.get("source_type") != source_type
+                    or (sha is not None and sha != hashlib.sha256(content.encode()).hexdigest())):
+                raise SubmissionConflict(f"idempotency key {idempotency_key!r} was used for a different submission "
+                                         f"(event {w.record_id})")
+        return Ack(True, "event_only", event_id=w.record_id, extraction_pending=True, event_replayed=w.replayed)
 
     # ---------- explicit remember ----------
 

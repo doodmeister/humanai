@@ -359,8 +359,8 @@ Exit commands (Windows PowerShell):
 Non-goals: new features.
 
 ### WP-20 Reviewable memory extraction
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-05, WP-07, WP-10, WP-12, WP-13, WP-19
 Flags: serial
 Owns: `src/humanai/extraction`, `tests/extraction`, extraction-specific changes in `src/humanai/contracts`, `src/humanai/capture`, `src/humanai/graph`, `src/humanai/api`, `src/humanai/cli`, `src/humanai/daemon`, `src/humanai/cognition`, `src/humanai/scheduler`, `src/humanai/ledger`, `src/humanai/settings`, `src/humanai/retention`, `src/humanai/doctor`, `docs/contracts.md`, `README.md`

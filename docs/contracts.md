@@ -20,6 +20,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `ProviderEvent` | 1 |
 | `ClientProfile` | 1 |
 | `ErrorEnvelope` | 1 |
+| `ExtractionOutput` | 1 |
+| `ExtractionCandidate` | 1 |
 
 | MCP tool | Input (version) | Output (version) |
 | --- | --- | --- |
@@ -2571,6 +2573,311 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     "error"
   ],
   "title": "ErrorEnvelope",
+  "type": "object"
+}
+```
+
+### ExtractionOutput (v1)
+
+```json
+{
+  "$defs": {
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
+      "properties": {
+        "about": {
+          "default": "user",
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/AttributionMode"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "AttributionMode": {
+      "enum": [
+        "direct",
+        "quoted",
+        "reported",
+        "hypothetical",
+        "fictional"
+      ],
+      "title": "AttributionMode",
+      "type": "string"
+    },
+    "CandidateKind": {
+      "description": "First release: no action, instruction or tool-outcome kinds exist, so none can be proposed.",
+      "enum": [
+        "fact",
+        "preference",
+        "reported",
+        "commitment"
+      ],
+      "title": "CandidateKind",
+      "type": "string"
+    },
+    "ProposedCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "$ref": "#/$defs/Attribution"
+        },
+        "kind": {
+          "$ref": "#/$defs/CandidateKind"
+        },
+        "quote": {
+          "minLength": 1,
+          "title": "Quote",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uncertainty"
+        }
+      },
+      "required": [
+        "kind",
+        "statement",
+        "attribution",
+        "quote"
+      ],
+      "title": "ProposedCandidate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The reasoner's whole reply. An empty list is a valid, completed preview (the model may abstain).",
+  "properties": {
+    "candidates": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ProposedCandidate"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "contract_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Contract Version",
+      "type": "integer"
+    }
+  },
+  "title": "ExtractionOutput",
+  "type": "object"
+}
+```
+
+### ExtractionCandidate (v1)
+
+```json
+{
+  "$defs": {
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
+      "properties": {
+        "about": {
+          "default": "user",
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/AttributionMode"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "AttributionMode": {
+      "enum": [
+        "direct",
+        "quoted",
+        "reported",
+        "hypothetical",
+        "fictional"
+      ],
+      "title": "AttributionMode",
+      "type": "string"
+    },
+    "CandidateDisposition": {
+      "enum": [
+        "pending",
+        "review_only",
+        "accepted",
+        "rejected"
+      ],
+      "title": "CandidateDisposition",
+      "type": "string"
+    },
+    "CandidateKind": {
+      "description": "First release: no action, instruction or tool-outcome kinds exist, so none can be proposed.",
+      "enum": [
+        "fact",
+        "preference",
+        "reported",
+        "commitment"
+      ],
+      "title": "CandidateKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A validated candidate as stored for review; `span` indexes the stored note text.",
+  "properties": {
+    "attribution": {
+      "$ref": "#/$defs/Attribution"
+    },
+    "contract_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Contract Version",
+      "type": "integer"
+    },
+    "disposition": {
+      "$ref": "#/$defs/CandidateDisposition"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/CandidateKind"
+    },
+    "memory_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Memory Id"
+    },
+    "n": {
+      "minimum": 1,
+      "title": "N",
+      "type": "integer"
+    },
+    "quote": {
+      "minLength": 1,
+      "title": "Quote",
+      "type": "string"
+    },
+    "review_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Review Reason"
+    },
+    "span": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "title": "Span",
+      "type": "array"
+    },
+    "statement": {
+      "minLength": 1,
+      "title": "Statement",
+      "type": "string"
+    },
+    "uncertainty": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Uncertainty"
+    }
+  },
+  "required": [
+    "id",
+    "event_id",
+    "n",
+    "kind",
+    "statement",
+    "attribution",
+    "quote",
+    "span",
+    "disposition"
+  ],
+  "title": "ExtractionCandidate",
   "type": "object"
 }
 ```

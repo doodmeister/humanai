@@ -94,6 +94,12 @@ class Scheduler:
     def _model_gate(self, t: dict) -> str | None:
         if not t["payload"].get("requires_model"):
             return None
+        if t["payload"].get("operator_requested"):  # WP-20, decisions #46: the operator asked; not autonomous work
+            if self.controller.reasoner is None:
+                return "no provider is enabled for service-owned model calls ([providers] enabled)"
+            if self.s.egress.no_egress:
+                return "no_egress is on: nothing may leave the machine"
+            return None
         if not self.s.egress.autonomous_model_calls or self.controller.reasoner is None:
             return "autonomous model calls are disabled until a provider is explicitly enabled"
         last = self.ledger.last_egress("background")

@@ -81,6 +81,12 @@ SAMPLES = {
                                              allowed_scopes=["user"], created_at=NOW),
     c.ErrorEnvelope: lambda: c.ErrorEnvelope(error={"code": "version_conflict", "message": "stale",
                                                     "retryable": False, "details": {"current_version": 3}}),
+    c.ExtractionOutput: lambda: c.ExtractionOutput(candidates=[{
+        "kind": "reported", "statement": "Sam prefers Logic.", "quote": "Sam says she prefers Logic.",
+        "attribution": {"mode": "reported", "speaker": "Sam", "about": "Sam"}}]),
+    c.ExtractionCandidate: lambda: c.ExtractionCandidate(
+        id=uuid4(), event_id=uuid4(), n=1, kind="fact", statement="The user masters in REAPER.", quote="I master in REAPER.",
+        attribution={"mode": "direct"}, span=(0, 19), disposition="pending"),
 }
 
 

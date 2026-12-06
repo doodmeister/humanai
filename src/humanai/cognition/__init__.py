@@ -204,6 +204,7 @@ class Controller:
         self.providers: dict = {}  # WP-13 enabled provider adapters by name (delegated execution steps)
         self.learning = None  # WP-15 Learning, attached by the daemon (procedures, capability estimates, chapters)
         self.reflection = None  # WP-16 ReflectionService: idle units (issue reflection, dream)
+        self.extraction = None  # WP-20 ExtractionService: preview jobs for submitted notes
 
     # ----- one cycle -----
 
@@ -378,6 +379,14 @@ class Controller:
                 return self.reflection.handle(self, turn, prop, args)
             except (EgressRefused, ProviderFailed) as e:
                 return self._result(prop, ActStatus.failed, act.value, detail=str(e)), None
+        if args.get("extract"):  # WP-20: a submitted note's preview job
+            if self.extraction is None or self.reasoner is None:
+                return self._result(prop, ActStatus.waiting, "extract", detail="no extraction service or reasoner "
+                                    "attached; nothing was sent"), None
+            try:
+                return self.extraction.handle(self, turn, prop, args)
+            except (EgressRefused, ProviderFailed) as e:
+                return self._result(prop, ActStatus.failed, "extract", detail=str(e)), None
         if act in MODEL_ACTS and self.reasoner is None:
             return self._result(prop, ActStatus.waiting, act.value, detail="no reasoner configured (provider adapters: "
                                 "WP-13/WP-14); nothing was generated"), None
@@ -502,16 +511,18 @@ class Controller:
         is_hypothesis: bool = True
         remaining_questions: list[str] = []
 
-    def _ask(self, turn: Turn, purpose: str, prompt: str, schema: type[BaseModel], ids: list[str]):
+    def _ask(self, turn: Turn, purpose: str, prompt: str, schema: type[BaseModel], ids: list[str],
+             source_ids: list[str] | None = None, max_tokens: int | None = None):
         js = schema.model_json_schema()
         # schema-constrained by instruction: the reasoners take one prompt (provider-native structured output is
         # not wired), so the schema travels in it (WP-16 incident: without it real replies missed fields)
         prompt = (f"{prompt}\n\nReply with only a JSON object (no prose, no code fence) that validates against this "
                   f"JSON Schema:\n{json.dumps(js)}")
         raw = _egress.send(self.reasoner, prompt, s=self.s, budget=turn.budget, purpose=purpose, memory_ids=ids,
-                           source_ids=[str(turn.stim.id)], schema=js).text
+                           source_ids=source_ids or [str(turn.stim.id)], schema=js, max_tokens=max_tokens).text
         return parse_with_repair(schema, raw, lambda fix: _egress.send(
-            self.reasoner, fix, s=self.s, budget=turn.budget, purpose=f"{purpose}:repair", schema=js).text,
+            self.reasoner, fix, s=self.s, budget=turn.budget, purpose=f"{purpose}:repair", schema=js,
+            source_ids=source_ids or (), max_tokens=max_tokens).text,
             self.s.cognition.max_repair_turns)
 
     def h_consolidate(self, turn: Turn, prop, args) -> Outcome:

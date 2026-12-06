@@ -321,6 +321,9 @@ class ReflectionS(_S):
 
 class ExtractionS(_S):
     reconcile_batch: int
+    max_input_chars: int
+    max_output_tokens: int
+    max_candidates: int
 
 
 class UiS(_S):

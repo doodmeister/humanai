@@ -133,6 +133,7 @@ class Daemon:
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
         self.ledger = self.controller = self.scheduler = self.goals = self.retention = self.learning = self.reflection = None
+        self.extraction = None
         self.provider_store = None
         self.providers: dict = {}  # WP-13: enabled, available adapters by name
         self.provider_diag: dict = {}
@@ -196,7 +197,11 @@ class Daemon:
                                  notify=lambda note: self.publish({"type": "notification", **note}))
         self.controller.goals = self.goals  # WP-11: plan_goal
         self.holds["commitments"] = self.goals.hold  # due within idle_hold_horizon_minutes
+        from humanai.extraction import ExtractionService  # WP-20: reviewable extraction of submitted notes
+        self.extraction = ExtractionService(self.s, self.capture, self.ledger)
+        self.controller.extraction = self.extraction
         self.last_reconcile = self.scheduler.startup()  # tasks cut off by a crash/kill; pending publications
+        self.last_reconcile["extraction_enqueued"] = self.extraction.reconcile()  # crash between event and enqueue
         self.cold_start.update(graph_open_seconds=round(t1 - t0, 2), embedding_load_seconds=round(t2 - t1, 2))
 
     def open_providers(self) -> None:

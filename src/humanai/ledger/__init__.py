@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS reservations(id TEXT PRIMARY KEY, task_id TEXT, origi
 CREATE TABLE IF NOT EXISTS egress(id TEXT PRIMARY KEY, at REAL NOT NULL, task_id TEXT, origin TEXT NOT NULL,
   provider TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, memory_ids TEXT NOT NULL,
   source_ids TEXT NOT NULL, tokens INTEGER NOT NULL, outcome TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS extraction_previews(event_id TEXT PRIMARY KEY, namespace TEXT NOT NULL, task_id TEXT,
+  dropped TEXT NOT NULL, stored_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS extraction_candidates(id TEXT PRIMARY KEY, event_id TEXT NOT NULL, namespace TEXT NOT NULL,
+  n INTEGER NOT NULL, body TEXT, disposition TEXT NOT NULL, updated_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS extraction_candidates_event ON extraction_candidates(event_id, n);
 """
 
 
@@ -346,6 +351,32 @@ class Ledger:
     def last_egress(self, origin: str) -> float | None:
         return self._q("SELECT MAX(at) FROM egress WHERE origin=? AND outcome='sent'", origin)[0][0]
 
+    # ---------- WP-20 extraction previews (review state; candidate text is copied note text) ----------
+
+    def store_preview(self, namespace: str, event_id: str, task_id: str | None, candidates: list[dict],
+                      dropped: list[dict]) -> bool:
+        """Preview and its candidates in one transaction; the first stored preview wins (False = one existed)."""
+        now = self.clock()
+        with self.tx() as db:
+            if db.execute("SELECT 1 FROM extraction_previews WHERE event_id=?", (event_id,)).fetchone():
+                return False
+            db.execute("INSERT INTO extraction_previews(event_id,namespace,task_id,dropped,stored_at) VALUES(?,?,?,?,?)",
+                       (event_id, namespace, task_id, json.dumps(dropped), now))
+            db.executemany("INSERT INTO extraction_candidates(id,event_id,namespace,n,body,disposition,updated_at) "
+                           "VALUES(?,?,?,?,?,?,?)", [(c["id"], event_id, namespace, c["n"], json.dumps(c),
+                                                      c["disposition"], now) for c in candidates])
+        return True
+
+    def preview(self, namespace: str, event_id: str) -> dict | None:
+        p = self._q("SELECT * FROM extraction_previews WHERE event_id=? AND namespace=?", event_id, namespace)
+        if not p:
+            return None
+        rows = self._q("SELECT * FROM extraction_candidates WHERE event_id=? ORDER BY n", event_id)
+        return {"event_id": event_id, "task_id": p[0]["task_id"], "stored_at": p[0]["stored_at"],
+                "dropped": json.loads(p[0]["dropped"]),
+                "candidates": [{**json.loads(r["body"]), "disposition": r["disposition"]} if r["body"] else
+                               {"id": r["id"], "n": r["n"], "disposition": r["disposition"]} for r in rows]}
+
     # ---------- doctor ----------
 
     def purge_namespace(self, namespace: str) -> int:
@@ -354,6 +385,8 @@ class Ledger:
             for t in ("acts", "receipts", "reservations", "egress"):
                 db.executemany(f"DELETE FROM {t} WHERE task_id=?", [(i,) for i in ids])
             db.execute("DELETE FROM tasks WHERE namespace=?", (namespace,))
+            db.execute("DELETE FROM extraction_candidates WHERE namespace=?", (namespace,))
+            db.execute("DELETE FROM extraction_previews WHERE namespace=?", (namespace,))
         return len(ids)
 
     def namespace_rows(self, namespace: str) -> int:

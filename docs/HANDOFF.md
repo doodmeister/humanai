@@ -259,3 +259,11 @@ Decided: see decisions.md #48, #49.
 Open: decisions.md #46 is still PROPOSED (whether operator-submitted extraction counts as autonomous under SPEC 7.5); a human should confirm it. Precision and recall come from a single four-sentence labeled note, which is too small to decide automatic promotion. The `failed` status branch (attempts exhausted) has no test. Restart-before-review is shown by re-leasing a job with a stored preview, not by a daemon kill. Extracted memories carry no assertion key, so approval does not surface conflicts with prior beliefs (decision #48). `src/humanai/eval/suites.py` (one DIRS line from step 1) is outside Owns.
 Needs: none
 Next: A human confirms or rejects decisions.md #46. Follow-ups are new packets: a larger labeled extraction set, assertion keys for extracted candidates, and the larger-corpus recall gate.
+
+## 2026-12-06 claude-opus-5-5 WP-20 verified
+Did: Recorded the operator's approval of decisions.md #46 as decisions.md #50, with proposed SPEC 7.5 wording. No code changed.
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK (docs-only change; no code or settings touched, so no doctor rerun).
+Decided: see decisions.md #50.
+Open: The SPEC 7.5 sentence in #50 waits for a human edit of SPEC.md.
+Needs: none
+Next: The operator chooses the next packet (recommended: the larger-corpus recall gate as WP-21).

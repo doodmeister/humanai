@@ -358,3 +358,11 @@ Open:
 - `retrieval_scale` stays `degraded` (decisions.md #52).
 Needs: Operator decision: switch the embedding model to gte-small (re-index), accept degraded at scale, or revisit the gate's synthetic distractors at SPEC level.
 Next: Wait for that decision. The scratchpad harness (`tune.py`) and its results are not in the repo; recreate from decisions.md #57 if needed.
+
+## 2026-12-07 claude-opus-5-5 WP-22 blocked
+Did: Recorded the operator's choice (decisions.md #58): accept `retrieval_scale` as degraded at 10,000 memories. No code changed.
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK (docs only).
+Decided: see decisions.md #58.
+Open: WP-22 stays blocked. Reopening it means switching the embedding model (gte-small, re-index; measurements in #57) or revisiting the gate's synthetic distractors at SPEC level. The SPEC 7.5 sentence from #50 still waits for a human edit.
+Needs: none
+Next: The operator picks the next packet.

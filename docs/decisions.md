@@ -400,3 +400,8 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
   - switch the embedding model (gte-small) and re-index;
   - accept `retrieval_scale` as degraded;
   - revisit how representative the gate's synthetic distractors are. That is a SPEC-level change, never a fixture edit to pass.
+
+## 58. 2026-12-07 operator: accept `retrieval_scale` as degraded
+
+- After #57, the operator chose option 1: accept the reported miss at 10,000 memories. `retrieval_scale` stays `degraded` (`miss_status = "degraded"`, #52). Not chosen: switching the embedding model (gte-small) and revisiting the gate's synthetic distractors.
+- WP-22 stays `blocked` (not verified: its exit needs `retrieval_scale` passed). The 52 dev-only queries remain. Both held-out runs at scale are still unused if the packet is reopened.

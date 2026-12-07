@@ -245,6 +245,49 @@ QUERIES = [
     *q("s03", "scope", SESSION_VIEW, "which test is red at the moment?", "what check keeps failing in this session?"),
 ]
 
+# WP-22 (decisions.md #55): more dev queries for tuning at 10,000 memories, written before any tuning. Dev-only by
+# construction: appended after the split with their own ids (`d...`), so QUERIES, the split and the held-out file
+# are unchanged; every target must already be a dev target (asserted in `split`).
+DEV_EXTRA = [
+    *q("o01", "paraphrase", ORION_VIEW, "what is the server side written in?",
+       "is the mobile app native Kotlin or cross-platform?"),
+    *q("o02", "similar_entity", ORION_VIEW, "what's the command to deploy to production?",
+       "which tool do we release with?"),
+    *q("o03", "similar_entity", ORION_VIEW, "who designs the first-run screens?",
+       "who should review the welcome flow mockups?"),
+    *q("o04", "paraphrase", ORION_VIEW, "is the staging data kept across weekends?", "when is the test server reset?"),
+    *q("o06", "paraphrase", ORION_VIEW, "what is the request quota per user?",
+       "why am I getting 429 errors after a burst of calls?"),
+    *q("o09", "paraphrase", ORION_VIEW, "what's the code review rule before merging?",
+       "does someone from platform need to approve my pull request?"),
+    *q("o10", "paraphrase", ORION_VIEW, "why is the App Store build failing?", "what's wrong with the Apple certificate?"),
+    *q("o15", "paraphrase", ORION_VIEW, "are we allowed to log user emails in analytics?",
+       "what must never go into tracking events?"),
+    *q("o16", "paraphrase", ORION_VIEW, "what's the lowest Android version we target?",
+       "will the app install on an old phone?"),
+    *q("v03", "paraphrase", VEGA_VIEW, "where is the general ledger?", "what ERP do we use?"),
+    *q("v04", "similar_entity", VEGA_VIEW, "where can I see how many days we have to pay a supplier?",
+       "which sheet has vendor payment terms?"),
+    *q("v06", "paraphrase", VEGA_VIEW, "when do we tie out the bank accounts?", "is bank reconciliation done weekly?"),
+    *q("v09", "paraphrase", VEGA_VIEW, "how do we book revenue for yearly subscriptions?",
+       "is subscription revenue recognized upfront?"),
+    *q("v11", "paraphrase", VEGA_VIEW, "where's the API key for the bank connection?",
+       "which vault entry holds the bank feed secret?"),
+    *q("u05", "scope", ORION_VIEW, "should the terminal use a light background?",
+       "what colour theme should I set up in the new IDE?"),
+    *q("u06", "paraphrase", ME_VIEW, "do I have any allergies?", "is a seafood restaurant a good choice for me?"),
+    *q("u09", "paraphrase", ME_VIEW, "what shell should commands be written for?", "am I on Windows or Mac?"),
+    *q("u10", "paraphrase", ME_VIEW, "who is my line manager?", "who's my supervisor?"),
+    *q("n01", "negation", ME_VIEW, "would I like a coffee?", "do I prefer tea or coffee?"),
+    *q("n04", "negation", ME_VIEW, "is a 9 am standup fine for me?", "what's the earliest I accept meetings?"),
+    *q("t01b", "temporal", ME_VIEW, "what city should my address show?", "did I move recently?"),
+    *q("t02b", "temporal", ORION_VIEW, "how many weeks between releases?", "is our release cycle every month?"),
+    *q("t03b", "temporal", VEGA_VIEW, "which lawyers do we use now?", "who handles our legal work these days?"),
+    *q("t04a", "temporal", ME_VIEW, "what editor was I using before VS Code?", "which editor did I switch away from?"),
+    *q("s02", "scope", SESSION_VIEW, "what's checked out in git?", "which branch should I commit this fix to?"),
+    *q("s03", "scope", SESSION_VIEW, "what test is broken right now?", "which unit test are we trying to fix?"),
+]
+
 
 def split(seed: int = SEED) -> tuple[list[dict], list[dict]]:
     """Stratified by category, grouped by target fact: a fact's queries all land in one split."""
@@ -260,13 +303,14 @@ def split(seed: int = SEED) -> tuple[list[dict], list[dict]]:
         held |= set(targets[:round(len(targets) * HELDOUT_SHARE)])
     dev = [dict(x, id=f"q{i:03d}") for i, x in enumerate(QUERIES) if x["target"] not in held]
     hold = [dict(x, id=f"q{i:03d}") for i, x in enumerate(QUERIES) if x["target"] in held]
-    return dev, hold
+    assert not held & {x["target"] for x in DEV_EXTRA}, "a dev-only query asks about a held-out fact"
+    return dev + [dict(x, id=f"d{i:03d}") for i, x in enumerate(DEV_EXTRA)], hold
 
 
 def generate() -> dict[str, Path]:
     keys = [x["key"] for x in MEMORIES]
     assert len(keys) == len(set(keys)), "duplicate memory key"
-    assert all(r in keys for x in QUERIES for r in x["relevant"]), "query labels an unknown memory"
+    assert all(r in keys for x in QUERIES + DEV_EXTRA for r in x["relevant"]), "query labels an unknown memory"
     dev, hold = split()
     out = {"corpus": HERE / "retrieval_corpus.json", "dev": HERE / "retrieval_dev.json",
            "heldout": HERE / "retrieval_heldout.json"}

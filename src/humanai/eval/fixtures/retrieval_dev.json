@@ -759,6 +759,762 @@
     "s03"
    ],
    "id": "q109"
+  },
+  {
+   "target": "o01",
+   "category": "paraphrase",
+   "query": "what is the server side written in?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o01"
+   ],
+   "id": "d000"
+  },
+  {
+   "target": "o01",
+   "category": "paraphrase",
+   "query": "is the mobile app native Kotlin or cross-platform?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o01"
+   ],
+   "id": "d001"
+  },
+  {
+   "target": "o02",
+   "category": "similar_entity",
+   "query": "what's the command to deploy to production?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o02"
+   ],
+   "id": "d002"
+  },
+  {
+   "target": "o02",
+   "category": "similar_entity",
+   "query": "which tool do we release with?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o02"
+   ],
+   "id": "d003"
+  },
+  {
+   "target": "o03",
+   "category": "similar_entity",
+   "query": "who designs the first-run screens?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o03"
+   ],
+   "id": "d004"
+  },
+  {
+   "target": "o03",
+   "category": "similar_entity",
+   "query": "who should review the welcome flow mockups?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o03"
+   ],
+   "id": "d005"
+  },
+  {
+   "target": "o04",
+   "category": "paraphrase",
+   "query": "is the staging data kept across weekends?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o04"
+   ],
+   "id": "d006"
+  },
+  {
+   "target": "o04",
+   "category": "paraphrase",
+   "query": "when is the test server reset?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o04"
+   ],
+   "id": "d007"
+  },
+  {
+   "target": "o06",
+   "category": "paraphrase",
+   "query": "what is the request quota per user?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o06"
+   ],
+   "id": "d008"
+  },
+  {
+   "target": "o06",
+   "category": "paraphrase",
+   "query": "why am I getting 429 errors after a burst of calls?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o06"
+   ],
+   "id": "d009"
+  },
+  {
+   "target": "o09",
+   "category": "paraphrase",
+   "query": "what's the code review rule before merging?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o09"
+   ],
+   "id": "d010"
+  },
+  {
+   "target": "o09",
+   "category": "paraphrase",
+   "query": "does someone from platform need to approve my pull request?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o09"
+   ],
+   "id": "d011"
+  },
+  {
+   "target": "o10",
+   "category": "paraphrase",
+   "query": "why is the App Store build failing?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o10"
+   ],
+   "id": "d012"
+  },
+  {
+   "target": "o10",
+   "category": "paraphrase",
+   "query": "what's wrong with the Apple certificate?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o10"
+   ],
+   "id": "d013"
+  },
+  {
+   "target": "o15",
+   "category": "paraphrase",
+   "query": "are we allowed to log user emails in analytics?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o15"
+   ],
+   "id": "d014"
+  },
+  {
+   "target": "o15",
+   "category": "paraphrase",
+   "query": "what must never go into tracking events?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o15"
+   ],
+   "id": "d015"
+  },
+  {
+   "target": "o16",
+   "category": "paraphrase",
+   "query": "what's the lowest Android version we target?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o16"
+   ],
+   "id": "d016"
+  },
+  {
+   "target": "o16",
+   "category": "paraphrase",
+   "query": "will the app install on an old phone?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "o16"
+   ],
+   "id": "d017"
+  },
+  {
+   "target": "v03",
+   "category": "paraphrase",
+   "query": "where is the general ledger?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v03"
+   ],
+   "id": "d018"
+  },
+  {
+   "target": "v03",
+   "category": "paraphrase",
+   "query": "what ERP do we use?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v03"
+   ],
+   "id": "d019"
+  },
+  {
+   "target": "v04",
+   "category": "similar_entity",
+   "query": "where can I see how many days we have to pay a supplier?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v04"
+   ],
+   "id": "d020"
+  },
+  {
+   "target": "v04",
+   "category": "similar_entity",
+   "query": "which sheet has vendor payment terms?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v04"
+   ],
+   "id": "d021"
+  },
+  {
+   "target": "v06",
+   "category": "paraphrase",
+   "query": "when do we tie out the bank accounts?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v06"
+   ],
+   "id": "d022"
+  },
+  {
+   "target": "v06",
+   "category": "paraphrase",
+   "query": "is bank reconciliation done weekly?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v06"
+   ],
+   "id": "d023"
+  },
+  {
+   "target": "v09",
+   "category": "paraphrase",
+   "query": "how do we book revenue for yearly subscriptions?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v09"
+   ],
+   "id": "d024"
+  },
+  {
+   "target": "v09",
+   "category": "paraphrase",
+   "query": "is subscription revenue recognized upfront?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v09"
+   ],
+   "id": "d025"
+  },
+  {
+   "target": "v11",
+   "category": "paraphrase",
+   "query": "where's the API key for the bank connection?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v11"
+   ],
+   "id": "d026"
+  },
+  {
+   "target": "v11",
+   "category": "paraphrase",
+   "query": "which vault entry holds the bank feed secret?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "v11"
+   ],
+   "id": "d027"
+  },
+  {
+   "target": "u05",
+   "category": "scope",
+   "query": "should the terminal use a light background?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u05"
+   ],
+   "id": "d028"
+  },
+  {
+   "target": "u05",
+   "category": "scope",
+   "query": "what colour theme should I set up in the new IDE?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "u05"
+   ],
+   "id": "d029"
+  },
+  {
+   "target": "u06",
+   "category": "paraphrase",
+   "query": "do I have any allergies?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u06"
+   ],
+   "id": "d030"
+  },
+  {
+   "target": "u06",
+   "category": "paraphrase",
+   "query": "is a seafood restaurant a good choice for me?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u06"
+   ],
+   "id": "d031"
+  },
+  {
+   "target": "u09",
+   "category": "paraphrase",
+   "query": "what shell should commands be written for?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u09"
+   ],
+   "id": "d032"
+  },
+  {
+   "target": "u09",
+   "category": "paraphrase",
+   "query": "am I on Windows or Mac?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u09"
+   ],
+   "id": "d033"
+  },
+  {
+   "target": "u10",
+   "category": "paraphrase",
+   "query": "who is my line manager?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u10"
+   ],
+   "id": "d034"
+  },
+  {
+   "target": "u10",
+   "category": "paraphrase",
+   "query": "who's my supervisor?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "u10"
+   ],
+   "id": "d035"
+  },
+  {
+   "target": "n01",
+   "category": "negation",
+   "query": "would I like a coffee?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n01"
+   ],
+   "id": "d036"
+  },
+  {
+   "target": "n01",
+   "category": "negation",
+   "query": "do I prefer tea or coffee?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n01"
+   ],
+   "id": "d037"
+  },
+  {
+   "target": "n04",
+   "category": "negation",
+   "query": "is a 9 am standup fine for me?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n04"
+   ],
+   "id": "d038"
+  },
+  {
+   "target": "n04",
+   "category": "negation",
+   "query": "what's the earliest I accept meetings?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "n04"
+   ],
+   "id": "d039"
+  },
+  {
+   "target": "t01b",
+   "category": "temporal",
+   "query": "what city should my address show?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t01b"
+   ],
+   "id": "d040"
+  },
+  {
+   "target": "t01b",
+   "category": "temporal",
+   "query": "did I move recently?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t01b"
+   ],
+   "id": "d041"
+  },
+  {
+   "target": "t02b",
+   "category": "temporal",
+   "query": "how many weeks between releases?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t02b"
+   ],
+   "id": "d042"
+  },
+  {
+   "target": "t02b",
+   "category": "temporal",
+   "query": "is our release cycle every month?",
+   "ns": "orion",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t02b"
+   ],
+   "id": "d043"
+  },
+  {
+   "target": "t03b",
+   "category": "temporal",
+   "query": "which lawyers do we use now?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t03b"
+   ],
+   "id": "d044"
+  },
+  {
+   "target": "t03b",
+   "category": "temporal",
+   "query": "who handles our legal work these days?",
+   "ns": "vega",
+   "scopes": [
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "t03b"
+   ],
+   "id": "d045"
+  },
+  {
+   "target": "t04a",
+   "category": "temporal",
+   "query": "what editor was I using before VS Code?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t04a"
+   ],
+   "id": "d046"
+  },
+  {
+   "target": "t04a",
+   "category": "temporal",
+   "query": "which editor did I switch away from?",
+   "ns": "me",
+   "scopes": [
+    "user"
+   ],
+   "relevant": [
+    "t04a"
+   ],
+   "id": "d047"
+  },
+  {
+   "target": "s02",
+   "category": "scope",
+   "query": "what's checked out in git?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s02"
+   ],
+   "id": "d048"
+  },
+  {
+   "target": "s02",
+   "category": "scope",
+   "query": "which branch should I commit this fix to?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s02"
+   ],
+   "id": "d049"
+  },
+  {
+   "target": "s03",
+   "category": "scope",
+   "query": "what test is broken right now?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s03"
+   ],
+   "id": "d050"
+  },
+  {
+   "target": "s03",
+   "category": "scope",
+   "query": "which unit test are we trying to fix?",
+   "ns": "orion",
+   "scopes": [
+    "session",
+    "project",
+    "user"
+   ],
+   "user_ns": "me",
+   "relevant": [
+    "s03"
+   ],
+   "id": "d051"
   }
  ]
 }

@@ -430,7 +430,7 @@ def main(argv=None) -> int:
     assert len(queries) >= MIN_QUERIES, len(queries)
     report = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "seed": SEED,
               "command": "uv run python scripts/perf.py " + " ".join(sys.argv[1:]), "machine": machine(s, layout),
-              "install_overrides": overrides, "queries": {"fixture_dev": 52, "fixture_heldout": 58,
+              "install_overrides": overrides, "queries": {"fixture_dev": len(fx.load("dev")), "fixture_heldout": len(fx.load("heldout")),
                                                          "synthetic": len(syn_q), "total": len(queries)},
               "sizes": []}
     prefix, ids = E.new_prefix(), {}

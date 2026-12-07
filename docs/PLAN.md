@@ -393,3 +393,16 @@ Scenarios: S4 at 10,000 memories; no regression in S2, S3, S5 or the 117-memory 
 Deliver: [the enhancement proposal](proposals/recall-at-scale.md): more dev queries first, then the smallest lever (near-duplicate diversification, then a pinned cross-encoder reranker per decisions.md #55) that lifts held-out hybrid recall@5 at 10,000 memories to >= 0.85 within the SPEC 10 latency targets; `miss_status = "failed"`.
 Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pytest tests/retrieval -q` and `uv run pytest tests/e2e -q -m "not integration and not live"`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with `retrieval_scale` passed and `miss_status = "failed"`; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes. At most two held-out runs at scale, each logged in decisions.md; if the second misses, mark `blocked` with the diagnosis.
 Non-goals: changing thresholds or labels, editing the held-out split, a second production vector backend, switching the embedding model without a measured win.
+
+### WP-23 Assertion keys for extracted memories
+Status: todo
+Agent: -
+Depends: WP-20
+Flags: serial
+Owns: `src/humanai/extraction`, `tests/extraction`, extraction-specific changes in `src/humanai/contracts` (extraction contracts v2), `src/humanai/capture` (`accept_candidate`), `src/humanai/graph` (source guard on `commit_memories`), `src/humanai/api` and `src/humanai/cli` (extract accept `--as`), `[extraction]` keys in `src/humanai/settings`, `src/humanai/doctor`, `docs/contracts.md`, `README.md`
+Spec: 3.2, 5, 11.1
+Scenarios: a note that changes, corrects, duplicates or does not touch a stored belief, reviewed and approved; no regression in WP-20 extraction or the belief-revision and false-memory gate categories
+Deliver: [the enhancement proposal](proposals/extraction-assertion-keys.md): model-proposed, locally validated assertion keys on direct fact and preference candidates; conflicts shown at review; approval through belief revision with `accept --as change|correction`; the key vocabulary per decisions.md #59.
+Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run python -m humanai.contracts.gen --check`; `uv run pytest tests/extraction -q -m "not live"` and `uv run pytest tests/contracts tests/capture tests/graph -q -m "not live"`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with belief revision and false memory unchanged; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes. `uv run pytest tests/extraction -q -m live` with the operator's permission, or record the gap in docs/status.md.
+Non-goals: entity resolution or merging, keys for commitments, changing typed `remember`, supersession chosen by the model.
+

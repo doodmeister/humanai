@@ -405,3 +405,12 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 
 - After #57, the operator chose option 1: accept the reported miss at 10,000 memories. `retrieval_scale` stays `degraded` (`miss_status = "degraded"`, #52). Not chosen: switching the embedding model (gte-small) and revisiting the gate's synthetic distractors.
 - WP-22 stays `blocked` (not verified: its exit needs `retrieval_scale` passed). The 52 dev-only queries remain. Both held-out runs at scale are still unused if the packet is reopened.
+
+## 59. 2026-12-07 PROPOSED: what an extraction model sees to choose an assertion key
+
+- Context: WP-23 ([proposal](proposals/extraction-assertion-keys.md)) gives approved extraction candidates assertion keys, so they meet prior beliefs through belief revision instead of silently coexisting (the gap in #48). Keys only meet when the subject and predicate names match the stored ones; the model sees only the note.
+- Choice for the operator:
+  - (A, recommended) the prompt lists up to `[extraction] key_vocabulary_max` (default 200) existing `subject / predicate` names from that namespace and scope, never values or memory text, through the egress door (recorded with the memory ids, budgeted, refused under `no_egress`);
+  - (B) send nothing extra; rely on the model's naming plus local normalization;
+  - (C) B plus a local "possibly related" near-match shown at review, never disputing automatically.
+- Either way, approval never supersedes on the model's say: plain accept disputes both and asks; `accept --as change|correction` is the reviewer's explicit choice.

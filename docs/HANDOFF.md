@@ -366,3 +366,11 @@ Decided: see decisions.md #58.
 Open: WP-22 stays blocked. Reopening it means switching the embedding model (gte-small, re-index; measurements in #57) or revisiting the gate's synthetic distractors at SPEC level. The SPEC 7.5 sentence from #50 still waits for a human edit.
 Needs: none
 Next: The operator picks the next packet.
+
+## 2026-12-07 claude-opus-5-5 WP-23 todo
+Did: Wrote the WP-23 proposal (`docs/proposals/extraction-assertion-keys.md`), decisions.md #59 PROPOSED, and the WP-23 packet in PLAN.md. No code.
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK (docs only).
+Decided: approval never supersedes on the model's wording; the reviewer chooses with `accept --as change|correction` (proposal, design 4).
+Open: #59 (what the model sees to pick a key) is the operator's call.
+Needs: Operator decision on #59.
+Next: After #59, claim WP-23 and start with the v2 extraction contracts.

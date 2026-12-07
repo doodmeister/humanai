@@ -324,6 +324,8 @@ class ExtractionS(_S):
     max_input_chars: int
     max_output_tokens: int
     max_candidates: int
+    key_vocabulary_max: int
+    key_name_max_chars: int
 
 
 class UiS(_S):

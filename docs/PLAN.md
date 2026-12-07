@@ -395,7 +395,7 @@ Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pyte
 Non-goals: changing thresholds or labels, editing the held-out split, a second production vector backend, switching the embedding model without a measured win.
 
 ### WP-23 Assertion keys for extracted memories
-Status: claimed
+Status: in_progress
 Agent: claude-opus-5-5
 Depends: WP-20
 Flags: serial

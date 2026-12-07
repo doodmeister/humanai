@@ -318,3 +318,5 @@ reconcile_batch = 50                      # notes whose enqueue was cut off (cra
 max_input_chars = 12000                   # longest note accepted (characters); refused, not truncated. ~3.4k tokens: with the prompt and output it fits [budget] cycle_tokens
 max_output_tokens = 1536                  # output cap requested for one extraction call (and each repair turn)
 max_candidates = 20                       # most candidates kept from one note; the rest are dropped with a reason
+key_vocabulary_max = 200                  # WP-23 (decisions.md #60): most existing subject/predicate names (never values) sent so keys reuse them
+key_name_max_chars = 64                   # a stored subject or predicate name longer than this is not sent (nor kept from the model)

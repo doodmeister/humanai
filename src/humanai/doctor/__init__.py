@@ -582,7 +582,8 @@ def _live_goals(ctx: Ctx) -> Result:
 @check("reviewable extraction", live=True)
 def _live_extraction(ctx: Ctx) -> Result:
     """WP-20 through the daemon. Refusals always: an unknown source type writes nothing, an unknown note is not
-    found. The submit path only when no model call can follow (no reasoner, or no_egress): doctor never transmits."""
+    found, an accept resolution other than change/correction is refused (WP-23). The submit path only when no model
+    call can follow (no reasoner, or no_egress): doctor never transmits."""
     import uuid as _uuid
 
     from humanai.ledger import Ledger
@@ -598,6 +599,10 @@ def _live_extraction(ctx: Ctx) -> Result:
     gone = _err(lambda: _api(ctx, "GET", f"/v1/extract/{_uuid.uuid4()}"))
     if (gone.get("error") or {}).get("code") != "not_found":
         return FAIL, f"unknown note not reported not_found: {gone}"
+    # WP-23: approval never takes "latest wins"; only the reviewer's change/correction may supersede
+    lw = _err(lambda: _api(ctx, "POST", f"/v1/extract/{_uuid.uuid4()}/{_uuid.uuid4()}/accept?resolve=latest_wins"))
+    if (lw.get("error") or {}).get("code") != "invalid_argument":
+        return FAIL, f"an unknown accept resolution was not refused (stale daemon?): {lw}"
     reasoner = _api(ctx, "GET", "/v1/status")["providers"]["reasoner"]
     if reasoner and not ctx.s.egress.no_egress:
         return PASS, (f"refusals ok; submit path skipped: reasoner {reasoner} is enabled and a probe would transmit "

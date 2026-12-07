@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from .core import Attribution, Contract, NonEmpty
+from .core import AssertionKey, Attribution, Contract, NonEmpty
 
 
 class CandidateKind(StrEnum):
@@ -24,11 +24,12 @@ class ProposedCandidate(Contract):
     attribution: Attribution
     quote: NonEmpty  # the exact supporting words from the note
     uncertainty: str | None = None
+    assertion: AssertionKey | None = None  # v2 (WP-23): direct facts/preferences only; checked locally before use
 
 
 class ExtractionOutput(Contract):
     """The reasoner's whole reply. An empty list is a valid, completed preview (the model may abstain)."""
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     candidates: list[ProposedCandidate] = []
 
 
@@ -40,8 +41,9 @@ class CandidateDisposition(StrEnum):
 
 
 class ExtractionCandidate(Contract):
-    """A validated candidate as stored for review; `span` indexes the stored note text."""
-    contract_version: Literal[1] = 1
+    """A validated candidate as stored for review; `span` indexes the stored note text. v2 (WP-23) adds the locally
+    validated `assertion` (or `key_reason`, why a proposed key was dropped); a stored v1 candidate is keyless."""
+    contract_version: Literal[2] = 2
     id: UUID
     event_id: UUID
     n: int = Field(ge=1)
@@ -54,6 +56,8 @@ class ExtractionCandidate(Contract):
     disposition: CandidateDisposition
     review_reason: str | None = None
     memory_id: UUID | None = None
+    assertion: AssertionKey | None = None
+    key_reason: str | None = None
 
 
 __all__ = ["CandidateDisposition", "CandidateKind", "ExtractionCandidate", "ExtractionOutput", "ProposedCandidate"]

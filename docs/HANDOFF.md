@@ -374,3 +374,32 @@ Decided: approval never supersedes on the model's wording; the reviewer chooses 
 Open: #59 (what the model sees to pick a key) is the operator's call.
 Needs: Operator decision on #59.
 Next: After #59, claim WP-23 and start with the v2 extraction contracts.
+
+## 2026-12-07 claude-opus-5-5 WP-23 in_progress
+Did: Approved extraction candidates now carry assertion keys and meet prior beliefs through belief revision (proposal `docs/proposals/extraction-assertion-keys.md`, decisions.md #59/#60).
+- Contracts: `ExtractionOutput` / `ExtractionCandidate` v2, with `assertion` and `key_reason`; `docs/contracts.md` regenerated.
+- `src/humanai/extraction`:
+  - `check_key` (local check: direct fact or preference only; subject matches the attribution; value in the statement; negation agrees; names normalized to the stored spelling);
+  - `usable_keys` and `build_prompt(keys)` (existing subject/predicate names only, printable, at most `key_name_max_chars`);
+  - the egress record carries those memory ids;
+  - `status` shows `meets` (`same` / `conflicts`) for undecided keyed candidates;
+  - `accept(resolve=change|correction)`.
+- `src/humanai/capture`: `accept_candidate` runs `_resolve_and_commit` under the key lock with the source guard; `meets`; the shared `_rivals` excludes the record being written, so a retry replays.
+- `src/humanai/graph/store.py`: `key_vocabulary`; `commit_memories(source_sha256=)` via `_require_source`.
+- API `?resolve=`; CLI `extract accept --as change|correction`.
+- Settings `[extraction] key_vocabulary_max = 200`, `key_name_max_chars = 64`.
+- Doctor: the extraction check refuses `resolve=latest_wins`.
+- README.
+- Tests: 5 unit, 12 integration (scripted reasoner, real stores, including CLI `--as change`), 1 live (not run).
+Evidence:
+- `check_plan.py` -> OK.
+- `humanai.contracts.gen --check` -> up to date.
+- `pytest tests/extraction -q -m "not live"` -> 64 passed.
+- `pytest tests/contracts tests/capture tests/graph -q -m "not live"` -> 61 passed.
+- `pytest -q -m "not integration and not live"` -> 244 passed.
+- `humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0, gate PASSED: belief_revision 22 cases, accuracy 1.0; false_memory 0/23; invariants 354/354; retrieval_scale degraded (accepted, #58).
+- `doctor --live` (isolated stack) -> 32 pass, 0 fail, 1 warn; `off` -> owned processes remaining: 0.
+Decided: approval never supersedes on the model's wording (`--as` is the reviewer's choice); a key that disagrees with its candidate is dropped, never repaired.
+Open: the live test `uv run pytest tests/extraction -q -m live` (about two cents, the operator's call) has not run. It is the only evidence that a real model reuses `lives_in`.
+Needs: none
+Next: Run the live test with the operator's permission. Then mark verified, or `unverified-external` with the command in docs/status.md.

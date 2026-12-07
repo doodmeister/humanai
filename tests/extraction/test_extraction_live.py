@@ -1,4 +1,5 @@
 """WP-20 live: the fictional sample note through the normal CLI path with an enabled reasoner (Claude; costs a cent).
+WP-23 live: a note that changes a stored belief; the real model reuses the stored key name (about a cent more).
 
     uv run pytest tests/extraction -q -m live
 
@@ -69,3 +70,37 @@ def test_live_sample_note(live_root, tmp_path):
     print(f"\nLIVE provider=claude model={load()[0].providers.claude_reasoning_model or 'default'} "
           f"candidates={len(cands)} kinds={[(c['kind'], c['disposition']) for c in cands]} "
           f"dropped={st['dropped']} precision={precision:.2f} recall={recall:.2f} accepted={pick['kind']}")
+
+
+def wait_preview(root, event_id) -> dict:
+    deadline, st = time.monotonic() + WAIT, {}
+    while time.monotonic() < deadline:
+        _, st = cli_json(root, "extract", "status", event_id)
+        if st["state"] not in ("pending", "running"):
+            break
+        time.sleep(10)
+    assert st["state"] == "preview_ready", st
+    return st
+
+
+def test_live_a_moved_note_meets_the_stored_belief(live_root, tmp_path):
+    """The real model sees only the stored key names (never 'Denver') and must reuse `lives_in` for its key."""
+    seed = {"event": {"content": "I live in Denver.", "occurred_at": "2026-01-05T12:00:00Z", "source_actor": "user",
+                      "scope": "project",
+                      "assertion": {"subject": "user", "predicate": "lives_in", "value": "Denver"}},
+            "idempotency_key": "live-seed-denver"}
+    code, rec = cli_json(live_root, "tool", "experience_record", json.dumps(seed))
+    assert code == 0 and rec["memory_ids"], rec
+    old = rec["memory_ids"][0]
+    note = tmp_path / "move.txt"
+    note.write_text("Big news: I moved to Austin in May. The new place is near the lake.", encoding="utf-8")
+    code, r = cli_json(live_root, "extract", "submit", str(note), "--source", "user-note", "--scope", "project")
+    assert code == 0, r
+    st = wait_preview(live_root, r["event_id"])
+    keyed = [c for c in st["candidates"] if c.get("assertion")]
+    print(f"\nLIVE keys={[(c['assertion'], c.get('key_reason')) for c in st['candidates']]}")
+    [move] = [c for c in keyed if c["assertion"]["value"].casefold() == "austin"]
+    assert (move["assertion"]["subject"], move["assertion"]["predicate"]) == ("user", "lives_in"), move
+    assert [x["memory_id"] for x in move["meets"]["conflicts"]] == [old], move
+    code, a = cli_json(live_root, "extract", "accept", r["event_id"], move["id"], "--as", "change")
+    assert code == 0 and (a["resolution"], a["superseded"]) == ("change_over_time", [old]), a

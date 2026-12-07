@@ -136,11 +136,13 @@ class CaptureService:
                                          f"(event {w.record_id})")
         return Ack(True, "event_only", event_id=w.record_id, extraction_pending=True, event_replayed=w.replayed)
 
-    def accept_candidate(self, namespace: str, event: dict, cand: dict) -> Ack:
+    def accept_candidate(self, namespace: str, event: dict, cand: dict, change: RevisionKind | None = None) -> Ack:
         """WP-20: a reviewed extraction candidate becomes memory against its ORIGINAL event (no new input event).
         The memory id derives from (event, candidate n) and the write key from (event, candidate id), so a retry after
         the commit replays the original receipt and a deleted memory stays deleted. The commit is refused
-        (graph.SourceUnavailable) unless the event still holds the text the candidate was read from."""
+        (graph.SourceUnavailable) unless the event still holds the text the candidate was read from.
+        WP-23: a candidate with a validated assertion key goes through belief revision like `remember`: a conflict is
+        disputed with a question unless the reviewer chose `change` (correction / change over time)."""
         if event.get("content") is None:
             from humanai.graph import SourceUnavailable
             raise SourceUnavailable(f"{event['id']}: the note's text expired or was deleted; nothing written")
@@ -148,20 +150,40 @@ class CaptureService:
                        occurred_at=datetime.fromisoformat(event["occurred_at"]),
                        source_actor=SourceActor(event["source_actor"]), source_type=event["source_type"],
                        attribution=Attribution.model_validate(cand["attribution"]), evidence=cand["quote"],
-                       tags=["extracted", cand["kind"]])
-        # ponytail: no assertion key, so an extracted statement never competes with (or supersedes) a belief; add
-        # key extraction if reviewers need conflicts surfaced at approval time
+                       tags=["extracted", cand["kind"]],
+                       assertion=AssertionKey.model_validate(cand["assertion"]) if cand.get("assertion") else None,
+                       change=change)
         rec = self._record(namespace, st, event["id"], n=cand["n"])
-        try:
-            w = self.store.create_memory(rec, idempotency_key=f"extract:{event['id']}:{cand['id']}",
-                                         source_sha256=hashlib.sha256(event["content"].encode()).hexdigest())
-        except Resurrection:
-            w = None
-        if w is None or self.store.is_tombstoned(w.record_id):
+        key, sha = f"extract:{event['id']}:{cand['id']}", hashlib.sha256(event["content"].encode()).hexdigest()
+        lock = (namespace, st.scope, st.assertion.subject, st.assertion.predicate) if st.assertion else None
+        with self._lock(lock):
+            try:
+                ack = self._resolve_and_commit(namespace, st, rec, key, sha)
+            except Resurrection:
+                ack = None
+        if ack is None or (ack.memory_id and self.store.is_tombstoned(ack.memory_id)):
             return Ack(False, "deleted", memory_id=str(rec.id), event_id=event["id"], indexing=IndexingStatus.purged,
                        detail="this candidate's memory was deleted; it is not recreated")
-        return Ack(True, "replayed" if w.replayed else "new", w.record_id, w.version, event_id=event["id"],
-                   indexing=self._index_now([w.record_id], namespace), event_replayed=w.replayed)
+        ack.event_id, ack.event_replayed = event["id"], ack.resolution == "replayed"
+        ack.indexing = self._index_now([ack.memory_id] + ack.superseded + ack.disputed_with, namespace)
+        return ack
+
+    def meets(self, namespace: str, scope: Scope, a: AssertionKey) -> dict:
+        """WP-23 review view: open direct memories this key would meet. `same`: same value (approval is a no-write
+        duplicate); `conflicts`: competing values (approval disputes them, or supersedes on the reviewer's choice)."""
+        rivals = self._rivals(namespace, scope, a)[2]
+        return {"same": [str(r.id) for r in rivals if _same_value(r.assertion, a)],
+                "conflicts": [{"memory_id": str(r.id), "value": r.assertion.value, "negated": r.assertion.negated,
+                               "lifecycle": r.lifecycle.value} for r in rivals if not _same_value(r.assertion, a)]}
+
+    def _rivals(self, ns: str, scope: Scope, a: AssertionKey, exclude=None):
+        """(peers: same predicate, same_key: + same subject, rivals: + same qualifier) among open direct assertions;
+        `exclude` (the record being written) keeps a retried write from meeting itself."""
+        peers = [r for r in self.store.find_by_key(ns, scope, None, a.predicate)
+                 if r.lifecycle in OPEN and r.attribution.mode == AttributionMode.direct and r.assertion
+                 and r.id != exclude]
+        same_key = [r for r in peers if r.assertion.subject == a.subject]
+        return peers, same_key, [r for r in same_key if r.assertion.qualifier == a.qualifier]
 
     # ---------- explicit remember ----------
 
@@ -201,17 +223,15 @@ class CaptureService:
             retention={"sensitivity": "normal", "protected": False}, attribution=st.attribution,
             assertion=st.assertion)
 
-    def _resolve_and_commit(self, ns: str, st: Statement, rec: MemoryRecord, key: str) -> Ack:
+    def _resolve_and_commit(self, ns: str, st: Statement, rec: MemoryRecord, key: str, sha: str | None = None) -> Ack:
+        """`sha`: the source event's text hash every create is guarded by (WP-20/23 extraction approval)."""
         a = rec.assertion
-        if a is None or rec.attribution.mode != AttributionMode.direct:
-            w = self.store.create_memory(rec, idempotency_key=key)  # attributed content never competes with facts
+        if a is None or rec.attribution.mode != AttributionMode.direct:  # attributed content never competes
+            w = self.store.create_memory(rec, idempotency_key=key, source_sha256=sha)
             return Ack(True, "replayed" if w.replayed else "non_assertive", w.record_id, w.version)
-        peers = [r for r in self.store.find_by_key(ns, st.scope, None, a.predicate)
-                 if r.lifecycle in OPEN and r.attribution.mode == AttributionMode.direct and r.assertion]
-        same_key = [r for r in peers if r.assertion.subject == a.subject]
-        rivals = [r for r in same_key if r.assertion.qualifier == a.qualifier]
+        peers, same_key, rivals = self._rivals(ns, st.scope, a, exclude=rec.id)
         if not rivals:
-            w = self.store.create_memory(rec, idempotency_key=key)
+            w = self.store.create_memory(rec, idempotency_key=key, source_sha256=sha)
             how = ("refinement" if same_key else "different_subject" if peers else "new")
             return Ack(True, "replayed" if w.replayed else how, w.record_id, w.version)
         if dup := [r for r in rivals if _same_value(r.assertion, a)]:
@@ -221,18 +241,18 @@ class CaptureService:
         if new_auth < old_auth:  # a weaker source never silently overwrites a stronger one
             new = rec.model_copy(update={"lifecycle": Lifecycle.disputed,
                                          "revision": rec.revision.model_copy(update={"contradicts": [r.id for r in rivals]})})
-            w = self.store.commit_memories(ns, [new], [], idempotency_key=key)
+            w = self.store.commit_memories(ns, [new], [], idempotency_key=key, source_sha256=sha)
             return Ack(True, "replayed" if w.replayed else "low_authority_disputed", w.record_id, w.version,
                        disputed_with=[str(r.id) for r in rivals], question=self._question(a, rivals),
                        detail="kept the stronger existing assertion active")
         if st.change in (RevisionKind.correction, RevisionKind.change_over_time):
-            return self._supersede(ns, rec, rivals, st.change, key)
+            return self._supersede(ns, rec, rivals, st.change, key, sha=sha)
         new = rec.model_copy(update={"lifecycle": Lifecycle.disputed,
                                      "revision": rec.revision.model_copy(update={"contradicts": [r.id for r in rivals]})})
         olds = [(r.model_copy(update={"lifecycle": Lifecycle.disputed, "revision": r.revision.model_copy(
             update={"contradicts": list(dict.fromkeys(r.revision.contradicts + [rec.id]))})}), r.record_version)
             for r in rivals]
-        w = self.store.commit_memories(ns, [new], olds, idempotency_key=key)
+        w = self.store.commit_memories(ns, [new], olds, idempotency_key=key, source_sha256=sha)
         return Ack(True, "replayed" if w.replayed else "unresolved", w.record_id, w.version,
                    disputed_with=[str(r.id) for r in rivals], question=self._question(a, rivals))
 
@@ -244,7 +264,7 @@ class CaptureService:
         return f"For {a.subject} {a.predicate}{q}: is it '{new}' now, or still '{vals}'? Is one of them a correction?"
 
     def _supersede(self, ns: str, new: MemoryRecord, olds: list[MemoryRecord], kind: RevisionKind, key: str,
-                   expected: dict[str, int] | None = None) -> Ack:
+                   expected: dict[str, int] | None = None, sha: str | None = None) -> Ack:
         until = new.valid_from or new.event_time
         new = new.model_copy(update={
             "revision": new.revision.model_copy(update={"supersedes": [o.id for o in olds], "kind": kind}),
@@ -258,7 +278,7 @@ class CaptureService:
             if kind == RevisionKind.change_over_time:
                 upd["valid_to"] = max(until, o.valid_from) if o.valid_from else until
             updates.append((o.model_copy(update=upd), (expected or {}).get(str(o.id), o.record_version)))
-        w = self.store.commit_memories(ns, [new], updates, idempotency_key=key)
+        w = self.store.commit_memories(ns, [new], updates, idempotency_key=key, source_sha256=sha)
         return Ack(True, "replayed" if w.replayed else kind.value, w.record_id, w.version,
                    superseded=[str(o.id) for o in olds])
 

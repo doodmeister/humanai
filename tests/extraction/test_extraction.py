@@ -380,3 +380,166 @@ def test_cli_review_promotes_one_memory_found_by_ordinary_search(daemon_note):
     assert code == 1 and err["error"]["details"].get("review_only"), err
     code, err = cli_json(root, "extract", "status", str(uuid.uuid4()))
     assert code == 1 and err["error"]["code"] == "not_found"
+
+
+# ---------- WP-23: assertion keys meet prior beliefs through belief revision ----------
+
+from datetime import datetime, timezone  # noqa: E402
+
+from humanai.capture import Statement  # noqa: E402
+from humanai.contracts import AssertionKey, RevisionKind, Scope  # noqa: E402
+
+MOVE = "I moved to Austin in May."
+
+
+def move_reply(value="Austin", predicate="lives_in", qualifier=None, statement="The user moved to Austin in May."):
+    return json.dumps({"candidates": [{"kind": "fact", "statement": statement, "quote": MOVE,
+                                       "attribution": {"mode": "direct", "about": "user"},
+                                       "assertion": {"subject": "user", "predicate": predicate, "value": value,
+                                                     "qualifier": qualifier}}]})
+
+
+def believe(capture, n, value="Denver", key="seed", qualifier=None):
+    st = Statement(content=f"I live in {value}.", scope=Scope.project, occurred_at=datetime.now(timezone.utc),
+                   assertion=AssertionKey(subject="user", predicate="lives_in", value=value, qualifier=qualifier))
+    return capture.remember(n, st, key).memory_id
+
+
+def keyed_preview(env, svc, reply, source="user-note", seed=True):
+    """A namespace that believes 'lives in Denver', and the preview of a note saying the user moved to Austin."""
+    x, store, ledger = svc
+    n = ns()
+    old = believe(x.capture, n) if seed else None
+    r = x.submit(n, "project", MOVE, source, "k")
+    ai = Scripted(reply)
+    assert run_job(env, x, r["task_id"], ai) == TaskState.succeeded
+    [cand] = x.status(n, ["project"], r["event_id"])["candidates"]
+    return n, r, cand, old, ai
+
+
+def life(store, n, mid):
+    return store.get_memory(n, ["project"], mid).lifecycle.value
+
+
+def test_the_prompt_carries_key_names_never_values_and_the_audit_names_them(env, svc):
+    x, _, ledger = svc
+    n, r, cand, old, ai = keyed_preview(env, svc, move_reply())
+    assert "- user / lives_in" in ai.prompts[0] and "Denver" not in ai.prompts[0]
+    [audit] = [e for e in ledger.egress_log(200) if e["task_id"] == r["task_id"]]
+    assert json.loads(audit["memory_ids"]) == [old] and audit["outcome"] == "sent"
+    assert cand["assertion"]["predicate"] == "lives_in" and cand["key_reason"] is None
+
+
+def test_a_conflict_is_shown_at_review_and_plain_accept_disputes_with_a_question(env, svc):
+    x, store, _ = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply())
+    assert cand["meets"] == {"same": [], "conflicts": [{"memory_id": old, "value": "Denver", "negated": False,
+                                                        "lifecycle": "active"}]}
+    a = x.accept(n, ["project"], r["event_id"], cand["id"])
+    assert (a["committed"], a["resolution"], a["disputed_with"]) == (True, "unresolved", [old]), a
+    assert "Austin" in a["question"] and "Denver" in a["question"]
+    assert life(store, n, old) == life(store, n, a["memory_id"]) == "disputed"  # no "latest wins"
+    assert "meets" not in x.status(n, ["project"], r["event_id"])["candidates"][0]  # decided: no longer shown
+
+
+@pytest.mark.parametrize("resolve,kind", [("change", "change_over_time"), ("correction", "correction")])
+def test_the_reviewer_may_supersede_and_history_is_kept(env, svc, resolve, kind):
+    x, store, _ = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply())
+    a = x.accept(n, ["project"], r["event_id"], cand["id"], resolve=resolve)
+    assert (a["resolution"], a["superseded"]) == (kind, [old]), a
+    assert life(store, n, old) == "superseded"
+    assert [m.assertion.value for m in x.capture.current(n, Scope.project, "user", "lives_in")] == ["Austin"]
+    assert [m.assertion.value for m in x.capture.history(n, ["project"], a["memory_id"])] == ["Denver", "Austin"]
+    again = x.accept(n, ["project"], r["event_id"], cand["id"], resolve=resolve)
+    assert again["replayed"] and again["memory_id"] == a["memory_id"]
+
+
+def test_the_same_value_is_a_duplicate_and_writes_nothing(env, svc):
+    x, store, _ = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply(value="Denver", statement="The user lives in Denver."))
+    assert cand["meets"] == {"same": [old], "conflicts": []}
+    a = x.accept(n, ["project"], r["event_id"], cand["id"])
+    assert (a["resolution"], a["memory_id"]) == ("duplicate", old)
+    assert len(store.namespace_dump(n)["memories"]) == 1
+
+
+def test_a_new_attribute_or_situation_coexists(env, svc):
+    x, store, _ = svc
+    for reply in (move_reply(predicate="home_city"), move_reply(qualifier="summers")):
+        n, r, cand, old, _ = keyed_preview(env, svc, reply)
+        assert cand["meets"]["conflicts"] == []
+        a = x.accept(n, ["project"], r["event_id"], cand["id"])
+        assert a["resolution"] in ("new", "refinement") and life(store, n, old) == "active"
+
+
+def test_a_crash_after_a_disputing_commit_replays(env, svc):
+    x, store, ledger = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply())
+    first = x.capture.accept_candidate(n, store.get_event(n, r["event_id"]), cand)  # review state never updated
+    a = x.accept(n, ["project"], r["event_id"], cand["id"])
+    assert a["memory_id"] == first.memory_id and len(store.namespace_dump(n)["memories"]) == 2
+    assert life(store, n, old) == "disputed"
+
+
+def test_the_source_guard_covers_a_superseding_commit(env, svc):
+    x, store, _ = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply())
+    ev = store.get_event(n, r["event_id"])
+    x.capture.expire_trace(n, r["event_id"], "test expiry", "exp-k")
+    with pytest.raises(SourceUnavailable):
+        x.capture.accept_candidate(n, ev, cand, change=RevisionKind.change_over_time)
+    assert life(store, n, old) == "active" and len(store.namespace_dump(n)["memories"]) == 1
+
+
+def test_resolve_needs_a_key_and_a_known_choice(env, svc):
+    x, store, _ = svc
+    n, eid, fact, *_ = previewed(env, svc, "k1")  # WP-20 sample: no key proposed
+    assert fact["assertion"] is None
+    with pytest.raises(CandidateRefused, match="no assertion key"):
+        x.accept(n, ["project"], eid, fact["id"], resolve="change")
+    with pytest.raises(ValueError, match="resolve must be"):
+        x.accept(n, ["project"], eid, fact["id"], resolve="latest_wins")
+    assert store.namespace_dump(n)["memories"] == []
+
+
+def test_an_excerpt_never_overrides_a_belief(env, svc):
+    x, store, _ = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply(), source="excerpt")
+    assert cand["disposition"] == "review_only" and cand["meets"]["conflicts"]  # shown, not approvable
+    with pytest.raises(CandidateRefused):
+        x.accept(n, ["project"], r["event_id"], cand["id"], resolve="correction")
+    assert life(store, n, old) == "active"
+
+
+def test_a_stored_v1_candidate_approves_keyless(env, svc):
+    x, store, _ = svc
+    n, r, cand, old, _ = keyed_preview(env, svc, move_reply())
+    v1 = {f: v for f, v in cand.items() if f not in ("assertion", "key_reason", "meets")} | {"contract_version": 1}
+    a = x.capture.accept_candidate(n, store.get_event(n, r["event_id"]), v1)
+    assert a.resolution == "non_assertive" and life(store, n, old) == "active"
+
+
+def test_cli_accept_as_change_supersedes(daemon_note, tmp_path):
+    root, _ = daemon_note
+    note = tmp_path / "move.txt"
+    note.write_text(MOVE, encoding="utf-8")
+    _, r = cli_json(root, "extract", "submit", str(note), "--source", "user-note", "--idempotency-key", "cli-k")
+    s, layout = load(root)
+    store, ledger = GraphStore.open(s, layout), Ledger(layout.ledger)
+    try:
+        x = ExtractionService(s, CaptureService(s, store), ledger)
+        n = ledger.get(r["task_id"])["namespace"]
+        old = believe(x.capture, n, key="cli-seed")
+        ctl = Controller(s, layout, ledger, capture=x.capture, reasoner=Scripted(move_reply()))
+        ctl.extraction = x
+        assert ctl.run(ledger.lease(r["task_id"], "test-owner", s.scheduler.lease_seconds), "test-owner") == \
+            TaskState.succeeded
+    finally:
+        ledger.close()
+        store.close()
+    _, st = cli_json(root, "extract", "status", r["event_id"])
+    [cand] = st["candidates"]
+    assert [c["memory_id"] for c in cand["meets"]["conflicts"]] == [old], st
+    code, a = cli_json(root, "extract", "accept", r["event_id"], cand["id"], "--as", "change")
+    assert code == 0 and (a["resolution"], a["superseded"]) == ("change_over_time", [old]), a

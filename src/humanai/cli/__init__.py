@@ -117,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
         xr = xps.add_parser(name, help=hlp)
         xr.add_argument("event_id")
         xr.add_argument("candidate_id")
+        if name == "accept":
+            xr.add_argument("--as", dest="resolve", choices=["change", "correction"],
+                            help="supersede the belief this candidate conflicts with (keeps its history); "
+                                 "default: a conflict is marked disputed with a question")
     ev = sub.add_parser("eval", help="shipping-configuration regression gate and scorecard (SPEC 11.1)")
     ev.add_argument("--fail-on-gate", action="store_true", help="exit nonzero when a required category fails or did not run")
     ev.add_argument("--live", action="store_true", help="also run live-provider checks (paid; needs an authenticated provider)")
@@ -206,7 +210,8 @@ def main(argv: list[str] | None = None) -> int:
                                                               "idempotency_key": args.idempotency_key})
         if args.action == "status":
             return _client(s, layout, "GET", f"/v1/extract/{args.event_id}")
-        return _client(s, layout, "POST", f"/v1/extract/{args.event_id}/{args.candidate_id}/{args.action}")
+        q = f"?resolve={args.resolve}" if getattr(args, "resolve", None) else ""
+        return _client(s, layout, "POST", f"/v1/extract/{args.event_id}/{args.candidate_id}/{args.action}{q}")
     if args.cmd == "pin":
         return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
                                                              "expected_version": args.version, "pinned": not args.off})

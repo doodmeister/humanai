@@ -268,22 +268,29 @@ class GraphStore:
                 raise Resurrection(rid)
             if cur := tx.run("MATCH (m:Memory {id: $id}) RETURN m.record_version AS v", id=rid).single():
                 raise VersionConflict(rid, cur["v"])
-            for eid in ([] if source_sha256 is None else _ids(rec.provenance.source_event_ids)):
-                row = tx.run("MATCH (e:Event {id: $id, namespace: $ns}) SET e._lock = true RETURN e.content AS c",
-                             id=eid, ns=rec.namespace).single()
-                if row is None or row["c"] is None or hashlib.sha256(row["c"].encode()).hexdigest() != source_sha256:
-                    raise SourceUnavailable(f"{eid}: the source text expired, was deleted or changed; nothing written")
+            self._require_source(tx, rec, source_sha256)
             tx.run("CREATE (m:Memory) SET m = $p, m:$($label)", p=_memory_props(rec), label=KIND_LABEL[rec.kind]).consume()
             self._link_memory(tx, rec)
             return "memory", rid, 1, "upsert"
         return self._write(rec.namespace, idempotency_key, op)
 
+    @staticmethod
+    def _require_source(tx, rec: MemoryRecord, source_sha256: str | None) -> None:
+        for eid in ([] if source_sha256 is None else _ids(rec.provenance.source_event_ids)):
+            row = tx.run("MATCH (e:Event {id: $id, namespace: $ns}) SET e._lock = true RETURN e.content AS c",
+                         id=eid, ns=rec.namespace).single()
+            if row is None or row["c"] is None or hashlib.sha256(row["c"].encode()).hexdigest() != source_sha256:
+                raise SourceUnavailable(f"{eid}: the source text expired, was deleted or changed; nothing written")
+
     def commit_memories(self, namespace: str, creates: list[MemoryRecord],
-                        updates: list[tuple[MemoryRecord, int]], idempotency_key: str | None = None) -> WriteResult:
+                        updates: list[tuple[MemoryRecord, int]], idempotency_key: str | None = None,
+                        source_sha256: str | None = None) -> WriteResult:
         """Create and update several records in ONE transaction (supersession, disputes).
 
         `updates` are (record, expected_version); each becomes expected_version + 1 or the whole
         transaction fails with VersionConflict. Primary result: first create, else first update.
+        `source_sha256` guards each create as in `create_memory` (WP-23: an approved candidate that disputes or
+        supersedes a belief).
         """
         creates = [_valid(r) for r in creates]
         updates = [(_valid(r), v) for r, v in updates]
@@ -310,6 +317,7 @@ class GraphStore:
                     raise Resurrection(rid)
                 if cur := tx.run("MATCH (m:Memory {id: $id}) RETURN m.record_version AS v", id=rid).single():
                     raise VersionConflict(rid, cur["v"])
+                self._require_source(tx, rec, source_sha256)
                 tx.run("CREATE (m:Memory) SET m = $p, m:$($label)", p=_memory_props(rec),
                        label=KIND_LABEL[rec.kind]).consume()
                 out.append(("memory", rid, 1, "upsert", rec))
@@ -329,6 +337,19 @@ class GraphStore:
             "RETURN m.doc AS doc",
             ns=namespace, sc=Scope(scope).value, s=subject, p=predicate).data(), write=False)
         return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
+    def key_vocabulary(self, namespace: str, scope: Scope, limit: int) -> list[dict]:
+        """WP-23: distinct (subject, predicate) names of open, direct assertions in one namespace/scope, most recently
+        recorded first, each with the newest memory id carrying it. Names only: never values or content."""
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns, scope: $sc}) WHERE m.a_predicate IS NOT NULL "
+            "AND m.attribution_mode = 'direct' AND m.lifecycle IN $open "
+            "WITH m ORDER BY m.recorded_time DESC "
+            "WITH m.a_subject AS subject, m.a_predicate AS predicate, collect(m.id)[0] AS id, "
+            "max(m.recorded_time) AS t RETURN subject, predicate, id ORDER BY t DESC LIMIT $n",
+            ns=namespace, sc=Scope(scope).value, n=limit,
+            open=[Lifecycle.active.value, Lifecycle.disputed.value, Lifecycle.candidate.value]).data(), write=False)
+        return [dict(r) for r in rows]
 
     def get_event(self, namespace: str, event_id: str) -> dict | None:
         r = self._tx(lambda tx: tx.run("MATCH (e:Event {id: $id, namespace: $ns}) RETURN properties(e) AS p",

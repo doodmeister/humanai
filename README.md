@@ -93,6 +93,7 @@ nothing is sent.
 uv run humanai extract submit .\note.txt --source user-note --scope project   # user-note = your own words; default excerpt
 uv run humanai extract status <event-id>     # pending (+ reason) | running | preview_ready | failed | source_unavailable
 uv run humanai extract accept <event-id> <candidate-id>   # one memory, linked to the note, with the quote as evidence
+uv run humanai extract accept <event-id> <candidate-id> --as change   # or --as correction: replace the belief it conflicts with
 uv run humanai extract reject <event-id> <candidate-id>   # nothing is written
 ```
 
@@ -101,6 +102,14 @@ anything flagged (uncertain, or a first-person excerpt) are review-only:
 you can reject them but not accept them here. Resubmitting the same file, or
 reusing the same `--idempotency-key`, returns the original receipt; reusing a key for different text is refused.
 When the note's text expires or is deleted, its candidates' copied text is removed and they can no longer be accepted.
+
+A direct fact or preference can carry a key (for example `user / lives_in / Austin`), checked on your machine against
+its statement; a key that disagrees is dropped and the candidate stays approvable without it. `status` then shows what
+the key meets in your memory: `same` (accepting writes nothing new) or `conflicts` (the competing values). A plain
+accept marks both sides disputed and asks which is current; `--as change` or `--as correction` replaces the old belief
+and keeps its history. The model never decides that. So that keys reuse the names you already have, the request to
+the model lists up to `[extraction] key_vocabulary_max` existing key names (for example `user / lives_in`), never
+their values or any memory text; the egress log names those memories.
 
 ### Connect Claude Code and Codex (companion mode)
 

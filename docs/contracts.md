@@ -20,8 +20,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `ProviderEvent` | 1 |
 | `ClientProfile` | 1 |
 | `ErrorEnvelope` | 1 |
-| `ExtractionOutput` | 1 |
-| `ExtractionCandidate` | 1 |
+| `ExtractionOutput` | 2 |
+| `ExtractionCandidate` | 2 |
 
 | MCP tool | Input (version) | Output (version) |
 | --- | --- | --- |
@@ -2577,11 +2577,56 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 }
 ```
 
-### ExtractionOutput (v1)
+### ExtractionOutput (v2)
 
 ```json
 {
   "$defs": {
+    "AssertionKey": {
+      "additionalProperties": false,
+      "description": "Structured key for belief revision: same subject+predicate+qualifier compete; others coexist.",
+      "properties": {
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "title": "AssertionKey",
+      "type": "object"
+    },
     "Attribution": {
       "additionalProperties": false,
       "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
@@ -2639,6 +2684,17 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     "ProposedCandidate": {
       "additionalProperties": false,
       "properties": {
+        "assertion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssertionKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "attribution": {
           "$ref": "#/$defs/Attribution"
         },
@@ -2690,8 +2746,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       "type": "array"
     },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     }
@@ -2701,11 +2757,56 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 }
 ```
 
-### ExtractionCandidate (v1)
+### ExtractionCandidate (v2)
 
 ```json
 {
   "$defs": {
+    "AssertionKey": {
+      "additionalProperties": false,
+      "description": "Structured key for belief revision: same subject+predicate+qualifier compete; others coexist.",
+      "properties": {
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "value"
+      ],
+      "title": "AssertionKey",
+      "type": "object"
+    },
     "Attribution": {
       "additionalProperties": false,
       "description": "Who holds the content and how: never lost between capture and recall (SPEC 5).",
@@ -2772,14 +2873,25 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     }
   },
   "additionalProperties": false,
-  "description": "A validated candidate as stored for review; `span` indexes the stored note text.",
+  "description": "A validated candidate as stored for review; `span` indexes the stored note text. v2 (WP-23) adds the locally\nvalidated `assertion` (or `key_reason`, why a proposed key was dropped); a stored v1 candidate is keyless.",
   "properties": {
+    "assertion": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AssertionKey"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "attribution": {
       "$ref": "#/$defs/Attribution"
     },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -2795,6 +2907,18 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       "format": "uuid",
       "title": "Id",
       "type": "string"
+    },
+    "key_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Key Reason"
     },
     "kind": {
       "$ref": "#/$defs/CandidateKind"

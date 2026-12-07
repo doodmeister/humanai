@@ -322,11 +322,18 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         return await call("extract", lambda: _extract_status(p, event_id))
 
     @app.post("/v1/extract/{event_id}/{candidate_id}/{decision}")
-    async def extract_review(req: Request, event_id: str, candidate_id: str, decision: str):
+    async def extract_review(req: Request, event_id: str, candidate_id: str, decision: str,
+                             resolve: str | None = None):
+        """`resolve` (accept only, WP-23): change | correction, the reviewer's choice to supersede a conflict."""
         if decision not in ("accept", "reject"):
             raise ApiError("not_found", "use accept or reject")
+        if resolve and decision != "accept":
+            raise ApiError("invalid_argument", "resolve applies to accept only")
         p = profile(req, "operator")
-        fn = d.extraction.accept if decision == "accept" else d.extraction.reject
+        if decision == "accept":
+            def fn(*a): return d.extraction.accept(*a, resolve=resolve)
+        else:
+            fn = d.extraction.reject
         out = await call("extract", lambda: fn(p.namespace, p.allowed_scopes, event_id, candidate_id))
         if out.get("committed") and not out.get("replayed"):
             d.publish({"type": "memory", "op": "extract_accept", "id": out["memory_id"]})

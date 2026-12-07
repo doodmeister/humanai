@@ -307,3 +307,13 @@ cross-packet edits: graph (WP-03) `namespace_dump`, `presence`, `import_records`
 
 - The operator approved decisions.md #46: a model call for a job the user explicitly submitted (`humanai extract submit`) is user-requested, not autonomous. It skips `[egress] autonomous_model_calls` and the 15-minute model cadence, but still requires an enabled provider and still obeys `no_egress` and the background token budgets. The code already implements this (`Scheduler._model_gate`, WP-20), so nothing changes.
 - PROPOSED SPEC wording (SPEC is human-edited). Append to SPEC 7.5, after "Disable autonomous model calls until a supported authenticated provider is explicitly enabled.": "A model call for a job the user explicitly submitted (for example `humanai extract submit`) is user-requested, not autonomous: it is not gated by the autonomous-call setting or the background model cadence, but still requires an explicitly enabled provider and obeys `no_egress` and the background token budgets."
+
+## 51. 2026-12-07 PROPOSED: how a retrieval miss at 10,000 memories counts in the gate
+
+- Context: SPEC 11.2 sets held-out recall@5 >= 0.85 but not a corpus size. The gate runs at 117 memories (0.931). WP-19 measured 0.741 at 10,000 and 0.690 at 100,000 on the same held-out queries (docs/perf.md). WP-21 ([proposal](proposals/larger-corpus-recall-gate.md)) adds a `retrieval_scale` category at 10,000.
+- Proposed thresholds: the SPEC 11.2 retrieval values, unchanged, at 10,000 memories (`[retrieval_scale]`, thresholds v3). Not a lower bar: choosing a lower one after seeing 0.741 is what SPEC 11.2 forbids.
+- Choice for the operator:
+  - (A, recommended) a miss is `degraded` (reported, does not fail `--fail-on-gate`) until a follow-up fix packet passes it and switches it to `failed` as part of its exit;
+  - (B) a miss is `failed` now, so the gate is red on main until recall is fixed;
+  - (C) a lower threshold at scale (not recommended).
+- Held-out hygiene: the held-out split has been run once at 10k (WP-19, nothing tuned on it). Tuning uses the dev split. Every later held-out run at scale gets a decisions.md line with its result.

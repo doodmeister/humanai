@@ -267,3 +267,11 @@ Decided: see decisions.md #50.
 Open: The SPEC 7.5 sentence in #50 waits for a human edit of SPEC.md.
 Needs: none
 Next: The operator chooses the next packet (recommended: the larger-corpus recall gate as WP-21).
+
+## 2026-12-07 claude-opus-5-5 WP-21 todo
+Did: Restarted the operator's daemon (`humanai stop` -> 0 owned processes; `humanai start` -> Neo4j ready 8.1 s, daemon ready 5.1 s), so it runs the WP-20 code. Wrote the proposal `docs/proposals/larger-corpus-recall-gate.md`, registered WP-21 in PLAN.md (todo, unclaimed), and logged decisions.md #51 (PROPOSED).
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK (docs only; no code, contract or settings change, so no doctor rerun).
+Decided: see decisions.md #51 (PROPOSED: the SPEC 11.2 thresholds unchanged at 10,000 memories; the operator picks whether a miss is reported or failing).
+Open: The proposal measures only; raising recall at scale is a separate follow-up packet. The SPEC 7.5 sentence from #50 still waits for a human edit.
+Needs: Operator decision on #51 before WP-21 is claimed.
+Next: After #51 is decided, claim WP-21 and start with a failing unit test for the `retrieval_scale` status algebra in `tests/e2e`.

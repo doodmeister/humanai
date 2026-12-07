@@ -369,3 +369,15 @@ Scenarios: extraction cases in the proposal, including provenance, false-memory 
 Deliver: the first-release scope in [the enhancement proposal](proposals/unstructured-memory-extraction.md). Implement explicit CLI note submission, recoverable asynchronous extraction, review, and promotion through the canonical capture path with original source evidence and receipts.
 Exit: In Windows PowerShell, run `uv run python scripts/check_plan.py`, `uv run pytest tests/extraction -q -m "not live"`, and `uv run pytest tests/contracts tests/capture tests/graph tests/daemon -q -m "not live"`; all exit 0. Verify generated contract docs if applicable with `uv run python -m humanai.contracts.gen --check`. Run `uv run humanai doctor --live` on the started isolated stack with zero failures and record cleanup. Run `uv run pytest tests/extraction -q -m live` with a configured reasoner and permitted egress, or record the exact gap and remaining command before claiming live behavior.
 Non-goals: silent chat ingestion, bulk import, automatic approval, entity merges, commitment activation or execution, new provider adapters, and graphical review.
+
+### WP-21 Retrieval gate at scale
+Status: todo
+Agent: -
+Depends: WP-06, WP-17, WP-19, WP-20
+Flags: serial
+Owns: `src/humanai/eval` (including `fixtures/scale.py` and the `[retrieval_scale]` thresholds), `scripts/perf.py` (generator import only), `tests/e2e`, the `time_filter_after_cap` degraded flag in `src/humanai/retrieval`, `tests/retrieval`, `README.md`
+Spec: 10, 11, 11.1, 11.2
+Scenarios: S4 at 10,000 memories (paraphrase among distractors), S3 scope leaks at scale, wide date windows above `time_prefilter_max_ids`
+Deliver: [the enhancement proposal](proposals/larger-corpus-recall-gate.md). A `retrieval_scale` scorecard category: 10,000 memories (labeled corpus + the WP-19 synthetic generator moved into `eval/fixtures/scale.py`), per-mode recall@5/nDCG@10, scope leaks, misses, wide-window recall, `after_cap` count; `time_filter_after_cap` reported in `memory_search`/`context_get` `degraded`; thresholds committed before the scale run counts; miss status per decisions.md #51.
+Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pytest tests/e2e -q -m "not integration and not live"` and `uv run pytest tests/retrieval -q`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` shows `retrieval_scale` with denominators and the status #51 prescribes; `uv run python scripts/perf.py --memories 10000 --out <scratch>` still runs; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes. Paste the scale table and the gate runtime in HANDOFF.
+Non-goals: raising recall at scale (a follow-up packet), lowering any threshold, relabeling fixtures, the 100,000-memory run in the gate.

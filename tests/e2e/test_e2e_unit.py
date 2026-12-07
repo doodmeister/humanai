@@ -134,3 +134,35 @@ def test_junit_parse_maps_tests_to_scenarios_and_statuses(tmp_path):
     assert by["test_locked_store_reports_degraded"][1].status == SC.FAILED
     assert by["test_claude_records_codex_recalls"][1].status == SC.NOT_RUN
     assert all(c == "model_assisted" for c, _ in suites._parse(x, "invariants", "live"))
+
+
+def _scale(hybrid=0.741, leaks=0, win=0.9, after_cap=30, n_win=30):
+    mode = lambda r, nd, lk=0: {"recall@5": r, "ndcg@10": nd, "scope_leaks": lk, "unlabeled_non_facts": 0,  # noqa: E731
+                                "failures": [], "degraded": []}
+    held = {"split": "heldout", "queries": 58,
+            "modes": {"dense": mode(0.690, 0.645), "lexical": mode(0.638, 0.539), "hybrid": mode(hybrid, 0.668, leaks)}}
+    window = {"split": "window", "queries": n_win, "after_cap": after_cap,
+              "modes": {m: mode(win, 0.8) for m in ("dense", "lexical", "hybrid")}}
+    return held, window
+
+
+def test_retrieval_scale_miss_is_reported_not_failed_until_switched():
+    """decisions.md #51/#52: a quality miss at 10,000 memories is `degraded`; a scope leak is always `failed`."""
+    t = thresholds()
+    ts = t["retrieval_scale"]
+    assert ts["corpus_memories"] == 10000 and ts["miss_status"] == SC.DEGRADED
+    assert {k: ts[k] for k in t["retrieval"]} == t["retrieval"]  # the SPEC 11.2 values, unchanged
+    c = SC.Category("retrieval_scale")
+    c.checks = G.scale_checks(*_scale(), ts)
+    assert SC.settle(c).status == SC.DEGRADED and SC.verdict({"retrieval_scale": c}, {"retrieval_scale"})[0]
+    c.checks = G.scale_checks(*_scale(), {**ts, "miss_status": SC.FAILED})  # what the recall-fix packet switches
+    assert SC.settle(c).status == SC.FAILED and not SC.verdict({"retrieval_scale": c}, {"retrieval_scale"})[0]
+    c.checks = G.scale_checks(*_scale(hybrid=0.9, leaks=1), ts)
+    assert SC.settle(c).status == SC.FAILED  # a leak is a correctness failure, never a reported miss
+    c.checks = G.scale_checks(*_scale(hybrid=0.9), ts)
+    assert SC.settle(c).status == SC.PASSED
+    c.checks = G.scale_checks(*_scale(hybrid=0.9, after_cap=12), ts)  # windows did not exceed the cap: not covered
+    assert SC.settle(c).status == SC.DEGRADED
+    assert SC.settle(SC.Category("retrieval_scale")).status == SC.NOT_RUN
+    assert not SC.verdict({"retrieval_scale": SC.Category("retrieval_scale")}, {"retrieval_scale"})[0]
+    assert "retrieval_scale" in G.SCOPES["core"]

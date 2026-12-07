@@ -371,7 +371,7 @@ Exit: In Windows PowerShell, run `uv run python scripts/check_plan.py`, `uv run 
 Non-goals: silent chat ingestion, bulk import, automatic approval, entity merges, commitment activation or execution, new provider adapters, and graphical review.
 
 ### WP-21 Retrieval gate at scale
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-06, WP-17, WP-19, WP-20
 Flags: serial

@@ -238,6 +238,8 @@ class RetrievalService:
                 stats[f"{name}_rejected_stale"] = info["rejected"]
                 if "time_filter" in info:
                     stats["time_filter"] = info["time_filter"]
+                    if "time_filter_after_cap" not in degraded:  # in-range results can be starved: tell the client
+                        degraded.append("time_filter_after_cap")
                 vmode = info["mode"] if name == "dense" else vmode
             lists[name] = [(r, s) for r, s in out if q.view.allows(r) and self._in_time(q, r)]
             stats[name] = len(lists[name])

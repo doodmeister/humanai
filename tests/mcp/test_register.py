@@ -3,6 +3,7 @@ home (CLAUDE_CONFIG_DIR / CODEX_HOME), so the user's own client configuration is
 import json
 import sys
 import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -48,6 +49,10 @@ def test_register_merge_idempotent_foreign_and_unregister(client, tmp_path, monk
     exe = reg.client_exe(s, client)
     if not exe:
         pytest.skip(f"{client} not installed: unverified-external (`humanai register {client}`)")
+    if client == "claude_code":  # the isolated home trusts nothing; Claude Code skips health checks in untrusted
+        # folders, so trust the working folder here, as the user's own config does (decisions.md #53)
+        (home / ".claude.json").write_text(json.dumps({"projects": {Path.cwd().as_posix(): {
+            "hasTrustDialogAccepted": True}}}), encoding="utf-8")
     if client == "codex":  # unrelated settings and a comment the client must keep
         (home / "config.toml").write_text('# user comment\n[history]\npersistence = "none"\n\n', encoding="utf-8")
     add_raw(s, client, exe, "other-tool", ["node", "other tool.js", "--flag"])

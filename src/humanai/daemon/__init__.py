@@ -461,6 +461,7 @@ class Daemon:
             self.source_hash = source_hash()
             t0 = time.monotonic()
             self.open_services()
+            self.idle.touch()  # startup is not idleness: the idle window starts when the daemon can serve
             sock = socket.socket(socket.AF_INET6 if ":" in self.s.daemon.host else socket.AF_INET)
             sock.bind((self.s.daemon.host, self.s.daemon.port))
             self.port = sock.getsockname()[1]

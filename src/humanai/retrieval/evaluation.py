@@ -48,15 +48,17 @@ def view_for(x: dict, prefix: str) -> View:
 
 
 def evaluate(svc: RetrievalService, split: str, ids: dict[str, str], prefix: str,
-             modes: tuple[str, ...] = MODES) -> dict:
-    queries = fx.load(split)
-    out = {"split": split, "queries": len(queries), "modes": {}}
+             modes: tuple[str, ...] = MODES, queries: list[dict] | None = None) -> dict:
+    """A fixture split, or `queries` labeled the same way (an optional `time_range` [start, end] per query)."""
+    queries = fx.load(split) if queries is None else queries
+    out = {"split": split, "queries": len(queries), "after_cap": 0, "modes": {}}
     for mode in modes:
         rec5, ndcg, leaks, unlabeled, fails, degraded = [], [], 0, 0, [], set()
         for x in queries:
             view = view_for(x, prefix)
-            res = svc.search(Query(x["query"], view, mode=mode))
-            degraded |= set(res.degraded)
+            res = svc.search(Query(x["query"], view, mode=mode, time_range=x.get("time_range")))
+            out["after_cap"] += mode == "dense" and res.stats.get("time_filter") == "after_cap"
+            degraded |= set(res.degraded) - {"time_filter_after_cap"}  # counted above, not a health problem
             got = [str(h.record.id) for h in res.hits]
             rel = {ids[k] for k in x["relevant"]}
             leaks += sum(not view.allows(h.record) for h in res.hits)

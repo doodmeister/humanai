@@ -201,7 +201,7 @@ the memory, the Neo4j copy and the model gone.
 
 ```powershell
 uv run humanai eval --fail-on-gate                 # full gate: fresh isolated install + every scenario suite (~40 min)
-uv run humanai eval --fail-on-gate --scope core    # core categories only (~8 min)
+uv run humanai eval --fail-on-gate --scope core    # core categories only (~7 min)
 uv run humanai eval --fail-on-gate --live          # also the live-provider checks (paid; needs an enabled, logged-in provider)
 uv run python scripts/perf.py --memories 10000 --out perf.json   # performance report harness
 uv run pytest -m "not integration and not live"   # fast unit suite (pytest is in the default dev group)
@@ -209,6 +209,13 @@ uv run pytest -m "not integration and not live"   # fast unit suite (pytest is i
 
 The gate writes a versioned JSON scorecard (statuses `passed`, `degraded`, `failed`, `not_run`) and exits nonzero
 on a required failure. Results from this machine are in `docs/eval/scorecard.json` and `docs/perf.md`.
+
+Retrieval is measured twice: on the 117-memory labeled corpus (`retrieval`), and again with that corpus inside
+10,000 memories of synthetic hard negatives (`retrieval_scale`, about 90 s more). The second has the same
+thresholds. For now, a quality miss there is reported as `degraded` and does not fail the gate. A scope leak always
+fails it (decisions.md #52). A search whose date window was too wide to prefilter returns
+`time_filter_after_cap` in `degraded` (from `memory_search` and `context_get`), because in-range results may be
+missing.
 
 ## Linux (secondary, not verified)
 

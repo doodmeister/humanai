@@ -291,6 +291,21 @@ def test_stop_drains_and_records_reason(roots):
     assert secrets.read(layout.daemon_file)["clean_exit"] == "stop"
 
 
+def test_idle_clock_starts_when_the_daemon_can_serve(roots):
+    """Incident (WP-21 gate run, decisions.md #53): the idle window counted startup, so a window shorter than the
+    startup stopped a fresh daemon before its first client request (and an on-demand start answered nobody)."""
+    root, cwd1, _ = roots
+    cli(root, "stop")
+    rc, out = cli(root, "start")
+    assert rc == 0, out
+    try:
+        st = status_json(root, cwd1)  # status is not activity
+        # both clocks started together before the fix; now idle starts after the stores and the model are open
+        assert st["idle_seconds"] < st["uptime_seconds"] - 1, (st["idle_seconds"], st["uptime_seconds"])
+    finally:
+        cli(root, "stop")
+
+
 def test_idle_shutdown_stops_daemon_and_owned_neo4j(roots):
     root, cwd1, _ = roots
     layout = load(root)[1]

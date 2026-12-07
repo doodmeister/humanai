@@ -24,6 +24,7 @@ CATEGORIES = {
     "invariants": ("Deterministic invariants", "suites+core"),
     "claim_receipt": ("Claim vs receipt", "core"),
     "retrieval": ("Retrieval, held-out", "core"),
+    "retrieval_scale": ("Retrieval, held-out at 10,000 memories", "core"),
     "false_memory": ("False-memory resistance", "core"),
     "belief_revision": ("Contradiction repair / belief revision", "core"),
     "longitudinal": ("Longitudinal continuity", "core"),

@@ -45,7 +45,11 @@ def test_healthy_default_configuration_passes_the_core_gate(source, tmp_path):
     assert card["configuration"]["differs_from_shipping_defaults"] == {}  # default features, nothing enabled for eval
     assert {"neo4j.bolt_port", "tools.allowed_roots", "providers.enabled"} <= set(card["configuration"]["gate_overrides"])
     for sid in ("S1", "S2", "S4", "S5", "S6", "S9", "S18", "S27"):
-        assert card["scenarios"][sid]["status"] == "passed", (sid, card["scenarios"][sid])
+        sc = card["scenarios"][sid]  # S4 may be degraded only by the reported miss at 10,000 memories (#52)
+        assert all(c.endswith(": passed") for c in sc["checks"] if not c.startswith("retrieval_scale/")), (sid, sc)
+        assert sc["status"] == "passed" or (sid == "S4" and sc["status"] == "degraded"), (sid, sc)
+    assert cats["retrieval_scale"]["metrics"]["corpus_memories"] == 10000
+    assert cats["retrieval_scale"]["metrics"]["window_after_cap"] == cats["retrieval_scale"]["metrics"]["window_queries"]
     assert card["versions"]["embedding_revision"] and card["mode"]["model_calls"].startswith("none")
     assert no_owned_left(card)
 
@@ -62,6 +66,8 @@ def test_corrupt_embedding_model_fails_with_the_embedding_diagnosis(tmp_path):
     assert rc != 0 and not card["gate"]["passed"], out[-3000:]
     diag = " | ".join(card["gate"]["diagnosis"])
     assert "embedding" in diag, diag
+    scale = card["categories"]["retrieval_scale"]  # never a skip or a reported miss when the model is broken
+    assert scale["status"] == "failed" and any(c["component"] == "embedding" for c in scale["checks"]), scale
     assert card["categories"]["model_assisted"]["status"] == "not_run"
     assert no_owned_left(card)
 

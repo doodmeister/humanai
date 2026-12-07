@@ -275,3 +275,52 @@ Decided: see decisions.md #51 (PROPOSED: the SPEC 11.2 thresholds unchanged at 1
 Open: The proposal measures only; raising recall at scale is a separate follow-up packet. The SPEC 7.5 sentence from #50 still waits for a human edit.
 Needs: Operator decision on #51 before WP-21 is claimed.
 Next: After #51 is decided, claim WP-21 and start with a failing unit test for the `retrieval_scale` status algebra in `tests/e2e`.
+
+## 2026-12-07 claude-opus-5-5 WP-21 verified
+Did:
+- The gate has a new `retrieval_scale` category (`src/humanai/eval/gate.py`: `scale_metrics`, `scale_checks`; `scorecard.CATEGORIES`). It puts the 117 labeled memories among synthetic hard negatives, 10,000 memories in total, imported through the capture door.
+- It reports per-mode held-out, dev, synthetic and wide-window results, scope leaks, misses, and how many misses had an all-synthetic top 5.
+- The generator moved from `scripts/perf.py` to `src/humanai/eval/fixtures/scale.py`, which `perf.py` now imports. Synthetic memories now carry the generator's dates as event times. There are 30 labeled wide-window queries, each over a window wider than the 2,000-id prefilter cap.
+- Thresholds v3 adds `[retrieval_scale]`: the SPEC 11.2 values unchanged, plus `miss_status = "degraded"` (decisions.md #52). A quality miss is reported. A scope leak, an unlabeled non-fact or a degraded store fails the category.
+- Retrieval adds `time_filter_after_cap` to `degraded` (memory_search, context_get). `retrieval.evaluation.evaluate` takes labeled `queries` with an optional `time_range` and counts after-cap searches.
+- README updated. Tests:
+  - `tests/e2e/test_e2e_unit.py`: the scale status algebra;
+  - `tests/retrieval/test_retrieval.py`: the flag on a wide window, its absence on a narrow one, and the flag in the context packet;
+  - `tests/e2e/test_gate_stack.py`: S4 may be degraded only by `retrieval_scale/`, and a corrupted model fails `retrieval_scale` with component `embedding`.
+- Incidents (decisions.md #53):
+  - The daemon idle clock counted startup (fix in `src/humanai/daemon/__init__.py`; regression test `tests/daemon/test_daemon.py::test_idle_clock_starts_when_the_daemon_can_serve`).
+  - The register test needs folder trust in its isolated Claude config for Claude Code 2.1.337 (`tests/mcp/test_register.py`).
+Evidence: In PowerShell:
+- `uv run python scripts/check_plan.py` -> check_plan: OK.
+- `uv run pytest tests/e2e -q -m "not integration and not live"` -> 11 passed.
+- `uv run pytest tests/retrieval -q` -> 16 passed. Mutation check: without the retrieval change, `test_wide_time_window_reports_post_filter` fails.
+- `uv run pytest tests/e2e -q -m integration` -> 4 passed in 1897 s.
+- `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0 in 1951 s, thresholds v3, gate passed. invariants 333/333; executive 11/11; procedure 14/14. `retrieval_scale` degraded:
+
+  | mode | held-out recall@5 | nDCG@10 | scope leaks |
+  | --- | --- | --- | --- |
+  | dense | 0.690 | 0.645 | 0 |
+  | lexical | 0.638 | 0.552 | 0 |
+  | hybrid | 0.724 | 0.667 | 0 |
+
+  Other `retrieval_scale` metrics: dev hybrid 0.904; synthetic hybrid 0.980; windows 30/30 after cap, hybrid 1.000. 10 of 16 hybrid misses have an all-synthetic top 5. Load 74.7 s, category 92 s.
+- An earlier full run of the same gate before the incident fixes failed: invariants (daemon idle, MCP bridge on-demand start, register) and executive (goals missed commitment). Those tests failed at HEAD without the WP-21 changes too.
+- WP-07/WP-08 exits after the fixes:
+  - `tests/daemon` -> 20 passed;
+  - `tests/mcp -m "not live"` -> 22 passed;
+  - `tests/lifecycle` -> 30 passed;
+  - `scripts\bootstrap.ps1 -SkipSync` -> 9 pass, 0 fail, 1 warn (that warn named the failed gate run).
+- Fast suite -> 235 passed, 154 deselected. `contracts.gen --check` -> up to date.
+- `uv run python scripts/perf.py --memories 10000 --import-above 117 --out <scratchpad>` -> exit 0, held-out hybrid 0.741 (same as WP-19), off -> owned_remaining 0.
+- doctor --live (isolated install via the gate's prepare path, `install` + `start`) -> 32 pass, 0 fail, 1 warn (no gate run on a fresh root); off -> owned processes remaining 0, owned ports listening 0.
+Decided: see decisions.md #51 (proposal), #52 (operator chose A), #53 (incidents), #54 (held-out runs at scale logged: runs 2-4).
+Open:
+- The wide-window set does not reproduce the starvation the Codex recheck found (every mode 1.000): its windows hold about half the corpus and the queries name a unique entity. A harder set (narrow-but-over-cap windows with strong out-of-window dense matches) would show it.
+- The flag is tested on `RetrievalService`; `memory_search`/`context_get` pass `res.degraded` through unchanged, but no HTTP-level test exists.
+- No new doctor check: a wide-window probe needs over 2,000 memories. The doctor "gate" check reports thresholds v3 with 12 categories.
+- The WP-08 live exit (`uv run pytest tests/mcp -q -m live`, paid Claude + Codex calls) was not rerun after the idle-clock fix; it is the operator's call.
+- Flaky once each, then passed on rerun: `tests/daemon/test_daemon.py::test_profiles_revocation_and_scope` (full daemon suite) and `tests/providers/claude/test_claude_unit.py::test_truncated_at_every_offset_never_false_completed[execution]` (fast suite).
+- The operator's running daemon predates the idle-clock fix (stale source hash): `uv run humanai stop; uv run humanai start`.
+- Incident files: `src/humanai/daemon/__init__.py`, `tests/daemon/test_daemon.py`, `tests/mcp/test_register.py`.
+Needs: none
+Next: A follow-up packet to raise recall at scale (tune on the dev split at 10k; levers in docs/perf.md). Per #52 it is verified only when `retrieval_scale` passes and it switches `miss_status` to "failed".

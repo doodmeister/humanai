@@ -24,7 +24,6 @@ import sys
 import tempfile
 import threading
 import time
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -32,8 +31,8 @@ from pathlib import Path
 import psutil
 
 from humanai.eval import gate as G
+from humanai.eval.fixtures.scale import SEED, record, synth, synthetic_queries
 
-SEED = 20261204
 MIN_QUERIES = 200
 SYNTH_QUERIES = 150
 LOAD_WORKERS = 8
@@ -42,73 +41,6 @@ IDLE_SECONDS = 30
 GOAL_RUNS = 3
 IMPORT_BATCH = 1000    # records per capture-door import transaction (`--import-above`)
 MAINTAIN_EVERY = 2000  # writes between maintenance steps during the load (the daemon runs one every 600 s)
-
-# ---------------- synthetic distractors: varied facts with unique entities, each with a paraphrased query ----------------
-
-SYL = ["ka", "lo", "mi", "ra", "ven", "tor", "sel", "qui", "dan", "bri", "mo", "zen", "pa", "lu", "rex", "ti",
-       "nor", "vel", "cas", "fi", "go", "har", "jun", "ost", "ple", "sun", "wy", "xan", "yor", "ell"]
-PEOPLE = ["Ana Ruiz", "Ben Okafor", "Chen Wei", "Divya Nair", "Erik Holm", "Fatima Zahra", "Goran Petrov",
-          "Hana Sato", "Ivo Novak", "Jade Brooks", "Kofi Mensah", "Lena Vogel", "Mateo Rossi", "Nia Clarke"]
-DBS = ["PostgreSQL", "SQLite", "DynamoDB", "Redis", "Cassandra", "MongoDB", "ClickHouse", "MariaDB"]
-SINKS = ["Loki", "Elasticsearch", "Datadog", "a rotating local file", "Splunk", "CloudWatch"]
-LANGS = ["Python", "Rust", "Go", "TypeScript", "Java", "C#", "Kotlin", "Elixir"]
-DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
-ERRS = ["a timeout talking to the cache", "an expired signing certificate", "a missing environment variable",
-        "a flaky clock-dependent assertion", "an out-of-memory kill", "a schema migration that never ran"]
-FIXES = ["the fixture was pinned", "the certificate was rotated", "the variable was added to CI",
-         "the clock was injected", "the heap limit was raised", "the migration was re-applied"]
-STYLES = ["short bullet points", "a changelog table", "plain prose with a summary first", "one line per ticket"]
-FILLER = ["The team discussed this in the weekly sync and nobody objected.",
-          "This came up again during the quarterly planning review.",
-          "A note was added to the onboarding guide so new people see it early.",
-          "Someone suggested revisiting it after the next major release, but no date was set.",
-          "The decision was recorded in the project wiki with a link to the original thread.",
-          "There is a dashboard panel for it, although few people look at it regularly."]
-
-TEMPLATES = [  # (memory, query); {e} = unique entity
-    ("{e} stores its records in {db}.", "which database does {e} keep its data in?"),
-    ("The on-call owner for {e} this quarter is {p}.", "who is on call for {e}?"),
-    ("{e} is deployed every {day} at {h}:00.", "on what day and time does {e} get released?"),
-    ("Build {e} with `{tool} build --target {t}`.", "what command builds {e}?"),
-    ("{e} exposes its health endpoint on port {port}.", "which port serves the {e} health check?"),
-    ("The budget for {e} in Q{q} is {amt} dollars.", "how much money is allocated to {e} for Q{q}?"),
-    ("Logs for {e} are shipped to {sink}.", "where do the logs of {e} end up?"),
-    ("{e} was rewritten from {l1} to {l2} last year.", "what language is {e} written in now?"),
-    ("On {date} the {e} test suite failed with {err} until {fix}.", "why did the {e} tests break on {date}?"),
-    ("{p} asked that {e} release notes use {style}.", "how should the release notes for {e} be formatted?"),
-    ("{e} must not be restarted during the {day} batch window.", "when is it unsafe to restart {e}?"),
-    ("The staging copy of {e} runs at {e2}.internal:{port}.", "what is the staging address for {e}?"),
-]
-
-
-def _name(rng: random.Random, used: set[str]) -> str:
-    while True:
-        n = "".join(rng.choice(SYL) for _ in range(rng.choice((3, 4)))).capitalize()
-        if n not in used:
-            used.add(n)
-            return n
-
-
-def synth(n: int, rng: random.Random, used: set[str]) -> list[dict]:
-    """n synthetic memories, each {key, ns, scope, content, query, entity}; lengths vary with 0-4 filler sentences."""
-    out = []
-    for _ in range(n):
-        e = _name(rng, used)
-        mem, q = rng.choice(TEMPLATES)
-        d = datetime(2026, 1, 1) + timedelta(days=rng.randrange(330))
-        i = rng.randrange(len(ERRS))
-        v = dict(e=e, db=rng.choice(DBS), p=rng.choice(PEOPLE), day=rng.choice(DAYS), h=rng.randrange(6, 22),
-                 tool=rng.choice(["make", "cargo", "gradle", "npm run", "just"]), t=rng.choice(["prod", "edge", "arm64"]),
-                 port=rng.randrange(1025, 65000), q=rng.randrange(1, 5), amt=rng.randrange(5, 900) * 1000,
-                 sink=rng.choice(SINKS), l1=rng.choice(LANGS), l2=rng.choice(LANGS), date=d.strftime("%B %d"),
-                 err=ERRS[i], fix=FIXES[i], style=rng.choice(STYLES),
-                 e2=e.lower())
-        content = " ".join([mem.format(**v), *rng.sample(FILLER, rng.choice((0, 0, 1, 2, 4)))])
-        ns, scope = rng.choices([("orion", "project"), ("vega", "project"), ("me", "user")], [4, 3, 3])[0]
-        out.append({"key": f"syn-{e}", "ns": ns, "scope": scope, "content": content, "query": q.format(**v),
-                    "entity": e, "episodic": "{date}" in mem})
-    return out
-
 
 # ---------------- helpers ----------------
 
@@ -203,18 +135,6 @@ def quality(runs: list[tuple[dict, list[str]]]) -> dict:
         dcg = sum(1 / math.log2(i + 2) for i, g in enumerate(got[:10]) if g in rel)
         nd.append(dcg / sum(1 / math.log2(i + 2) for i in range(min(len(rel), 10))))
     return {"queries": len(runs), "recall@5": round(sum(r5) / len(r5), 3), "ndcg@10": round(sum(nd) / len(nd), 3)}
-
-
-def record(ns: str, x: dict, at: datetime):
-    from humanai.contracts import MemoryRecord
-    return MemoryRecord.model_validate({
-        "id": str(uuid.uuid4()), "record_version": 1, "namespace": ns, "scope": x["scope"],
-        "kind": "episodic" if x["episodic"] else "semantic", "content": x["content"], "entity_refs": [x["entity"]],
-        "event_time": at.isoformat(), "recorded_time": at.isoformat(),
-        "provenance": {"source_actor": "user", "source_type": "import"}, "epistemic_status": "user_asserted",
-        "confidence": 0.9, "importance": 0.5, "salience": 0.5, "access": {"access_count": 0}, "lifecycle": "active",
-        "revision": {}, "indexing": {"content_version": 1, "status": "pending"},
-        "retention": {"sensitivity": "normal", "protected": False}, "attribution": {"mode": "direct"}})
 
 
 def phase_inprocess(root: Path, prefix: str, ids: dict, target: int, syn_all: list[dict], queries: list[dict],
@@ -505,9 +425,7 @@ def main(argv=None) -> int:
     used = {e for x in fx.load("corpus") for e in x.get("entities", [])}
     syn_all = synth(max(a.memories), rng, used)
     fixture_q = [{**q, "set": split} for split in ("dev", "heldout") for q in fx.load(split)]
-    syn_q = [{"query": x["query"], "ns": x["ns"] if x["ns"] != "me" else "orion", "scopes": ["project", "user"],
-              "user_ns": "me", "relevant": [x["key"]], "set": "synthetic", "id": x["key"]}
-             for x in rng.sample(syn_all[:min(a.memories) - len(fx.load("corpus"))], SYNTH_QUERIES)]
+    syn_q = synthetic_queries(syn_all[:min(a.memories) - len(fx.load("corpus"))], SYNTH_QUERIES, rng)
     queries = fixture_q + syn_q
     assert len(queries) >= MIN_QUERIES, len(queries)
     report = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "seed": SEED,

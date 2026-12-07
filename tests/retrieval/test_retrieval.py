@@ -197,6 +197,7 @@ def test_time_range_filters_before_candidate_caps(env, crowded_window, mode):
     window = (datetime(2026, 5, 1, tzinfo=timezone.utc), datetime(2026, 7, 1, tzinfo=timezone.utc))
     res = env.svc.search(Query("deploy freeze checklist", View(n, ("project",)), mode=mode, time_range=window))
     assert ids(res) == [inside], (mode, res.stats)
+    assert "time_filter_after_cap" not in res.degraded  # a narrow window is prefiltered, nothing to report
 
 
 def test_wide_time_window_reports_post_filter(env, crowded_window, monkeypatch):
@@ -205,6 +206,9 @@ def test_wide_time_window_reports_post_filter(env, crowded_window, monkeypatch):
     window = (datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2027, 1, 1, tzinfo=timezone.utc))
     res = env.svc.search(Query("deploy freeze checklist", View(n, ("project",)), mode="dense", time_range=window))
     assert res.stats["time_filter"] == "after_cap" and res.hits  # 36 ids > 3: post-filtered, and says so
+    assert "time_filter_after_cap" in res.degraded  # ... to the client too (memory_search, context_get)
+    pkt = env.svc.context(Query("deploy freeze checklist", View(n, ("project",)), time_range=window))
+    assert "time_filter_after_cap" in pkt.degraded
 
 
 def test_degraded_vector_store_reports_lexical_only(env, tmp_path):

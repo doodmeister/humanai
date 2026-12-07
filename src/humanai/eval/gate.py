@@ -123,7 +123,7 @@ def core_metrics(cats: dict[str, Category], root: Path, t: dict, say=print) -> N
         d.open_services()  # the same composition `serve` runs: graph, model, vector index, capture, retrieval, ...
     except Exception as e:
         msg = f"{type(e).__name__}: {e}"
-        for k in ("retrieval", "false_memory", "belief_revision", "latency"):
+        for k in ("retrieval", "retrieval_scale", "false_memory", "belief_revision", "latency"):
             cats[k].checks.append(Check("production composition opens", FAILED, msg[:500], component=component_of(msg)))
         return
     try:
@@ -188,8 +188,85 @@ def core_metrics(cats: dict[str, Category], root: Path, t: dict, say=print) -> N
             f"{len(fm)} negative cases", PASSED if len(fm) >= tf["min_cases"] and len(leaked) <= tf["surfaced_as_fact"]
             else FAILED, "; ".join(f"{c.id}: {c.detail}" for c in leaked) or "none surfaced or stored as fact",
             ("S5",), component="capture"))
+        try:  # last: its 10,000 memories would otherwise change the gate-size results above
+            scale_metrics(cats, d, prefix, ids, t, say)
+        except Exception as e:  # a failed load or query is a failed check with its component, never a skip
+            msg = f"{type(e).__name__}: {e}"
+            cats["retrieval_scale"].checks.append(Check("10,000-memory corpus loads and is queried", FAILED,
+                                                        msg[:500], ("S4",), component_of(msg, "retrieval")))
     finally:
         d.close_services()
+
+
+def scale_checks(held: dict, window: dict, ts: dict) -> list[Check]:
+    """`retrieval_scale` (decisions.md #51, #52): a quality miss counts as `ts["miss_status"]` (`degraded` until the
+    recall-fix packet switches it to `failed`); a scope leak, an unlabeled non-fact or a degraded store always fails.
+    The wide-window set is reported (`degraded` on a miss), not gated."""
+    from humanai.retrieval import evaluation as E
+    problems = E.gate(held, {"retrieval": ts})
+    hard = [p for p in problems if "leak" in p or "non-facts" in p or "degraded" in p]
+    soft = [p for p in problems if p not in hard]
+    for m, x in window["modes"].items():
+        if x["scope_leaks"] > ts["scope_leaks"] or x["unlabeled_non_facts"] or x["degraded"]:
+            hard.append(f"window {m}: {x['scope_leaks']} scope leaks, {x['unlabeled_non_facts']} unlabeled "
+                        f"non-facts, degraded {x['degraded']}")
+    wsoft = []
+    if window["queries"] < ts["window_queries"]:
+        wsoft.append(f"{window['queries']} window queries < {ts['window_queries']}")
+    if window["after_cap"] < window["queries"]:
+        wsoft.append(f"only {window['after_cap']}/{window['queries']} windows exceeded the prefilter cap")
+    if (r := window["modes"]["hybrid"]["recall@5"]) < ts["recall_at_5"]:
+        wsoft.append(f"hybrid recall@5 {r:.3f} < {ts['recall_at_5']}")
+    return [Check("held-out recall@5 and nDCG@10 at 10,000 memories", ts["miss_status"] if soft else PASSED,
+                  "; ".join(soft) or E.table(held).replace("\n", " "), ("S4",), component="retrieval"),
+            Check("no scope leak or unlabeled non-fact at 10,000 memories", FAILED if hard else PASSED,
+                  "; ".join(hard) or "none in any mode", ("S3", "S4"), component="retrieval"),
+            Check("wide date windows past the dense prefilter cap (reported)", DEGRADED if wsoft else PASSED,
+                  "; ".join(wsoft) or E.table(window).replace("\n", " "), ("S4",), component="retrieval")]
+
+
+def scale_metrics(cats: dict[str, Category], d, prefix: str, ids: dict[str, str], t: dict, say=print) -> None:
+    """The labeled corpus (already loaded) plus synthetic hard negatives up to `corpus_memories`, through the capture
+    door's import path; then held-out, dev, synthetic and wide-window queries in every mode."""
+    from humanai.eval.fixtures import retrieval as fx
+    from humanai.eval.fixtures import scale
+    from humanai.projector import PROJECTION_LOCK
+    from humanai.retrieval import evaluation as E
+    ts, c = t["retrieval_scale"], cats["retrieval_scale"]
+    c.threshold = ts
+    t0 = time.perf_counter()
+    items, rng = scale.corpus(ts["corpus_memories"] - len(ids), {e for x in fx.load("corpus")
+                                                                 for e in x.get("entities", [])})
+    say(f"core: retrieval at scale, importing {len(items)} synthetic memories ...")
+    for b in range(0, len(items), scale.IMPORT_BATCH):
+        by_ns: dict[str, list] = {}
+        for x in items[b:b + scale.IMPORT_BATCH]:
+            by_ns.setdefault(prefix + x["ns"], []).append((x["key"], scale.record(prefix + x["ns"], x, x["at"])))
+        for ns, pairs in by_ns.items():
+            o = d.capture.import_namespace(ns, [r for _, r in pairs], [], [], [], [])
+            if len(o["written"].get("memory", [])) != len(pairs) or o["indexing"] != "indexed":
+                raise RuntimeError(f"import batch not fully written/indexed: {o['indexing']}")
+            ids.update({k: str(r.id) for k, r in pairs})
+        with PROJECTION_LOCK:
+            d.index.maintain()
+    load_s = time.perf_counter() - t0
+    say(f"core: {len(ids)} memories in {load_s:.0f}s; queries in every mode ...")
+    held = E.evaluate(d.retrieval, "heldout", ids, prefix)
+    dev = E.evaluate(d.retrieval, "dev", ids, prefix, modes=("hybrid",))
+    syn = E.evaluate(d.retrieval, "synthetic", ids, prefix, queries=scale.synthetic_queries(items, 150, rng))
+    win = E.evaluate(d.retrieval, "window", ids, prefix,
+                     queries=scale.window_queries(items, ts["window_queries"], rng))
+    misses = held["modes"]["hybrid"]["failures"]
+    c.metrics = {"corpus_memories": len(ids), "heldout_queries": held["queries"],
+                 **{f"{m}_{k}": v[k] for m, v in held["modes"].items() for k in ("recall@5", "ndcg@10", "scope_leaks")},
+                 "dev_hybrid_recall@5": dev["modes"]["hybrid"]["recall@5"],
+                 **{f"synthetic_{m}_recall@5": v["recall@5"] for m, v in syn["modes"].items()},
+                 "window_queries": win["queries"], "window_after_cap": win["after_cap"],
+                 **{f"window_{m}_recall@5": v["recall@5"] for m, v in win["modes"].items()},
+                 "heldout_misses_hybrid": [f"{f['id']} {f['category']}" for f in misses],
+                 "misses_with_all_synthetic_top5": sum(all(k.startswith("syn-") for k in f["top5"]) for f in misses),
+                 "load_seconds": round(load_s, 1), "seconds": round(time.perf_counter() - t0, 1)}
+    c.checks += scale_checks(held, win, ts)
 
 
 def deterministic_cases(cats: dict[str, Category], s, t: dict) -> None:
@@ -423,7 +500,7 @@ def run(source_root: Path | None, *, scope: str = "all", live: bool = False, out
                         cats["longitudinal"].checks.append(Check("longitudinal run completes", FAILED, msg[:500],
                                                                  ("S1",), component_of(msg, "daemon")))
                     doctor_live(cats, root)
-            for k in ("retrieval", "false_memory", "belief_revision", "longitudinal", "latency"):
+            for k in ("retrieval", "retrieval_scale", "false_memory", "belief_revision", "longitudinal", "latency"):
                 if not cats[k].checks:
                     cats[k].reason = "stack did not start; see invariants"
     finally:

@@ -1,6 +1,6 @@
 # Gate thresholds (SPEC 11.2), versioned. Fixed before the held-out split is first run.
 # Lowering a value requires a dated entry in docs/decisions.md with justification; never relabel data instead.
-thresholds_version = 2                    # v2 (WP-17): added the remaining SPEC 11.2 categories; v1 values unchanged
+thresholds_version = 3                    # v2 (WP-17): added the remaining SPEC 11.2 categories; v3 (WP-21): [retrieval_scale]; earlier values unchanged
 
 [retrieval]                               # WP-06: held-out split, real local embeddings, production settings
 min_heldout_queries = 50
@@ -8,6 +8,16 @@ recall_at_5 = 0.85                        # hybrid+graph (the shipping mode)
 hybrid_recall_tolerance = 0.02            # hybrid recall@5 >= best single mode - this
 hybrid_ndcg_not_below_best_single = true  # hybrid nDCG@10 >= best single mode nDCG@10
 scope_leaks = 0                           # every mode
+
+[retrieval_scale]                         # WP-21 (decisions.md #51, #52): the [retrieval] values unchanged, at 10,000 memories
+corpus_memories = 10000                   # the labeled corpus plus synthetic hard negatives (eval/fixtures/scale.py)
+min_heldout_queries = 50
+recall_at_5 = 0.85
+hybrid_recall_tolerance = 0.02
+hybrid_ndcg_not_below_best_single = true
+scope_leaks = 0                           # every mode, wide-window queries included: always `failed`
+window_queries = 30                       # labeled queries whose date window exceeds [retrieval] time_prefilter_max_ids
+miss_status = "degraded"                  # #52: a quality miss is reported; the recall-fix packet sets "failed"
 
 [false_memory]
 min_cases = 20

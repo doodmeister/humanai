@@ -332,3 +332,29 @@ Decided: see decisions.md #55 (PROPOSED: whether a pinned cross-encoder reranker
 Open: The dev split has only five misses at scale, so new dev queries come before any tuning. The SPEC 7.5 sentence from #50 still waits for a human edit.
 Needs: Operator decision on #55.
 Next: After #55, claim WP-22 and commit 50+ new dev queries before any lever.
+
+## 2026-12-07 claude-opus-5-5 WP-22 blocked
+Did: Committed 52 dev-only queries (`src/humanai/eval/fixtures/retrieval.py` `DEV_EXTRA`, `retrieval_dev.json`; commit 02abb4a). Held-out and corpus are byte-identical. Built a scratchpad tuning harness for the gate's 10,000-memory corpus, dev split only. Compared on dev:
+- deeper dense candidates;
+- near-duplicate diversification (implemented, tuned, then reverted);
+- two cross-encoders (MiniLM-L6, TinyBERT-L2);
+- four embedding models (MiniLM, bge-small, gte-small, all-mpnet-base-v2).
+
+No product code from WP-22 remains, apart from the dev queries and `scripts/perf.py` reading the split sizes.
+Evidence: dev hybrid recall@5 at 10k, MiniLM baseline 0.846:
+
+| Lever | Dev recall@5 at 10k | Note |
+| --- | --- | --- |
+| Diversification (content words, threshold 0.3) | 0.885 | dev 117 unchanged |
+| Best cross-encoder | 0.885 | 170-300 ms |
+| gte-small + diversification | 0.913 | dev 117 0.962 |
+
+`uv run pytest tests/retrieval -q -s` with diversification -> `test_heldout_gate` FAILED (hybrid nDCG@10 0.822 < dense 0.825); after the revert -> 16 passed, held-out hybrid 0.931 / 0.835. `check_plan.py` -> OK. Full numbers in decisions.md #57.
+Decided: see decisions.md #57. Diversification was reverted rather than tuned against the 117-memory held-out check. No cross-encoder was provisioned: none earns its latency.
+Open:
+- The 117-memory nDCG rule is fragile. On the enlarged dev split, hybrid nDCG@10 0.892 < dense 0.900 with no lever; held-out still passes.
+- The 10k gap is first-stage recall: 10 of 16 dev misses rank beyond 30 in dense.
+- Held-out at 10k: 0 of 2 runs used. Held-out at 117 viewed three times via the existing regression check (decisions.md #57).
+- `retrieval_scale` stays `degraded` (decisions.md #52).
+Needs: Operator decision: switch the embedding model to gte-small (re-index), accept degraded at scale, or revisit the gate's synthetic distractors at SPEC level.
+Next: Wait for that decision. The scratchpad harness (`tune.py`) and its results are not in the repo; recreate from decisions.md #57 if needed.

@@ -348,3 +348,55 @@ Found by the WP-21 full gate run (`invariants` and `executive` failed). Both rep
 ## 56. 2026-12-07 #55 decided by the operator: option A
 
 - The operator chose A: WP-22 may add a pinned cross-encoder reranker, only if near-duplicate diversification does not pass on dev. If it passes the gate within SPEC 10 latency, it is on by default.
+
+## 57. 2026-12-07 WP-22 blocked: no cheap lever reaches 0.85 at 10,000 memories without regressing the 117-memory gate
+
+All tuning was on the dev split. It now has 104 queries: the 52 new dev-only queries (commit 02abb4a) target dev facts only, and the held-out file and the corpus are byte-identical. Measurements use the gate's 10,000-memory corpus, from a scratchpad harness (not shipped).
+- **Baseline, MiniLM, no lever:**
+
+  | | 10,000 memories | 117 memories |
+  | --- | --- | --- |
+  | dev hybrid recall@5 / nDCG@10 | 0.846 / 0.780 | 0.971 / 0.892 |
+  | dev dense nDCG@10 | — | 0.900 |
+
+  At 117 memories, hybrid nDCG@10 is already below dense on the larger dev split: the 117-memory nDCG rule is fragile. This was found on dev only; the held-out split still passes it (0.835 vs 0.825).
+
+  Where the 16 dev misses at 10k rank in a deep dense list:
+
+  | Rank | Misses |
+  | --- | --- |
+  | 6-30 | 6 |
+  | 31-300 | 5 |
+  | >300 | 5 |
+
+  dense_k 60 or 100 changes nothing.
+- **Cross-encoders** (the #56 lever 3, harness only), reranking the fused top 30 or 50:
+
+  | Model | Best dev recall@5 at 10k | Rerank p95 |
+  | --- | --- | --- |
+  | ms-marco-MiniLM-L6-v2 | 0.885 | 170-300 ms (over the SPEC 10 budget with search) |
+  | ms-marco-TinyBERT-L2-v2 | 0.865 | ~19 ms |
+
+  Both are below diversification. Not adopted; nothing was provisioned.
+- **Embedding models** (harness only), dev hybrid recall@5:
+
+  | Model | 10k, no lever | 10k, with diversification | 117 |
+  | --- | --- | --- | --- |
+  | MiniLM (current) | 0.846 | — | 0.971 |
+  | bge-small | 0.673 | 0.760 | 0.904 |
+  | gte-small | 0.894 | 0.913 | 0.962 |
+  | all-mpnet-base-v2 | 0.827 | 0.894 | 0.981 |
+
+  gte-small is the only one better at 10k, and it is worse at 117. A switch means re-indexing the user's memory; not done.
+- **Near-duplicate diversification** (MMR over word sets, hybrid only), the only lever that helped:
+  - With all words, strength 1.0: dev 10k 0.904, dev 117 0.962-0.971, nDCG at 117 down to 0.885-0.887.
+  - Content words only, Jaccard threshold 0.3: dev 10k 0.885 (nDCG 0.814); dev 117 unchanged from off (0.971 / 0.892).
+  - The existing held-out check at 117 memories (`tests/retrieval` `test_heldout_gate`) failed with both versions: hybrid recall@5 0.914, nDCG@10 0.822 < dense 0.825. Dev at 117 did not predict it.
+  - Adjusting the lever until that check passes would be tuning on the held-out split. The change was reverted, and the suite passes again (0.931 / 0.835).
+- **Held-out runs:**
+  - 117 memories: viewed three times, with the existing regression check (two with the lever, one after the revert).
+  - 10,000 memories: none (0 of the 2 allowed).
+- **Why blocked:** the 10k gap (0.724 to 0.85) is mostly first-stage recall: dev targets beyond rank 30 in dense, and the gate's 9,883 synthetic facts come from 12 templates. The cheap levers add about +0.04 on dev and cost the 117-memory gate. The remaining options are operator decisions:
+  - switch the embedding model (gte-small) and re-index;
+  - accept `retrieval_scale` as degraded;
+  - revisit how representative the gate's synthetic distractors are. That is a SPEC-level change, never a fixture edit to pass.

@@ -418,3 +418,9 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 ## 60. 2026-12-07 #59 decided by the operator: option A
 
 - The operator chose A: the extraction prompt lists up to `[extraction] key_vocabulary_max` (default 200) existing `subject / predicate` names from the note's namespace and scope. It never lists values or memory text. The send goes through the egress door (recorded with the memory ids, budgeted, refused under `no_egress`).
+
+## 61. 2026-12-07 incident: the missed-commitment stack test raced the stop
+
+- Found by the paid live gate (`humanai eval --fail-on-gate --live`). Every other required category passed, including all 21 model-assisted checks. The executive category failed: `tests/goals/test_goals_stack.py::test_daemon_goal_tools_and_missed_commitment_across_restart` saw a `due` notification where it expected none. It fails the same way alone.
+- Cause: the test set the commitment due 4 s after recording began and assumed the stack would be stopped by then. Measured: the two records plus `status` took 4.7 s, and the graceful `stop` (Neo4j) took 12 s more. The commitment came due while the daemon was running, and the daemon correctly delivered it as `due`. The product was right and the test was wrong. It only passed when the timing happened to fit.
+- Fix (test only, WP-11's file): the due time is `MISSED_DUE_SECONDS` (45) after recording. The test now asserts the stop finished before that time, so a slow stop fails with its own message. The assertions are unchanged: nothing delivered while stopped, delivered once labeled `missed`, not again after a restart. The suite runs about 30 s longer.

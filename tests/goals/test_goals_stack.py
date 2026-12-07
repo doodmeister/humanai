@@ -195,6 +195,10 @@ def wait_for(pred, timeout: float = 90, what: str = ""):
     raise AssertionError(f"timed out waiting for {what}")
 
 
+# Recording two commitments plus a graceful stop (Neo4j) measured ~17 s; 4 s raced the stop (decisions.md incident).
+MISSED_DUE_SECONDS = 45
+
+
 def test_daemon_goal_tools_and_missed_commitment_across_restart(root, work):
     s, layout = load(root)
     d = work / f"daemon-{uuid.uuid4().hex[:6]}"
@@ -214,8 +218,9 @@ def test_daemon_goal_tools_and_missed_commitment_across_restart(root, work):
         err = tool(root, "goal_upsert", {"goal": bad.model_dump(mode="json")})["error"]
         assert err["code"] == "invalid_argument" and err["details"]["missing_child_ids"] == [str(bad.child_ids[0])]
         now = datetime.now(timezone.utc)
+        missed_due = now + timedelta(seconds=MISSED_DUE_SECONDS)  # must fall after the stop below
         for content, due in (("review the release notes", now + timedelta(minutes=10)),
-                             ("rotate the build logs", now + timedelta(seconds=4))):
+                             ("rotate the build logs", missed_due)):
             rec = tool(root, "experience_record", {"event": {
                 "content": content, "occurred_at": now.isoformat(), "source_actor": "user",
                 "kind_hint": "prospective", "due_at": due.isoformat()}, "idempotency_key": f"c-{uuid.uuid4()}"})
@@ -225,12 +230,13 @@ def test_daemon_goal_tools_and_missed_commitment_across_restart(root, work):
     finally:
         code, out = cli(root, "stop")
         assert "owned processes remaining: 0" in out, out
+    assert datetime.now(timezone.utc) < missed_due, "the stack took too long to stop: the commitment came due while running"
 
     def delivered():
         f = layout.notifications_file
         return [n for n in (json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip())
                 if n.get("memory_id") == missed_id] if f.exists() else []
-    time.sleep(max(0.0, (now + timedelta(seconds=5) - datetime.now(timezone.utc)).total_seconds()))
+    time.sleep(max(0.0, (missed_due + timedelta(seconds=1) - datetime.now(timezone.utc)).total_seconds()))
     assert delivered() == []  # it came due while the stack was stopped
     try:
         for restart in range(2):

@@ -415,3 +415,14 @@ Decided: none new.
 Open: Entity resolution ("Sam" vs "Sam Lee") remains out of scope. The SPEC 7.5 sentence (#50) still awaits a human edit.
 Needs: none
 Next: The operator picks the next packet.
+
+## 2026-12-07 claude-opus-5-5 WP-11 verified (incident fix after the live gate)
+Did: Ran the paid live gate with the operator's permission. Fixed a timing race in `tests/goals/test_goals_stack.py` (decisions #61). The live scorecard is in `docs/eval/scorecard.json`.
+Evidence:
+- `uv run humanai eval --fail-on-gate --live --out docs/eval/scorecard.json` -> exit 1, `gate: FAILED`, only `executive failed` (the race). Model-assisted checks: ran=21, passed=21. Every scenario passed except S4 (degraded: retrieval_scale, accepted per #58) and S6 and S29 (the executive test). Formerly not run, now passed: S5, S7, S8, S10, S11, S16, S20, S21. Live extraction: 2 passed.
+- Timing probe: records and status 4.7 s, stop 12 s more, so a 4 s due time came due while running.
+- After the fix: `uv run pytest tests/goals -q` -> 11 passed.
+Decided: see decisions.md #61.
+Open: `tests/goals/test_goals_stack.py` (incident file). The committed live scorecard still shows the executive failure from before the fix; the live gate was not re-run (paid).
+Needs: none
+Next: Optionally re-run `eval --fail-on-gate --live` for a fully clean scorecard; otherwise the operator picks WP-24 (entity matching).

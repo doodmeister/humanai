@@ -395,8 +395,8 @@ Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pyte
 Non-goals: changing thresholds or labels, editing the held-out split, a second production vector backend, switching the embedding model without a measured win.
 
 ### WP-23 Assertion keys for extracted memories
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-20
 Flags: serial
 Owns: `src/humanai/extraction`, `tests/extraction`, extraction-specific changes in `src/humanai/contracts` (extraction contracts v2), `src/humanai/capture` (`accept_candidate`), `src/humanai/graph` (source guard on `commit_memories`), `src/humanai/api` and `src/humanai/cli` (extract accept `--as`), `[extraction]` keys in `src/humanai/settings`, `src/humanai/doctor`, `docs/contracts.md`, `README.md`

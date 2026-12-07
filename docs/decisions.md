@@ -414,3 +414,7 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
   - (B) send nothing extra; rely on the model's naming plus local normalization;
   - (C) B plus a local "possibly related" near-match shown at review, never disputing automatically.
 - Either way, approval never supersedes on the model's say: plain accept disputes both and asks; `accept --as change|correction` is the reviewer's explicit choice.
+
+## 60. 2026-12-07 #59 decided by the operator: option A
+
+- The operator chose A: the extraction prompt lists up to `[extraction] key_vocabulary_max` (default 200) existing `subject / predicate` names from the note's namespace and scope. It never lists values or memory text. The send goes through the egress door (recorded with the memory ids, budgeted, refused under `no_egress`).

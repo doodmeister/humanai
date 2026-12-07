@@ -317,3 +317,8 @@ cross-packet edits: graph (WP-03) `namespace_dump`, `presence`, `import_records`
   - (B) a miss is `failed` now, so the gate is red on main until recall is fixed;
   - (C) a lower threshold at scale (not recommended).
 - Held-out hygiene: the held-out split has been run once at 10k (WP-19, nothing tuned on it). Tuning uses the dev split. Every later held-out run at scale gets a decisions.md line with its result.
+
+## 52. 2026-12-07 #51 decided by the operator: option A
+
+- The operator chose option A from #51. A `retrieval_scale` miss is `degraded`: it is reported and does not fail `--fail-on-gate`. The thresholds are the SPEC 11.2 retrieval values, unchanged, at 10,000 memories.
+- Condition attached: the follow-up packet that raises recall at scale may be marked verified only when `retrieval_scale` passes on the held-out split and that same packet switches a miss to `failed`.

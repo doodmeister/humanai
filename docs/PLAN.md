@@ -371,8 +371,8 @@ Exit: In Windows PowerShell, run `uv run python scripts/check_plan.py`, `uv run 
 Non-goals: silent chat ingestion, bulk import, automatic approval, entity merges, commitment activation or execution, new provider adapters, and graphical review.
 
 ### WP-21 Retrieval gate at scale
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-06, WP-17, WP-19, WP-20
 Flags: serial
 Owns: `src/humanai/eval` (including `fixtures/scale.py` and the `[retrieval_scale]` thresholds), `scripts/perf.py` (generator import only), `tests/e2e`, the `time_filter_after_cap` degraded flag in `src/humanai/retrieval`, `tests/retrieval`, `README.md`

@@ -33,11 +33,28 @@ class Refused(Exception):
         self.command = command
 
 
+# Windows refuses to replace a file another process briefly holds open (antivirus, search indexer):
+# retry for up to ~1 s, then raise. ponytail: fixed budget; a settings key if a machine ever needs more.
+REPLACE_ATTEMPTS = 20
+REPLACE_PAUSE_SECONDS = 0.05
+
+
+def replace_retrying(src: Path, dst: Path) -> None:
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(REPLACE_PAUSE_SECONDS)
+
+
 def write_json_atomic(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    replace_retrying(tmp, path)
 
 
 def read_json(path: Path) -> dict:

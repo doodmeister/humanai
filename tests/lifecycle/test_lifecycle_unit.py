@@ -165,3 +165,23 @@ def test_rotate_log_bounded(tmp_path):
         log.write_text(str(i))
         procs.rotate_log(log, keep=3)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["x.log.1", "x.log.2", "x.log.3"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows sharing violation")
+def test_atomic_write_waits_out_a_briefly_held_target(tmp_path, monkeypatch):
+    """Incident (decisions.md #62): os.replace failed with WinError 5 while another process held registry.json."""
+    import json
+    import threading
+    import time
+
+    from humanai.lifecycle import state
+    path = tmp_path / "registry.json"
+    state.write_json_atomic(path, {"v": 1})
+    held = open(path, encoding="utf-8")  # no FILE_SHARE_DELETE: a replace now raises PermissionError
+    threading.Timer(0.3, held.close).start()
+    state.write_json_atomic(path, {"v": 2})  # retries until the holder lets go
+    assert json.loads(path.read_text(encoding="utf-8")) == {"v": 2}
+    monkeypatch.setattr(state, "REPLACE_ATTEMPTS", 2)
+    with open(path, encoding="utf-8"), pytest.raises(PermissionError):  # held past the budget: raised, never silent
+        state.write_json_atomic(path, {"v": 3})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"v": 2}

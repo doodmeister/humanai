@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+from humanai.lifecycle.state import replace_retrying
+
 WIN = sys.platform == "win32"
 
 
@@ -72,7 +74,7 @@ def write(path: Path, data: dict) -> None:
     tmp.write_bytes(b"")
     restrict_to_user(tmp)
     tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, path)
+    replace_retrying(tmp, path)
     restrict_to_user(path)
 
 

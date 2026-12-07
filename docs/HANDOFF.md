@@ -434,3 +434,16 @@ Decided: The operator chose WP-24, entity matching, as the next packet: deciding
 Open: Entity matching needs the operator's decisions before any code (what may be merged automatically, what is only suggested at review, and whether names go to the model).
 Needs: none
 Next: Write `docs/proposals/entity-matching.md` with options and acceptance tests, add a PROPOSED entry in `docs/decisions.md` and a WP-24 packet in `docs/PLAN.md` (status todo), then stop and wait for the operator's decision. Do not write code before that.
+
+## 2026-12-07 claude-opus-5-5 WP-01 verified (incident fix: retrying atomic replace)
+Did: `src/humanai/lifecycle/state.py` adds `replace_retrying`, used by `write_json_atomic` and `src/humanai/lifecycle/secrets.py` `write`. Added a regression test in `tests/lifecycle/test_lifecycle_unit.py`. Restarted the operator's stack: doctor reported its daemon was running stale source.
+Evidence:
+- `uv run humanai eval --scope suites` (scratchpad) -> executive passed 11/11 (confirms #61); procedure 14/14; invariants 350/351, the one failure being this WinError 5.
+- `uv run pytest tests/lifecycle -q` -> 31 passed.
+- `uv run pytest tests/providers/claude -q -m "not live"` -> 23 passed.
+- `uv run humanai stop; uv run humanai start` -> owned processes remaining 0; neo4j ready; daemon ready.
+- `uv run humanai doctor --live` -> 32 pass, 0 fail, 1 warn (the warning is the scratchpad suites run's gate record).
+Decided: see decisions.md #62.
+Open: `src/humanai/lifecycle/state.py`, `src/humanai/lifecycle/secrets.py`, `tests/lifecycle/test_lifecycle_unit.py` (incident files). The neo4j download's `os.replace` (`lifecycle/neo4j.py`) and log rotation (`procs.py`) are unchanged: they run once, not in a loop.
+Needs: none
+Next: WP-24 entity-matching proposal (see the WP-24 todo entry above).

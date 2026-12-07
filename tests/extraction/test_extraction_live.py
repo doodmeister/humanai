@@ -93,7 +93,8 @@ def test_live_a_moved_note_meets_the_stored_belief(live_root, tmp_path):
     assert code == 0 and rec["memory_ids"], rec
     old = rec["memory_ids"][0]
     note = tmp_path / "move.txt"
-    note.write_text("Big news: I moved to Austin in May. The new place is near the lake.", encoding="utf-8")
+    # no relative date: an uncertain candidate is review-only (WP-20), and this test needs one it can approve
+    note.write_text("Big news: I moved to Austin. The new place is near the lake.", encoding="utf-8")
     code, r = cli_json(live_root, "extract", "submit", str(note), "--source", "user-note", "--scope", "project")
     assert code == 0, r
     st = wait_preview(live_root, r["event_id"])

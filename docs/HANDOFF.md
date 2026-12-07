@@ -403,3 +403,15 @@ Decided: approval never supersedes on the model's wording (`--as` is the reviewe
 Open: the live test `uv run pytest tests/extraction -q -m live` (about two cents, the operator's call) has not run. It is the only evidence that a real model reuses `lives_in`.
 Needs: none
 Next: Run the live test with the operator's permission. Then mark verified, or `unverified-external` with the command in docs/status.md.
+
+## 2026-12-07 claude-opus-5-5 WP-23 verified
+Did: Ran the live extraction tests with the operator's permission. The first run failed at the final approval step. The model flagged "'in May' is a relative date kept as written", which correctly makes the candidate review-only (WP-20 rule). That was the test note's fault, not the code's: key reuse and the conflict had already been shown. Removed the relative date from the live test's note (`tests/extraction/test_extraction_live.py`) and ran once more.
+Evidence:
+- `uv run pytest tests/extraction -q -m live -s` -> 2 passed. Output: `LIVE keys=[({'subject': 'user', 'predicate': 'lives_in', 'value': 'Austin', 'negated': False, 'qualifier': None}, None), (None, None)]`. The real model (claude, haiku) reused the stored name; the review listed the Denver memory as the conflict; `extract accept --as change` -> `change_over_time`, superseded [Denver].
+- WP-20 sample: precision 1.00, recall 1.00.
+- The rest of the exit is as in the in_progress entry above: extraction 64 passed; contracts/capture/graph 61 passed; contracts gen up to date; gate exit 0; `doctor --live` 32 pass, 0 fail, 1 warn; `off` -> 0 remaining.
+- Drift check: every acceptance row in the proposal has a test, except "different subject" (covered by a different predicate and qualifier; the existing belief-revision gate covers subjects).
+Decided: none new.
+Open: Entity resolution ("Sam" vs "Sam Lee") remains out of scope. The SPEC 7.5 sentence (#50) still awaits a human edit.
+Needs: none
+Next: The operator picks the next packet.

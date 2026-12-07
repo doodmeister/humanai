@@ -383,8 +383,8 @@ Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pyte
 Non-goals: raising recall at scale (a follow-up packet), lowering any threshold, relabeling fixtures, the 100,000-memory run in the gate.
 
 ### WP-22 Recall at scale
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-5
 Depends: WP-21
 Flags: serial
 Owns: `src/humanai/retrieval`, `src/humanai/embedding` (reranker provisioning, lever 3 only), `src/humanai/eval/fixtures` (new dev queries; `[retrieval_scale] miss_status`), retrieval keys in `src/humanai/settings`, `src/humanai/doctor` (reranker check), `tests/retrieval`, `tests/vector`, `README.md`, `docs/perf.md`

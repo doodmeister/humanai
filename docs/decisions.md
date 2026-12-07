@@ -344,3 +344,7 @@ Found by the WP-21 full gate run (`invariants` and `executive` failed). Both rep
   - (A, recommended) allowed, used only if diversification does not pass on dev, on by default if it passes the gate within SPEC 10 latency;
   - (B) not allowed: WP-22 tries diversification only and stops `blocked` if that is not enough;
   - (C) allowed but off by default (opt-in setting). The gate measures shipping defaults, so under C an opt-in reranker cannot pass `retrieval_scale`.
+
+## 56. 2026-12-07 #55 decided by the operator: option A
+
+- The operator chose A: WP-22 may add a pinned cross-encoder reranker, only if near-duplicate diversification does not pass on dev. If it passes the gate within SPEC 10 latency, it is on by default.

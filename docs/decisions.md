@@ -335,3 +335,12 @@ Found by the WP-21 full gate run (`invariants` and `executive` failed). Both rep
 - Runs 2 and 3 of the held-out split at scale. Run 1 was WP-19's perf report: hybrid recall@5 0.741. Runs 2 and 3 were the WP-21 gate (`retrieval_scale`: `--scope core`, then the full gate), with identical results: hybrid 0.724, dense 0.690, lexical 0.638; nDCG@10 hybrid 0.667; scope leaks 0. Nothing was tuned on it.
 - Corpus difference from run 1: synthetic memories now carry spread event times (the generator's dates instead of one second apart), and import is used for all 9,883 synthetic memories. These may account for the 0.017 difference. 10 of 16 hybrid misses have five synthetic memories in their top 5.
 - Run 4: `scripts/perf.py --memories 10000 --import-above 117` on the shared generator (`eval/fixtures/scale.py`, perf's own timestamps one second apart) gave hybrid 0.741, dense 0.690 and lexical 0.638, identical to WP-19. The same corpus with spread event times gives 0.724, so the event-time spread accounts for the difference.
+
+## 55. 2026-12-07 PROPOSED: may WP-22 add a pinned cross-encoder reranker?
+
+- Context: WP-22 ([proposal](proposals/recall-at-scale.md)) must lift held-out hybrid recall@5 at 10,000 memories from 0.724 to 0.85. Dev misses at 10k are entity-less paraphrases buried under near-identical template facts (dev hybrid 0.904, five misses).
+- The cheap lever, near-duplicate diversification, needs no new dependency. The general lever is a cross-encoder reranker over the top ~30 fused candidates. That is a new pinned model, about 90 MB, provisioned like the embedding model (`provision`, two bounded attempts, SHA-256 pinned, no runtime download), which adds latency to every search. SPEC 6 permits an optional reranker that "earns its latency in evaluation".
+- Choice for the operator:
+  - (A, recommended) allowed, used only if diversification does not pass on dev, on by default if it passes the gate within SPEC 10 latency;
+  - (B) not allowed: WP-22 tries diversification only and stops `blocked` if that is not enough;
+  - (C) allowed but off by default (opt-in setting). The gate measures shipping defaults, so under C an opt-in reranker cannot pass `retrieval_scale`.

@@ -324,3 +324,11 @@ Open:
 - Incident files: `src/humanai/daemon/__init__.py`, `tests/daemon/test_daemon.py`, `tests/mcp/test_register.py`.
 Needs: none
 Next: A follow-up packet to raise recall at scale (tune on the dev split at 10k; levers in docs/perf.md). Per #52 it is verified only when `retrieval_scale` passes and it switches `miss_status` to "failed".
+
+## 2026-12-07 claude-opus-5-5 WP-22 todo
+Did: Restarted the operator's daemon so it runs the idle-clock fix (`stop` -> 0 owned processes; `start` -> Neo4j 7.9 s, daemon 3.6 s). Pushed main to origin (`462d782..a431bab`). Diagnosed the dev split at 10,000 memories, using the gate's corpus with no held-out run: hybrid recall@5 0.904 (1.000 at 117), dense 0.885, lexical 0.577. All 5 hybrid misses are entity-less paraphrases under near-identical template facts, with the target at rank 17-27 or absent. Wrote `docs/proposals/recall-at-scale.md`, registered WP-22 (todo), and logged decisions.md #55 (PROPOSED).
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK (docs only).
+Decided: see decisions.md #55 (PROPOSED: whether a pinned cross-encoder reranker may be added).
+Open: The dev split has only five misses at scale, so new dev queries come before any tuning. The SPEC 7.5 sentence from #50 still waits for a human edit.
+Needs: Operator decision on #55.
+Next: After #55, claim WP-22 and commit 50+ new dev queries before any lever.

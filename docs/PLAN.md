@@ -381,3 +381,15 @@ Scenarios: S4 at 10,000 memories (paraphrase among distractors), S3 scope leaks 
 Deliver: [the enhancement proposal](proposals/larger-corpus-recall-gate.md). A `retrieval_scale` scorecard category: 10,000 memories (labeled corpus + the WP-19 synthetic generator moved into `eval/fixtures/scale.py`), per-mode recall@5/nDCG@10, scope leaks, misses, wide-window recall, `after_cap` count; `time_filter_after_cap` reported in `memory_search`/`context_get` `degraded`; thresholds committed before the scale run counts; miss status per decisions.md #51.
 Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pytest tests/e2e -q -m "not integration and not live"` and `uv run pytest tests/retrieval -q`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` shows `retrieval_scale` with denominators and the status #51 prescribes; `uv run python scripts/perf.py --memories 10000 --out <scratch>` still runs; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes. Paste the scale table and the gate runtime in HANDOFF.
 Non-goals: raising recall at scale (a follow-up packet), lowering any threshold, relabeling fixtures, the 100,000-memory run in the gate.
+
+### WP-22 Recall at scale
+Status: todo
+Agent: -
+Depends: WP-21
+Flags: serial
+Owns: `src/humanai/retrieval`, `src/humanai/embedding` (reranker provisioning, lever 3 only), `src/humanai/eval/fixtures` (new dev queries; `[retrieval_scale] miss_status`), retrieval keys in `src/humanai/settings`, `src/humanai/doctor` (reranker check), `tests/retrieval`, `tests/vector`, `README.md`, `docs/perf.md`
+Spec: 6, 10, 11, 11.2
+Scenarios: S4 at 10,000 memories; no regression in S2, S3, S5 or the 117-memory retrieval gate
+Deliver: [the enhancement proposal](proposals/recall-at-scale.md): more dev queries first, then the smallest lever (near-duplicate diversification, then a pinned cross-encoder reranker per decisions.md #55) that lifts held-out hybrid recall@5 at 10,000 memories to >= 0.85 within the SPEC 10 latency targets; `miss_status = "failed"`.
+Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pytest tests/retrieval -q` and `uv run pytest tests/e2e -q -m "not integration and not live"`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with `retrieval_scale` passed and `miss_status = "failed"`; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes. At most two held-out runs at scale, each logged in decisions.md; if the second misses, mark `blocked` with the diagnosis.
+Non-goals: changing thresholds or labels, editing the held-out split, a second production vector backend, switching the embedding model without a measured win.

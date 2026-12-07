@@ -426,3 +426,11 @@ Decided: see decisions.md #61.
 Open: `tests/goals/test_goals_stack.py` (incident file). The committed live scorecard still shows the executive failure from before the fix; the live gate was not re-run (paid).
 Needs: none
 Next: Optionally re-run `eval --fail-on-gate --live` for a fully clean scorecard; otherwise the operator picks WP-24 (entity matching).
+
+## 2026-12-07 claude-opus-5-5 WP-24 todo (not yet in PLAN.md)
+Did: Nothing in code. The operator asked that the next session pick up WP-24.
+Evidence: none (planning note). Last pushed commit: 947ddad.
+Decided: The operator chose WP-24, entity matching, as the next packet: deciding when two names refer to the same subject (for example "Sam" and "Sam Lee"), so their assertion keys compete instead of silently coexisting. Out of scope until now; see the WP-23 entries.
+Open: Entity matching needs the operator's decisions before any code (what may be merged automatically, what is only suggested at review, and whether names go to the model).
+Needs: none
+Next: Write `docs/proposals/entity-matching.md` with options and acceptance tests, add a PROPOSED entry in `docs/decisions.md` and a WP-24 packet in `docs/PLAN.md` (status todo), then stop and wait for the operator's decision. Do not write code before that.

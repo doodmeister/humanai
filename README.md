@@ -1,5 +1,8 @@
 # HumanAI: a local cognitive assistant with persistent memory
 
+> 📖 **[Read the User Manual](docs/MANUAL.md)**: installation, concepts, every command and tool, configuration,
+> troubleshooting.
+
 A local service that gives Claude Code and Codex one shared, persistent memory and a small cognitive
 controller: it remembers experiences with their sources, revises mistaken beliefs, keeps commitments and goals,
 learns scoped procedures from verified outcomes, and does bounded background work when idle. It runs natively
@@ -236,6 +239,7 @@ PowerShell script.
 
 | File | Contents |
 | --- | --- |
+| [`docs/MANUAL.md`](docs/MANUAL.md) | **user manual**: install, concepts, commands, tools, configuration, troubleshooting |
 | `SPEC.md` | requirements |
 | `docs/architecture.md` | processes, single doors, components |
 | `docs/decisions.md` | choices and their reasons |

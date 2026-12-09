@@ -447,3 +447,11 @@ Decided: see decisions.md #62.
 Open: `src/humanai/lifecycle/state.py`, `src/humanai/lifecycle/secrets.py`, `tests/lifecycle/test_lifecycle_unit.py` (incident files). The neo4j download's `os.replace` (`lifecycle/neo4j.py`) and log rotation (`procs.py`) are unchanged: they run once, not in a loop.
 Needs: none
 Next: WP-24 entity-matching proposal (see the WP-24 todo entry above).
+
+## 2026-12-08 claude-opus-5-5 WP-19 verified (docs: user manual)
+Did: added `docs/MANUAL.md` (user manual: install, lifecycle, concepts, CLI and tool reference, companion and orchestrator modes, extraction, UI, retention, backup, configuration, security, troubleshooting, limitations). Linked it at the top of `README.md` and in its documentation table. Docs only, no code or settings changed.
+Evidence: manual anchor and relative-link check (script) -> 0 bad anchors, 0 bad files; `uv run python scripts/check_plan.py` -> check_plan: OK. doctor --live not rerun (no shared code, contracts, prompts or settings changed).
+Decided: the manual restates facts from README, SPEC, defaults.toml, cli and contracts and links to them; the generated `docs/contracts.md` stays the schema authority.
+Open: the manual must be kept in step when commands, settings defaults or tool contracts change.
+Needs: none
+Next: WP-24 entity-matching proposal (unchanged).

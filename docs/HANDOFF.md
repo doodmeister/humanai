@@ -455,3 +455,11 @@ Decided: the manual restates facts from README, SPEC, defaults.toml, cli and con
 Open: the manual must be kept in step when commands, settings defaults or tool contracts change.
 Needs: none
 Next: WP-24 entity-matching proposal (unchanged).
+
+## 2026-12-08 claude-opus-5-5 WP-19 verified (docs: manual architecture and design history)
+Did: added `docs/MANUAL.md` §2 "Architecture and design rationale": what the earlier `human_ai_local` project was, how its lessons became SPEC.md (no code reused), what carried over, what changed and why, the main architectural choices with decisions.md references, how the build ran, and a side-by-side table. Renumbered sections 2-22 to 3-23 and rewrote anchors and § references.
+Evidence: anchor, § reference and relative-link check (script) -> 0 bad; `uv run python scripts/check_plan.py` -> check_plan: OK. Facts about `human_ai_local` come from its README, may_refactor.md, october_refactor.md, reports/complexity_audit_findings.md, docs/memory_taxonomy.md, src/orchestration/metacognition/enums.py and git log.
+Decided: describe HumanAI as a clean-room rebuild from SPEC.md informed by `human_ai_local`, as SPEC 2 states, not as a port.
+Open: october_refactor.md and reports/complexity_audit_findings.md are untracked in the human_ai_local repo, so GitHub readers cannot open them (noted in the manual).
+Needs: none
+Next: WP-24 entity-matching proposal (unchanged).

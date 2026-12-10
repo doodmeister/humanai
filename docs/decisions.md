@@ -439,3 +439,9 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
   2. Suggested: (A, recommended) word-prefix pairs (`sam` / `sam lee`) at extraction review and in `entity suggest`; (B) A plus one-edit spellings (Jon / John); (C) none.
   3. Names to the model: (A, recommended) no new egress, aliases resolve locally; (B) add aliases to the #60 key vocabulary; (C) ask the model whether two names are the same, with memory text as context.
 - Fixed either way: no MCP merge tool (operator token only), no merges across namespaces or scopes, `no-fuzzy-entity-merge` gate case unchanged.
+
+## 64. 2026-12-10 #63 decided by the operator: 1A, 2A, 3A
+
+- 1A: only the name normal form (trim, case-fold, spaces and hyphens to `_`) matches without the operator; every other pair needs an operator merge.
+- 2A: suggestions are word-prefix pairs within a namespace and scope (`sam` / `sam lee`), at extraction review and in `humanai entity suggest`; no near-spelling suggestions.
+- 3A: no new egress; aliases resolve locally after the model answers, and the #60 key vocabulary is unchanged.

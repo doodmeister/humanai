@@ -483,3 +483,11 @@ Decided: see decisions.md #64 and the proposal's "As built" section (one lock pe
 Open: the tests were written alongside the code, not first; the regression they caught is real (a keyless correction crashed `_via`, found by tests/learning, fixed, regression test added). A dispute or restore changes a record in place as a new `record_version` (as disputes always have); the prior state lives on the `VIA_ALIAS` link. Unmerge does not clear `stale` marks a cross-name correction set on derivatives. An import whose active alias would chain with a local one fails at write time with `invalid_argument`, not in the dry-run plan. Exit commands run suites that import their own `conftest` separately (one pytest run collides). The new scorecard's temp paths were scrubbed of the local username before commit. The operator's own running daemon still runs the previous source; `humanai stop` then `humanai start` applies migration 4.
 Needs: WP-19 owner: `docs/audit.md` row 5.6 should point at WP-24 (operator-only reversible merges, normal-form matching; tests/entity) instead of "no entity merging at all".
 Next: the operator picks the next packet (WP-22 stays blocked per #58).
+
+## 2026-12-10 claude-opus-5-5 WP-19 verified (docs only)
+Did: docs/audit.md row 5.6 now points at WP-24 (normal-form matching, operator-only reversible merges, tests/entity) instead of "no entity merging at all", answering the WP-24 `Needs:` line. Added LICENSE (MIT, at the operator's request).
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK. No code changed.
+Decided: MIT license, operator's choice.
+Open: none.
+Needs: none
+Next: the operator picks the next packet (WP-22 stays blocked per #58).

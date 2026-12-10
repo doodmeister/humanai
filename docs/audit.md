@@ -130,7 +130,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 5.3 | Extraction of unstructured input via a reasoner, pending without one | `extraction_pending` | pending path tested (G); reasoner-backed extraction not built | limitation (`docs/status.md`) |
 | 5.4 | Attribution kept (quoted, hypothetical, fictional, negated, other person); generated text/tool stdout not auto-verified; no self-corroboration | `Attribution`, `epistemic_for` | false memory 23 cases 0 surfaced (G, S5) | verified |
 | 5.5 | Correction vs change over time vs different subject vs unresolved; no latest-always-wins; low-confidence inference cannot overwrite | `capture._resolve_and_commit` | belief revision 22 cases, accuracy 1.00, current value 1.00 (G, S2) | verified |
-| 5.6 | Conservative, reversible entity resolution | exact subject keys, never merged | no merges are made, so none need reversing | limitation: no entity merging at all (status.md) |
+| 5.6 | Conservative, reversible entity resolution | `norm_name` normal-form matching; operator-only, previewed, reversible merges (`capture.merge`/`unmerge`, `EntityAlias`); suggestions never auto-merge (WP-24, decisions #64) | `tests/entity` 16 passed (merge disputes then unmerge restores, weaker source, changed-since, concurrency, no MCP tool); doctor live check "entity merge preview" | verified |
 | 5.7 | Dream hypotheses labeled; promoted only by evidence/user validation; reflection cannot confirm itself | `reflection` | S5 dream half (live, H-WP-16); `test_dreams_draw_only_on_lived_evidence` (G) | verified; live half verified (live, earlier) |
 
 ### 5.1 Selective forgetting and reconsolidation

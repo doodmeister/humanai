@@ -37,10 +37,10 @@
    "neo4j.data_dir": "",
    "neo4j.external_uri": "",
    "neo4j.bolt_port": 62517,
-   "neo4j.download_cache": "C:/Users/kswai/AppData/Local/HumanAILocal/cache",
+   "neo4j.download_cache": "C:/Users/user/AppData/Local/HumanAILocal/cache",
    "autostart.entry_name": "HumanAIGate-cd3d2394",
    "tools.allowed_roots": [
-    "C:/Users/kswai/AppData/Local/Temp/humanai-gate-w3uztgrn/projects"
+    "C:/Users/user/AppData/Local/Temp/humanai-gate-w3uztgrn/projects"
    ],
    "tools.allowlist": [
     "C:/dev/humanai/.venv/Scripts/python.exe"
@@ -96,7 +96,7 @@
    "extraction [not live]": "64 passed, 2 deselected in 149.78s (0:02:29) (155s)",
    "extraction [live]": "2 passed, 64 deselected in 135.94s (0:02:15) (140s)"
   },
-  "work_dir": "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai-gate-w3uztgrn"
+  "work_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\humanai-gate-w3uztgrn"
  },
  "live_providers": [
   "claude"
@@ -116,7 +116,7 @@
     {
      "name": "native install + start (default features, ordinary path)",
      "status": "passed",
-     "detail": "neo4j: paths: 8.3 short paths for home, conf, data, logs, run\nneo4j: cached C:\\Users\\kswai\\AppData\\Local\\HumanAILocal\\cache\\neo4j-community-2026.10.2-windows.zip (sha256 verified)\nneo4j: unpacking to C:\\Users\\kswai\\AppData\\Local\\Temp\\HUMANA~2\\GATERO~1\\neo4j\\NEO4J-~1.2\nneo4j: initial password set and stored in C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai-gate-w3uztgrn\\gate root ü\\config\\secrets.json (user-only)\ninstall: CLI client profile 47747db5-219a-4a76-be64-4de4fc6b753e (token file user-only)\ninstall: done\nneo4j: ready in 7.8s, authenticated, bolt://127.0.0.1:62517 (owned pid 299244)\n",
+     "detail": "neo4j: paths: 8.3 short paths for home, conf, data, logs, run\nneo4j: cached C:\\Users\\user\\AppData\\Local\\HumanAILocal\\cache\\neo4j-community-2026.10.2-windows.zip (sha256 verified)\nneo4j: unpacking to C:\\Users\\user\\AppData\\Local\\Temp\\HUMANA~2\\GATERO~1\\neo4j\\NEO4J-~1.2\nneo4j: initial password set and stored in C:\\Users\\user\\AppData\\Local\\Temp\\humanai-gate-w3uztgrn\\gate root ü\\config\\secrets.json (user-only)\ninstall: CLI client profile 47747db5-219a-4a76-be64-4de4fc6b753e (token file user-only)\ninstall: done\nneo4j: ready in 7.8s, authenticated, bolt://127.0.0.1:62517 (owned pid 299244)\n",
      "scenarios": [
       "S19",
       "S26"

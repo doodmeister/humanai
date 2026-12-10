@@ -1,7 +1,7 @@
 {
   "generated_at": "2026-12-04T15:44:25+00:00",
   "seed": 20261204,
-  "command": "uv run python scripts/perf.py --memories 10000 100000 --import-above 117 --out docs/perf.json --work C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai perf2 \u00fc",
+  "command": "uv run python scripts/perf.py --memories 10000 100000 --import-above 117 --out docs/perf.json --work C:\\Users\\user\\AppData\\Local\\Temp\\humanai perf2 \u00fc",
   "machine": {
     "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
     "cores_physical": 12,
@@ -32,10 +32,10 @@
     "neo4j.data_dir": "",
     "neo4j.external_uri": "",
     "neo4j.bolt_port": 56160,
-    "neo4j.download_cache": "C:/Users/kswai/AppData/Local/HumanAILocal/cache",
+    "neo4j.download_cache": "C:/Users/user/AppData/Local/HumanAILocal/cache",
     "autostart.entry_name": "HumanAIGate-5e60f279",
     "tools.allowed_roots": [
-      "C:/Users/kswai/AppData/Local/Temp/humanai perf2 \u00fc/projects"
+      "C:/Users/user/AppData/Local/Temp/humanai perf2 \u00fc/projects"
     ],
     "tools.allowlist": [
       "C:/dev/humanai/.venv/Scripts/python.exe"

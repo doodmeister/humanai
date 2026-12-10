@@ -113,8 +113,8 @@ browse it: humanai ui --namespace demo
 (exit 0)
 
 ```
-> uv run humanai export 'C:\Users\kswai\AppData\Local\Temp\humanai clean Ã¼\projects\demo-export.json' --namespace demo
-export: namespace demo -> C:\Users\kswai\AppData\Local\Temp\humanai clean Ã¼\projects\demo-export.json: 5 memories, 3 events, 2 goals (+1 earlier versions), 1 tombstones; format humanai-export v1
+> uv run humanai export 'C:\Users\user\AppData\Local\Temp\humanai clean Ã¼\projects\demo-export.json' --namespace demo
+export: namespace demo -> C:\Users\user\AppData\Local\Temp\humanai clean Ã¼\projects\demo-export.json: 5 memories, 3 events, 2 goals (+1 earlier versions), 1 tombstones; format humanai-export v1
 ```
 (exit 0)
 
@@ -234,7 +234,7 @@ Checked: `31310c9c-f8fd-5dd9-b6a7-6b0cdcde2a3a` is in neither the search result 
 ## 3. An authorized goal with a real local tool step (orchestrator path, no provider)
 
 ```
-> uv run humanai tool goal_upsert '{"goal": {"id": "d83d4a09-fe13-4e65-a2a3-96977830e92d", "version": 1, "description": "demo: run the calc tests", "owner": "user", "namespace": "default", "scope": "project", "authorization": "granted", "priority": 0.5, "success_criteria": ["the calc tests pass"], "status": "active", "created_at": "2026-12-04T17:51:09.967042+00:00", "updated_at": "2026-12-04T17:51:09.967042+00:00", "step": {"argv": ["C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "-p", "no:cacheprovider"], "cwd": "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\projects\\calc", "roots": ["C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\projects"], "allowlist": ["C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe"], "expected_output": "tests pass"}}}'
+> uv run humanai tool goal_upsert '{"goal": {"id": "d83d4a09-fe13-4e65-a2a3-96977830e92d", "version": 1, "description": "demo: run the calc tests", "owner": "user", "namespace": "default", "scope": "project", "authorization": "granted", "priority": 0.5, "success_criteria": ["the calc tests pass"], "status": "active", "created_at": "2026-12-04T17:51:09.967042+00:00", "updated_at": "2026-12-04T17:51:09.967042+00:00", "step": {"argv": ["C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe", "-m", "pytest", "-q", "-p", "no:cacheprovider"], "cwd": "C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\projects\\calc", "roots": ["C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\projects"], "allowlist": ["C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe"], "expected_output": "tests pass"}}}'
 {
   "contract_version": 1,
   "goal_id": "d83d4a09-fe13-4e65-a2a3-96977830e92d",
@@ -276,19 +276,19 @@ Checked: `31310c9c-f8fd-5dd9-b6a7-6b0cdcde2a3a` is in neither the search result 
     ],
     "step": {
       "argv": [
-        "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean Ã¼\\src\\.venv\\Scripts\\python.exe",
+        "C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean Ã¼\\src\\.venv\\Scripts\\python.exe",
         "-m",
         "pytest",
         "-q",
         "-p",
         "no:cacheprovider"
       ],
-      "cwd": "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean Ã¼\\projects\\calc",
+      "cwd": "C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean Ã¼\\projects\\calc",
       "roots": [
-        "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean Ã¼\\projects"
+        "C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean Ã¼\\projects"
       ],
       "allowlist": [
-        "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean Ã¼\\src\\.venv\\Scripts\\python.exe"
+        "C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean Ã¼\\src\\.venv\\Scripts\\python.exe"
       ],
       "timeout_seconds": null,
       "idempotent": false,
@@ -333,12 +333,12 @@ Checked: `31310c9c-f8fd-5dd9-b6a7-6b0cdcde2a3a` is in neither the search result 
    "id": "9d74e26c-c80f-4c31-b780-1d4999b8d05e",
    "proposal_id": "663bac16-f172-423f-bca8-4da9c49a7837",
    "act": "execute_authorized_task",
-   "operation": "ran C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe (exited)",
+   "operation": "ran C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe (exited)",
    "status": "succeeded",
    "receipt": {
     "id": "rcpt-aaf89e49-34c8-499d-9a81-0c5381efc174",
     "kind": "tool_run",
-    "ref": "C:\\Users\\kswai\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe pid 117132",
+    "ref": "C:\\Users\\user\\AppData\\Local\\Temp\\humanai clean \u00c3\u00bc\\src\\.venv\\Scripts\\python.exe pid 117132",
     "exit_status": 0,
     "output_hash": "7c8c26c49ae271bc7700d59922103ef9492a0ccd6185e53b7f4d28ab2505c908",
     "recorded_at": "2026-12-04T17:51:11.203551Z"
@@ -417,7 +417,7 @@ Checked: `31310c9c-f8fd-5dd9-b6a7-6b0cdcde2a3a` is in neither the search result 
 
 ```
 > uv run humanai status
-root: C:\Users\kswai\AppData\Local\Temp\humanai clean Ã¼\home-demo2
+root: C:\Users\user\AppData\Local\Temp\humanai clean Ã¼\home-demo2
 state: on  last shutdown: -  last start: {'kind': 'explicit', 'at': 1796406656.9633234, 'neo4j_ready_seconds': 6.76}
 login startup: absent
   neo4j      pid 121280  cpu   0.0%  rss   187.0 MB  ports [7697]
@@ -429,6 +429,6 @@ daemon: pid 75456 on 127.0.0.1:53806, source 25a497aee1e59ad8, up 25.4s, paused 
   vector owner: pid 75456 (gen-0001); projection lag 1
   idle: 1.2s since last client request; idle shutdown disabled; holds: ['outbox backlog: 1 outbox events pending']
   in flight: nothing; SSE subscribers 0
-  {"status_json": {"pid": 75456, "port": 53806, "source_hash": "25a497aee1e59ad8", "source_hash_on_disk": "25a497aee1e59ad8", "started_at": 1796406657.3153336, "uptime_seconds": 25.4, "cold_start": {"kind": "explicit", "at": 1796406656.9633234, "neo4j_ready_seconds": 6.76, "graph_open_seconds": 1.27, "embedding_load_seconds": 0.29, "daemon_ready_seconds": 2.84}, "paused": false, "vector_owner_pid": 75456, "vector_generation": "gen-0001", "idle_shutdown_minutes": 0.0, "idle_seconds": 1.2, "holds": ["outbox backlog: 1 outbox events pending"], "in_flight": [], "projection_lag": 1, "last_background": {"at": 1796406680.685187, "projection": {"events": 3, "acked": 3, "failed": {}}}, "subscribers": 0, "cpu_percent": 0.0, "rss_mb": 395.5, "packet_cache_hits": 0, "latency": {"query_embedding": {"n": 2, "p50_ms": 3.02, "p95_ms": 3.08}, "dense": {"n": 3, "p50_ms": 18.67, "p95_ms": 63.25}, "lexical": {"n": 3, "p50_ms": 7.38, "p95_ms": 109.02}, "graph": {"n": 3, "p50_ms": 92.15, "p95_ms": 176.18}, "search": {"n": 3, "p50_ms": 114.07, "p95_ms": 287.22}, "context": {"n": 0}}, "self": {"identity_id": "32dc097f-93ed-4c32-9183-3dcd371ecee0", "display_name": "HumanAI", "identity_version": 1, "updated_at": "2026-12-04T17:51:22.693062+00:00", "appraisal": {"uncertainty": 0.0, "novelty": 0.0, "tension": 0.0, "load": 0.0, "valence": 0.2986760962855797}, "drives": {"understanding": 0.0, "competence": 0.0, "connection": 0.0, "autonomy": 0.39814269179164646, "coherence": 0.0995586987618599}, "focus": null, "trace_len": 3, "file": "C:\\Users\\kswai\\Ap
+  {"status_json": {"pid": 75456, "port": 53806, "source_hash": "25a497aee1e59ad8", "source_hash_on_disk": "25a497aee1e59ad8", "started_at": 1796406657.3153336, "uptime_seconds": 25.4, "cold_start": {"kind": "explicit", "at": 1796406656.9633234, "neo4j_ready_seconds": 6.76, "graph_open_seconds": 1.27, "embedding_load_seconds": 0.29, "daemon_ready_seconds": 2.84}, "paused": false, "vector_owner_pid": 75456, "vector_generation": "gen-0001", "idle_shutdown_minutes": 0.0, "idle_seconds": 1.2, "holds": ["outbox backlog: 1 outbox events pending"], "in_flight": [], "projection_lag": 1, "last_background": {"at": 1796406680.685187, "projection": {"events": 3, "acked": 3, "failed": {}}}, "subscribers": 0, "cpu_percent": 0.0, "rss_mb": 395.5, "packet_cache_hits": 0, "latency": {"query_embedding": {"n": 2, "p50_ms": 3.02, "p95_ms": 3.08}, "dense": {"n": 3, "p50_ms": 18.67, "p95_ms": 63.25}, "lexical": {"n": 3, "p50_ms": 7.38, "p95_ms": 109.02}, "graph": {"n": 3, "p50_ms": 92.15, "p95_ms": 176.18}, "search": {"n": 3, "p50_ms": 114.07, "p95_ms": 287.22}, "context": {"n": 0}}, "self": {"identity_id": "32dc097f-93ed-4c32-9183-3dcd371ecee0", "display_name": "HumanAI", "identity_version": 1, "updated_at": "2026-12-04T17:51:22.693062+00:00", "appraisal": {"uncertainty": 0.0, "novelty": 0.0, "tension": 0.0, "load": 0.0, "valence": 0.2986760962855797}, "drives": {"understanding": 0.0, "competence": 0.0, "connection": 0.0, "autonomy": 0.39814269179164646, "coherence": 0.0995586987618599}, "focus": null, "trace_len": 3, "file": "C:\\Users\\user\\Ap
 ```
 (exit 0)

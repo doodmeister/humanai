@@ -2,8 +2,9 @@
 
 An export is one namespace's canonical state: every memory version that exists as a record (superseded,
 disputed and archived ones included, so revisions stay linked), its source events (purged text stays purged),
-goals with their earlier versions, and the content-free deletion tombstones. IDs, provenance, timestamps,
-scope, revision links and deletion metadata are preserved as they are.
+goals with their earlier versions, the content-free deletion tombstones, and (format 2, WP-24) the entity aliases
+with the links an unmerge needs. IDs, provenance, timestamps, scope, revision links and deletion metadata are
+preserved as they are. A format 1 document still imports (it has no aliases).
 
 Import takes an explicitly selected document, always builds the dry-run plan first, writes nothing when the
 plan has an error, and writes through the capture door (the single door for canonical writes) into the chosen
@@ -21,11 +22,12 @@ from uuid import UUID
 from pydantic import AfterValidator, Field, ValidationError
 
 from humanai import __version__
-from humanai.contracts import (AssertionKey, Attribution, AttributionMode, Authorization, Contract, Goal,
+from humanai.contracts import (AssertionKey, Attribution, AttributionMode, Authorization, Contract, EntityAlias, Goal,
                                GoalStatus, MemoryRecord, Scope)
 
 FORMAT = "humanai-export"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+READS = (1, 2)  # format versions this build imports
 NOT_INCLUDED = [
     "operational ledger (tasks, receipts, act traces, egress audit): local operations history, not memory",
     "learning evidence (data/learning.sqlite3): procedures, patterns and chapters are exported as memories; "
@@ -72,9 +74,21 @@ class TombstoneDoc(Contract):
     from_ledger: bool = False
 
 
+class AliasLink(Contract):
+    """A record an alias changed: the state it had before (JSON, as stored) and the version the alias left it at."""
+    memory_id: UUID
+    record_version: int = Field(ge=1)
+    prior: str
+
+
+class AliasDoc(Contract):
+    alias: EntityAlias
+    links: list[AliasLink] = []
+
+
 class ExportDoc(Contract):
     format: Literal["humanai-export"]
-    format_version: Literal[1]
+    format_version: Literal[1, 2]
     exported_at: IsoTime
     source_namespace: str = Field(min_length=1)
     app_version: str
@@ -83,6 +97,7 @@ class ExportDoc(Contract):
     goals: list[Goal] = []
     goal_versions: list[Goal] = []
     tombstones: list[TombstoneDoc] = []
+    aliases: list[AliasDoc] = []  # format 2 (WP-24)
     not_included: list[str] = []
 
 
@@ -96,7 +111,7 @@ def export(store, namespace: str, now: datetime | None = None) -> dict:
                     events=[{k: v for k, v in e.items() if not k.startswith("_")} for e in d["events"]],
                     goals=d["goals"], goal_versions=d["goal_versions"],
                     tombstones=[{k: v for k, v in t.items() if k in TombstoneDoc.model_fields} for t in d["tombstones"]],
-                    not_included=NOT_INCLUDED)
+                    aliases=d["aliases"], not_included=NOT_INCLUDED)
     return doc.model_dump(mode="json")
 
 
@@ -105,9 +120,9 @@ def export(store, namespace: str, now: datetime | None = None) -> dict:
 def parse(raw: dict) -> tuple[ExportDoc | None, list[str]]:
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         return None, [f"not a {FORMAT} document (missing or wrong `format`)"]
-    if raw.get("format_version") != FORMAT_VERSION:
+    if raw.get("format_version") not in READS:
         return None, [f"format_version {raw.get('format_version')!r} is not supported (this build reads "
-                      f"{FORMAT_VERSION})"]
+                      f"{', '.join(map(str, READS))})"]
     try:
         return ExportDoc.model_validate(raw), []
     except ValidationError as e:
@@ -129,7 +144,9 @@ def remap(doc: ExportDoc, namespace: str) -> ExportDoc:
     def ns(xs):
         return [x.model_copy(update={"namespace": namespace}) for x in xs]
     return doc.model_copy(update={"memories": ns(doc.memories), "events": ns(doc.events), "goals": ns(doc.goals),
-                                  "goal_versions": ns(doc.goal_versions), "tombstones": ns(doc.tombstones)})
+                                  "goal_versions": ns(doc.goal_versions), "tombstones": ns(doc.tombstones),
+                                  "aliases": [x.model_copy(update={"alias": x.alias.model_copy(
+                                      update={"namespace": namespace})}) for x in doc.aliases]})
 
 
 def plan(doc: ExportDoc, namespace: str, allowed: list[Scope], present: dict, max_items: int) -> dict:
@@ -153,7 +170,7 @@ def plan(doc: ExportDoc, namespace: str, allowed: list[Scope], present: dict, ma
         errors += [f"{kind} {k}: duplicate id in the document" for k in dup]
     both = {str(m.id) for m in doc.memories} & {str(t.id) for t in doc.tombstones}
     errors += [f"memory {k}: both a record and a tombstone in the document" for k in sorted(both)]
-    for x in [*doc.memories, *doc.events, *doc.goals]:
+    for x in [*doc.memories, *doc.events, *doc.goals, *(a.alias for a in doc.aliases)]:
         if x.scope not in allowed:
             errors.append(f"{type(x).__name__} {x.id}: scope {x.scope.value!r} not allowed for this profile")
 
@@ -205,7 +222,8 @@ def plan(doc: ExportDoc, namespace: str, allowed: list[Scope], present: dict, ma
     shown = [it for it in items if it["action"] != "unchanged"]
     return {"namespace": namespace, "source_namespace": doc.source_namespace, "format_version": doc.format_version,
             "valid": not errors, "errors": errors, "warnings": warnings,
-            "counts": {k: dict(v) for k, v in counts.items()} | {"goal_version": {"in_document": len(doc.goal_versions)}},
+            "counts": {k: dict(v) for k, v in counts.items()} | {"goal_version": {"in_document": len(doc.goal_versions)},
+                                                                 "alias": {"in_document": len(doc.aliases)}},
             "items": shown[:max_items], "items_not_shown": max(0, len(shown) - max_items)}
 
 
@@ -223,7 +241,9 @@ def run(capture, store, raw: dict, namespace: str, allowed: list[Scope], dry_run
         return {**rep, "written": None, "detail": "dry run: nothing written" if dry_run else
                 "nothing written: the plan has errors"}
     out = capture.import_namespace(namespace, doc.memories, [e.model_dump(mode="json") for e in doc.events],
-                                   doc.goals, doc.goal_versions, [t.model_dump(mode="json") for t in doc.tombstones])
+                                   doc.goals, doc.goal_versions, [t.model_dump(mode="json") for t in doc.tombstones],
+                                   [{"alias": a.alias, "links": [x.model_dump(mode="json") for x in a.links]}
+                                    for a in doc.aliases])
     return {**rep, **out, "detail": "imported"}
 
 
@@ -309,5 +329,5 @@ def demo_bundle(now: datetime | None = None) -> dict:
     }).model_dump(mode="json")
 
 
-__all__ = ["FORMAT", "FORMAT_VERSION", "ExportDoc", "demo_bundle", "demo_id", "export", "parse", "plan", "remap",
+__all__ = ["FORMAT", "FORMAT_VERSION", "READS", "AliasDoc", "ExportDoc", "demo_bundle", "demo_id", "export", "parse", "plan", "remap",
            "referenced_ids", "run"]

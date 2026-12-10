@@ -72,6 +72,19 @@ Real stores. A scripted reasoner where extraction is involved.
 
 `Entity` nodes for `entity_refs` and entity-neighborhood expansion in retrieval (SPEC 6); merging predicates (`home_city` vs `lives_in`); nickname dictionaries; merges across namespaces or scopes; automatic merges beyond what decision 1 allows.
 
+## As built (WP-24, decided 1A 2A 3A in #64)
+
+Where the implementation differs from the design above:
+
+- **Lock:** assertion writes, merges and unmerges share one in-process lock per namespace and scope, not one per
+  canonical key. A merge group spans keys, and the daemon is the only writer.
+- **Alias writes:** the alias is created in the same transaction as the disputes it causes, through the capture door.
+  It has no outbox event of its own; the records it changes get theirs, and their caches are invalidated.
+- **History:** a record an alias changes moves to a new `record_version` in place, as disputes always have. The
+  prior state lives on its `VIA_ALIAS` link; the alias itself keeps both versions.
+- **Extraction (design 6):** no mapping in `check_key`. Capture resolves every subject through the active aliases at
+  review (`meets`) and at approval, which covers the same case.
+
 ## Claude Code pickup
 
 Claim WP-24 after #63 is decided. Contracts first, then the normal form and its migration (first failing test: `Person:Sam` vs `person:sam`), then the alias store and canonical resolution in capture, then merge and unmerge with their previews, then suggestions and extraction review, then CLI, API, doctor check and export.

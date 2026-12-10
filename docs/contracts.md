@@ -22,6 +22,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `ErrorEnvelope` | 1 |
 | `ExtractionOutput` | 2 |
 | `ExtractionCandidate` | 2 |
+| `EntityAlias` | 1 |
+| `MergePreview` | 1 |
 
 | MCP tool | Input (version) | Output (version) |
 | --- | --- | --- |
@@ -3002,6 +3004,364 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     "disposition"
   ],
   "title": "ExtractionCandidate",
+  "type": "object"
+}
+```
+
+### EntityAlias (v1)
+
+```json
+{
+  "$defs": {
+    "Scope": {
+      "enum": [
+        "user",
+        "project",
+        "session"
+      ],
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`alias` names the same subject as `canonical` within one namespace and scope (both in `norm_name` form).\nOne hop only: a canonical name is never itself an active alias. Unmerge revokes it as a new version.",
+  "properties": {
+    "alias": {
+      "minLength": 1,
+      "title": "Alias",
+      "type": "string"
+    },
+    "canonical": {
+      "minLength": 1,
+      "title": "Canonical",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Contract Version",
+      "type": "integer"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "lifecycle": {
+      "enum": [
+        "active",
+        "revoked"
+      ],
+      "title": "Lifecycle",
+      "type": "string"
+    },
+    "namespace": {
+      "minLength": 1,
+      "title": "Namespace",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "revoked_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revoked At"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "namespace",
+    "scope",
+    "alias",
+    "canonical",
+    "version",
+    "lifecycle",
+    "created_at"
+  ],
+  "title": "EntityAlias",
+  "type": "object"
+}
+```
+
+### MergePreview (v1)
+
+```json
+{
+  "$defs": {
+    "EntityAlias": {
+      "additionalProperties": false,
+      "description": "`alias` names the same subject as `canonical` within one namespace and scope (both in `norm_name` form).\nOne hop only: a canonical name is never itself an active alias. Unmerge revokes it as a new version.",
+      "properties": {
+        "alias": {
+          "minLength": 1,
+          "title": "Alias",
+          "type": "string"
+        },
+        "canonical": {
+          "minLength": 1,
+          "title": "Canonical",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Contract Version",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "lifecycle": {
+          "enum": [
+            "active",
+            "revoked"
+          ],
+          "title": "Lifecycle",
+          "type": "string"
+        },
+        "namespace": {
+          "minLength": 1,
+          "title": "Namespace",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "revoked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revoked At"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "namespace",
+        "scope",
+        "alias",
+        "canonical",
+        "version",
+        "lifecycle",
+        "created_at"
+      ],
+      "title": "EntityAlias",
+      "type": "object"
+    },
+    "MergeConflict": {
+      "additionalProperties": false,
+      "description": "Records under the two names that share a key (predicate + qualifier). For a merge, `memory_ids` are the ones\nthe merge marks disputed (empty for a same-value pair, which is left as it is).",
+      "properties": {
+        "memory_ids": {
+          "default": [],
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Memory Ids",
+          "type": "array"
+        },
+        "predicate": {
+          "minLength": 1,
+          "title": "Predicate",
+          "type": "string"
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qualifier"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "predicate",
+        "values"
+      ],
+      "title": "MergeConflict",
+      "type": "object"
+    },
+    "Scope": {
+      "enum": [
+        "user",
+        "project",
+        "session"
+      ],
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a merge or unmerge does (`applied` False: a dry run that wrote nothing) or did.",
+  "properties": {
+    "action": {
+      "enum": [
+        "merge",
+        "unmerge"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "alias": {
+      "$ref": "#/$defs/EntityAlias"
+    },
+    "applied": {
+      "title": "Applied",
+      "type": "boolean"
+    },
+    "changed_since": {
+      "default": [],
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Changed Since",
+      "type": "array"
+    },
+    "conflicts": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MergeConflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "contract_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Contract Version",
+      "type": "integer"
+    },
+    "memories": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "default": {},
+      "title": "Memories",
+      "type": "object"
+    },
+    "notes": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "replayed": {
+      "default": false,
+      "title": "Replayed",
+      "type": "boolean"
+    },
+    "restored": {
+      "default": [],
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Restored",
+      "type": "array"
+    },
+    "same": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MergeConflict"
+      },
+      "title": "Same",
+      "type": "array"
+    }
+  },
+  "required": [
+    "action",
+    "applied",
+    "alias"
+  ],
+  "title": "MergePreview",
   "type": "object"
 }
 ```

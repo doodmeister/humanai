@@ -15,7 +15,7 @@ import uuid
 from humanai.capture import CaptureService, SubmissionConflict
 from humanai.contracts import (ActStatus, AssertionKey, AttributionMode, CandidateDisposition, CandidateKind,
                                ExtractionCandidate, ExtractionOutput, IndexingStatus, ReceiptKind, RevisionKind, Scope,
-                               SourceActor, StimulusKind)
+                               SourceActor, StimulusKind, norm_name)
 from humanai.ledger import Ledger
 from humanai.settings import Settings
 
@@ -69,8 +69,7 @@ def build_prompt(note: str, source_type: str, keys: list[dict] = ()) -> str:
     return PROMPT.format(source=_SOURCE[source_type], note=note, keys=names)
 
 
-def _norm(name: str) -> str:
-    return re.sub(r"[\s\-]+", "_", name.strip().casefold())
+_norm = norm_name  # one normal form for every comparison of names (WP-24)
 
 
 def usable_keys(vocab: list[dict], max_chars: int) -> list[dict]:
@@ -268,12 +267,14 @@ class ExtractionService:
                 "candidates": cands, "dropped": pv["dropped"] if pv else []}
 
     def _with_meets(self, namespace: str, ev: dict, c: dict) -> dict:
-        """WP-23: what an undecided keyed candidate would meet if approved now (computed live, never stored)."""
+        """WP-23: what an undecided keyed candidate would meet if approved now (computed live, never stored). WP-24:
+        `possibly_same`, stored subject names that may be this one (a suggestion; only an operator merge joins them)."""
         if not c.get("assertion") or c.get("disposition") not in (CandidateDisposition.pending,
                                                                     CandidateDisposition.review_only):
             return c
-        return {**c, "meets": self.capture.meets(namespace, Scope(ev["scope"]),
-                                                 AssertionKey.model_validate(c["assertion"]))}
+        key, scope = AssertionKey.model_validate(c["assertion"]), Scope(ev["scope"])
+        return {**c, "meets": self.capture.meets(namespace, scope, key),
+                "possibly_same": self.capture.suggest(namespace, scope, key.subject)}
 
     # ---------- step 3: individual review ----------
 

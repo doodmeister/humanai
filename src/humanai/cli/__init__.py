@@ -121,6 +121,22 @@ def main(argv: list[str] | None = None) -> int:
             xr.add_argument("--as", dest="resolve", choices=["change", "correction"],
                             help="supersede the belief this candidate conflicts with (keeps its history); "
                                  "default: a conflict is marked disputed with a question")
+    en = sub.add_parser("entity", help="entity matching: merge two names for one subject (reversible; dry run unless "
+                        "--apply)")
+    ens = en.add_subparsers(dest="action", required=True)
+    for name, hlp in (("list", "merges (aliases), active and revoked"),
+                      ("suggest", "name pairs that may be one subject (never merged automatically)")):
+        x = ens.add_parser(name, help=hlp)
+        x.add_argument("--scope", choices=["user", "project", "session"])
+    em = ens.add_parser("merge", help="merge ALIAS into CANONICAL: competing values become disputed with a question")
+    em.add_argument("alias")
+    em.add_argument("canonical")
+    em.add_argument("--scope", choices=["user", "project", "session"], help="default: project (within your grants)")
+    em.add_argument("--reason")
+    em.add_argument("--apply", action="store_true", help="write it; without this, a dry run that writes nothing")
+    eu = ens.add_parser("unmerge", help="revoke a merge and restore what it changed")
+    eu.add_argument("alias_id")
+    eu.add_argument("--apply", action="store_true", help="write it; without this, a dry run that writes nothing")
     ev = sub.add_parser("eval", help="shipping-configuration regression gate and scorecard (SPEC 11.1)")
     ev.add_argument("--fail-on-gate", action="store_true", help="exit nonzero when a required category fails or did not run")
     ev.add_argument("--live", action="store_true", help="also run live-provider checks (paid; needs an authenticated provider)")
@@ -212,6 +228,16 @@ def main(argv: list[str] | None = None) -> int:
             return _client(s, layout, "GET", f"/v1/extract/{args.event_id}")
         q = f"?resolve={args.resolve}" if getattr(args, "resolve", None) else ""
         return _client(s, layout, "POST", f"/v1/extract/{args.event_id}/{args.candidate_id}/{args.action}{q}")
+    if args.cmd == "entity":
+        if args.action in ("list", "suggest"):
+            q = f"?scope={args.scope}" if args.scope else ""
+            return _client(s, layout, "GET", f"/v1/entity/{'aliases' if args.action == 'list' else 'suggest'}{q}")
+        if args.action == "merge":
+            import uuid
+            return _client(s, layout, "POST", "/v1/entity/merge", {
+                "alias": args.alias, "canonical": args.canonical, "scope": args.scope, "reason": args.reason,
+                "apply": args.apply, "idempotency_key": uuid.uuid4().hex if args.apply else None})
+        return _client(s, layout, "POST", "/v1/entity/unmerge", {"alias_id": args.alias_id, "apply": args.apply})
     if args.cmd == "pin":
         return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
                                                              "expected_version": args.version, "pinned": not args.off})

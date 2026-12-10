@@ -4,6 +4,8 @@ from .cognition import (ActResult, CognitivePlan, CognitiveProposal, CriticRepor
                         ProviderEvent, Reflection, Stimulus)
 from .core import *  # noqa: F403
 from .core import ClientProfile, Contract, ErrorEnvelope, Goal, MemoryRecord
+from .entity import *  # noqa: F403
+from .entity import EntityAlias, MergePreview
 from .extraction import *  # noqa: F403
 from .extraction import ExtractionCandidate, ExtractionOutput
 from .mcp import *  # noqa: F403
@@ -13,6 +15,7 @@ from .mcp import MCP_TOOLS
 CONTRACTS: tuple[type[Contract], ...] = (
     MemoryRecord, Goal, Stimulus, CognitiveProposal, CognitivePlan, ActResult, CriticReport,
     Reflection, PendingRequest, ProviderEvent, ClientProfile, ErrorEnvelope, ExtractionOutput, ExtractionCandidate,
+    EntityAlias, MergePreview,
 )
 
 

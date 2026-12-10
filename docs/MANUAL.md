@@ -451,6 +451,33 @@ subjects, and an unresolved contradiction. "Latest always wins" is not the rule.
 cannot overwrite something you asserted. An unresolved conflict is marked `disputed` and shows up in the
 `conflicts` of `context_get`.
 
+**Two names for one subject.** Subject and predicate names compare in one normal form: case, spaces and hyphens
+do not matter, so `Person:Sam` and `person:sam` are one subject. Nothing else is matched automatically: "Sam" and
+"Sam Lee" stay two subjects until you merge them (decisions.md #64).
+
+```powershell
+uv run humanai entity suggest [--scope project]                   # pairs where one name's words begin the other's
+uv run humanai entity merge "person:sam" "person:sam lee"         # dry run: writes nothing
+uv run humanai entity merge "person:sam" "person:sam lee" --apply [--reason "..."]
+uv run humanai entity list                                        # aliases, active and revoked
+uv run humanai entity unmerge <alias-id> [--apply]                # dry run unless --apply
+```
+
+- A merge is an **alias**: `person:sam` now names the same subject as `person:sam_lee` in that namespace and scope.
+  Memories keep the subject text they were recorded with. Belief revision, `current` values and extraction review
+  treat every name of the group as one subject.
+- Applying shows and does what a new conflicting write would: a different value under the two names becomes
+  `disputed` with a question, unless the other side is from a weaker source (an inference never disputes something
+  you asserted). The same value under both names is left as it is. A merge never supersedes; settle a dispute with
+  a correction.
+- One hop only: merging into a name that is itself an alias merges into its canonical name; a name that already
+  has names merged into it cannot become an alias; `user` (you) can be merged into, never merged away.
+- **Unmerge** revokes the alias (a new version of it) and returns each record it changed, including later
+  supersessions across the two names, to its state from before the alias. A record changed by something else since
+  is listed under `changed_since` and left for you.
+- Suggestions are never merged for you and never compare spellings ("Jon" / "John"). Only the operator profile can
+  merge (there is no MCP tool), and no name is sent to a model.
+
 ### 6.7 Corrections and deletions
 
 - **Correct** with `memory_correct`. It creates a new record that supersedes the old one and keeps the history.
@@ -695,6 +722,8 @@ uv run humanai extract reject <event-id> <candidate-id>
   - `conflicts`: a plain accept marks both sides `disputed` and asks which one is current. `--as change` (the
     world changed) or `--as correction` (the old value was wrong) replaces the old belief and keeps its history.
     You decide this, never the model.
+  - `possibly_same`: stored subject names that may be this candidate's subject. Merge them
+    ([§6.6](#66-lifecycle-and-belief-revision)) if they are, and the key then meets their memories.
 - To help keys reuse your names, the request to the model lists up to `[extraction] key_vocabulary_max` (200)
   existing key **names**, such as `user / lives_in`. It never includes their values or any memory text. The egress
   log records which memories were named.
@@ -1001,7 +1030,8 @@ uv run humanai demo --dry-run                       # what the synthetic demo wo
 uv run humanai demo                                 # imports into namespace "demo"
 ```
 
-The export is versioned JSON with ids, provenance, timestamps, scope, revisions and tombstones. Imports go through
+The export is versioned JSON (format 2) with ids, provenance, timestamps, scope, revisions, tombstones and entity
+merges with what an unmerge needs. Format 1 exports still import. Imports go through
 the same capture door as every other write. A new install starts empty, and demo data is only ever written when you
 ask for it.
 
@@ -1039,6 +1069,7 @@ the daemon after editing.
 | `[ui]` | `port` (0), `list_limit` (30) |
 | `[importexport]` | `demo_namespace` (`demo`) |
 | `[extraction]` | `max_input_chars` (12,000), `max_candidates` (20), `key_vocabulary_max` (200) |
+| `[entity]` | `suggest_subjects_max` (500): recent subject names compared for suggestions |
 
 Do not change `[neo4j]` URLs, versions or checksums, or `[embedding.models.*]` pins, unless you are deliberately
 upgrading them. Then re-run `install`, `provision`, `reindex` and the test suites.
@@ -1183,7 +1214,8 @@ From [`docs/status.md`](status.md) and [`docs/audit.md`](audit.md):
   100k. The diagnosis is in `docs/perf.md`. It is not fixed yet.
 - **The live gate** (`eval --fail-on-gate --live`) has not been run on the reference install, because it needs an
   enabled provider. The live tests did pass in their own packets.
-- **Entity merging** is not built. Subjects match on exact keys.
+- **Entity matching** merges only what you merge, with word-prefix suggestions; there are no nickname or spelling
+  matches, no merges across namespaces or scopes, and no entity-neighborhood retrieval.
 - **Extraction** is explicit only (`extract submit`). Chat and tool events are not mined automatically.
 - **External Neo4j reuse** is implemented but not exercised.
 - **Codex as the background reasoner** may exceed the 8,000-token background cycle cap.

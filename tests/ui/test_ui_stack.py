@@ -91,7 +91,7 @@ def test_demo_dry_run_writes_nothing_then_import_preserves_everything_and_repeat
     code, out = cli(root, "demo")  # repeat: idempotent
     assert code == 0, out
     again = report(out)[-1]
-    assert again["written"] == {"memory": [], "event": [], "goal": [], "goal_version": []}
+    assert again["written"] == {"memory": [], "event": [], "goal": [], "goal_version": [], "alias": []}
     assert again["counts"]["memory"] == {"unchanged": 5} and again["counts"]["tombstone"] == {"unchanged": 1}
     assert canon(export(root, "demo")) == canon(got)
 
@@ -123,7 +123,7 @@ def test_real_capture_history_exports_and_reimports_idempotently_and_conflicts_e
 
     f = tmp_path / "export ü.json"
     code, out = cli(root, "export", str(f))
-    assert code == 0 and "format humanai-export v1" in out, out
+    assert code == 0 and "format humanai-export v2" in out, out
     doc = json.loads(f.read_text(encoding="utf-8"))
     by = {m["id"]: m for m in doc["memories"]}
     assert by[first]["lifecycle"] == "superseded" and by[first]["revision"]["superseded_by"] == fixed
@@ -141,7 +141,7 @@ def test_real_capture_history_exports_and_reimports_idempotently_and_conflicts_e
     code, out = cli(root, "import", str(f))  # back into its own namespace: nothing changes
     assert code == 0, out
     rep = report(out)[-1]
-    assert rep["written"] == {"memory": [], "event": [], "goal": [], "goal_version": []}
+    assert rep["written"] == {"memory": [], "event": [], "goal": [], "goal_version": [], "alias": []}
     assert set(rep["counts"]["memory"]) == {"unchanged"} and canon(export(root, rep["namespace"]))["memories"] == doc["memories"]
 
     bogus = tmp_path / "bogus.json"

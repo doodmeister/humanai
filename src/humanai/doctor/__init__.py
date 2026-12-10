@@ -271,6 +271,38 @@ def _live_memory(ctx: Ctx) -> Result:
     return PASS, "remember (indexed) -> replay -> paraphrase retrieval -> stale correction refused -> delete purged"
 
 
+@check("entity merge preview", live=True)
+def _live_entity(ctx: Ctx) -> Result:
+    """WP-24 through the daemon, no egress: two names holding competing values -> the merge dry run shows the conflict
+    and the pair is suggested, and nothing is written (no alias, both memories still active). Probe memories are
+    deleted; a dry run leaves no alias behind."""
+    ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
+    made: list[str] = []
+    ctx.cleanup(lambda: [_err(lambda i=i: _api(ctx, "POST", "/v1/memory/delete", {"memory_id": i})) for i in made])
+    for subject, value in (("doctor:entity", "alpha"), ("doctor:entity probe", "beta")):
+        ev = {"content": f"doctor entity probe: {subject} is {value}", "occurred_at": "2026-01-01T00:00:00Z",
+              "source_actor": "system", "scope": "session",
+              "assertion": {"subject": subject, "predicate": "entity_probe", "value": value}}
+        made += _api(ctx, "POST", "/v1/tools/experience_record", {"event": ev, "idempotency_key": f"doctor-{subject}"})[
+            "memory_ids"]
+    if len(made) != 2:
+        return FAIL, f"probe memories not recorded: {made}"
+    pv = _api(ctx, "POST", "/v1/entity/merge", {"alias": "doctor:entity", "canonical": "doctor:entity probe",
+                                                "scope": "session"})
+    [c] = pv["conflicts"] or [None]
+    if pv["applied"] or c is None or sorted(c["memory_ids"]) != sorted(made) or c["values"] != ["alpha", "beta"]:
+        return FAIL, f"merge dry run did not show the competing values: {pv}"
+    sug = _api(ctx, "GET", "/v1/entity/suggest?scope=session")["suggestions"]
+    if not any({x["name"], x["possibly_same_as"]} == {"doctor:entity", "doctor:entity_probe"} for x in sug):
+        return FAIL, f"the word-prefix pair was not suggested: {sug}"
+    if any(a["alias"] == "doctor:entity" for a in _api(ctx, "GET", "/v1/entity/aliases?scope=session")["aliases"]):
+        return FAIL, "a dry run wrote an alias"
+    got = _api(ctx, "POST", "/v1/tools/memory_get", {"ids": made})["records"]
+    if sorted(r["lifecycle"] for r in got) != ["active", "active"]:
+        return FAIL, f"a dry run changed the memories: {[r['lifecycle'] for r in got]}"
+    return PASS, "merge dry run shows the conflict, the pair is suggested, nothing written"
+
+
 @check("import/export", live=True)
 def _live_importexport(ctx: Ctx) -> Result:
     """WP-18 through the daemon: remember, correct, delete in the probe namespace -> versioned export keeps the

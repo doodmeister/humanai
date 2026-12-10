@@ -1,15 +1,29 @@
 """Ordered, idempotent schema migrations for the canonical Neo4j graph (SPEC 4).
 
 Each migration runs once and is recorded as a `:SchemaMigration` node; every statement also uses
-`IF NOT EXISTS`/`MERGE`, so a crash mid-migration is safe to re-run.
+`IF NOT EXISTS`/`MERGE`, so a crash mid-migration is safe to re-run. A step may also be a function of the session
+(a data backfill); it must be safe to re-run the same way.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
-from neo4j import Driver
+from neo4j import Driver, Session
 
-MIGRATIONS: list[tuple[int, str, list[str]]] = [
+from humanai.contracts import norm_name
+
+BACKFILL_BATCH = 1000  # memory nodes per backfill transaction
+
+
+def _backfill_names(s: Session) -> None:
+    """WP-24: normal-form subject/predicate on memories written before migration 4 (only those still lacking it)."""
+    while rows := s.run("MATCH (m:Memory) WHERE m.a_predicate IS NOT NULL AND m.a_predicate_norm IS NULL "
+                        "RETURN m.id AS id, m.a_subject AS s, m.a_predicate AS p LIMIT $n", n=BACKFILL_BATCH).data():
+        s.run("UNWIND $rows AS r MATCH (m:Memory {id: r.id}) SET m.a_subject_norm = r.s, m.a_predicate_norm = r.p",
+              rows=[{"id": r["id"], "s": norm_name(r["s"]), "p": norm_name(r["p"])} for r in rows]).consume()
+
+MIGRATIONS: list[tuple[int, str, list[str | Callable[[Session], None]]]] = [
     (1, "core constraints, indexes and outbox counter", [
         "CREATE CONSTRAINT memory_id IF NOT EXISTS FOR (n:Memory) REQUIRE n.id IS UNIQUE",
         "CREATE CONSTRAINT goal_id IF NOT EXISTS FOR (n:Goal) REQUIRE n.id IS UNIQUE",
@@ -36,12 +50,20 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
         "OPTIONS {indexConfig: {`fulltext.analyzer`: 'english'}}",
         "CREATE INDEX goal_ns_scope IF NOT EXISTS FOR (n:Goal) ON (n.namespace, n.scope)",
     ]),
+    (4, "name normal forms and entity aliases (WP-24)", [
+        "CREATE INDEX memory_predicate_norm IF NOT EXISTS FOR (n:Memory) ON (n.namespace, n.a_predicate_norm)",
+        "CREATE INDEX memory_subject_norm IF NOT EXISTS FOR (n:Memory) ON (n.namespace, n.a_subject_norm)",
+        "CREATE CONSTRAINT entity_alias_id IF NOT EXISTS FOR (n:EntityAlias) REQUIRE n.id IS UNIQUE",
+        "CREATE INDEX entity_alias_lookup IF NOT EXISTS FOR (n:EntityAlias) ON (n.namespace, n.scope, n.lifecycle)",
+        _backfill_names,
+    ]),
 ]
 LATEST = MIGRATIONS[-1][0]
 _NAME = re.compile(r"^CREATE (CONSTRAINT|INDEX|FULLTEXT INDEX) (\w+) ")
 EXPECTED_CONSTRAINTS = {"schema_migration_version"} | {
-    m[2] for _, _, qs in MIGRATIONS for q in qs if (m := _NAME.match(q)) and m[1] == "CONSTRAINT"}
-EXPECTED_INDEXES = {m[2] for _, _, qs in MIGRATIONS for q in qs if (m := _NAME.match(q)) and m[1] != "CONSTRAINT"}
+    m[2] for _, _, qs in MIGRATIONS for q in qs if isinstance(q, str) and (m := _NAME.match(q)) and m[1] == "CONSTRAINT"}
+EXPECTED_INDEXES = {m[2] for _, _, qs in MIGRATIONS for q in qs
+                    if isinstance(q, str) and (m := _NAME.match(q)) and m[1] != "CONSTRAINT"}
 
 
 def migrate(driver: Driver, database: str) -> list[int]:
@@ -55,7 +77,7 @@ def migrate(driver: Driver, database: str) -> list[int]:
             if version in done:
                 continue
             for q in statements:
-                s.run(q).consume()
+                q(s) if callable(q) else s.run(q).consume()
             s.run("MERGE (n:SchemaMigration {version: $v}) ON CREATE SET n.description = $d, n.applied_at = datetime()",
                   v=version, d=description).consume()
             applied.append(version)

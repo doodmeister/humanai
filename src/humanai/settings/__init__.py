@@ -328,6 +328,10 @@ class ExtractionS(_S):
     key_name_max_chars: int
 
 
+class EntityS(_S):
+    suggest_subjects_max: int
+
+
 class UiS(_S):
     host: str
     port: int
@@ -370,6 +374,7 @@ class Settings(_S):
     ui: UiS
     extraction: ExtractionS
     importexport: ImportExportS
+    entity: EntityS
 
 
 def _merge(base: dict, over: dict) -> dict:

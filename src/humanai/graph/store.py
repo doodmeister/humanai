@@ -19,7 +19,8 @@ from typing import Any
 from neo4j import Driver, GraphDatabase, ManagedTransaction
 from neo4j.exceptions import ConstraintError, ServiceUnavailable, SessionExpired
 
-from humanai.contracts import Access, Goal, Lifecycle, MemoryKind, MemoryRecord, Scope
+from humanai.contracts import (Access, EntityAlias, Goal, Lifecycle, MemoryKind, MemoryRecord, Revision, Scope,
+                               norm_name)
 from humanai.lifecycle import neo4j as neo4j_proc
 from humanai.lifecycle import secrets
 from humanai.settings import Layout, Settings
@@ -115,8 +116,25 @@ def _memory_props(r: MemoryRecord) -> dict[str, Any]:
             "a_subject": r.assertion.subject if r.assertion else None,
             "a_predicate": r.assertion.predicate if r.assertion else None,
             "a_qualifier": r.assertion.qualifier if r.assertion else None,
+            "a_subject_norm": norm_name(r.assertion.subject) if r.assertion else None,  # WP-24: compared by these
+            "a_predicate_norm": norm_name(r.assertion.predicate) if r.assertion else None,
             "pinned": r.retention.protected,
             "doc": r.model_dump_json()}
+
+
+_OPEN = [Lifecycle.active.value, Lifecycle.disputed.value, Lifecycle.candidate.value]
+
+
+def _alias_props(a: EntityAlias) -> dict[str, Any]:
+    return {"id": str(a.id), "namespace": a.namespace, "scope": a.scope.value, "alias": a.alias,
+            "canonical": a.canonical, "version": a.version, "lifecycle": a.lifecycle,
+            "created_at": a.created_at.isoformat(), "doc": a.model_dump_json()}
+
+
+def _prior(r: MemoryRecord) -> dict[str, Any]:
+    """WP-24: the part of a record an alias may change, as it was before; unmerge puts it back."""
+    return {"lifecycle": r.lifecycle.value, "revision": r.revision.model_dump(mode="json"),
+            "valid_to": r.valid_to.isoformat() if r.valid_to else None}
 
 
 def _in_window(var: str) -> str:
@@ -284,21 +302,30 @@ class GraphStore:
 
     def commit_memories(self, namespace: str, creates: list[MemoryRecord],
                         updates: list[tuple[MemoryRecord, int]], idempotency_key: str | None = None,
-                        source_sha256: str | None = None) -> WriteResult:
+                        source_sha256: str | None = None, alias: EntityAlias | None = None,
+                        via: Collection[tuple[str, Collection[str], dict | None]] = ()) -> WriteResult:
         """Create and update several records in ONE transaction (supersession, disputes).
 
         `updates` are (record, expected_version); each becomes expected_version + 1 or the whole
         transaction fails with VersionConflict. Primary result: first create, else first update.
         `source_sha256` guards each create as in `create_memory` (WP-23: an approved candidate that disputes or
         supersedes a belief).
+        WP-24: `alias` is created first in the same transaction (a merge; then it is the primary result). `via` lists
+        (memory id, alias ids, prior state) for records whose change crosses two merged names: each gets a VIA_ALIAS
+        link holding its state from before the first such change (an update's is read here when `prior` is None)
+        and the version it has now, so an unmerge can restore it.
         """
         creates = [_valid(r) for r in creates]
         updates = [(_valid(r), v) for r, v in updates]
         if any(r.namespace != namespace for r in creates + [u for u, _ in updates]):
             raise InvalidWrite("all records must be in the transaction's namespace")
 
+        via_ids = {str(m) for m, _, _ in via}
+
         def op(tx):
-            out = []
+            out, priors = [], {}
+            if alias is not None:
+                self._create_alias(tx, alias)
             for rec, expected in updates:
                 rid = str(rec.id)
                 if self._tombstoned(tx, rid):
@@ -306,6 +333,8 @@ class GraphStore:
                 cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
                 if cur["v"] != expected:
                     raise VersionConflict(rid, cur["v"])
+                if rid in via_ids:
+                    priors[rid] = _prior(self._doc(tx, rid))
                 new = rec.model_copy(update={"record_version": cur["v"] + 1})
                 tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=rid, p=_memory_props(new)).consume()
                 out.append(("memory", rid, new.record_version, "upsert", new))
@@ -327,16 +356,126 @@ class GraphStore:
             corrected = [str(r.id) for r, _ in updates
                          if r.lifecycle == Lifecycle.superseded and r.revision.kind == "correction"]
             stale = self._mark_stale(tx, namespace, corrected, "corrected", {o[1] for o in out}) if corrected else []
-            return [o[:4] for o in out] + stale
+            for mid, alias_ids, prior in via:
+                self._link_via(tx, str(mid), alias_ids, prior if prior is not None else priors[str(mid)])
+            head = [("entity_alias", str(alias.id), alias.version, None)] if alias is not None else []
+            return head + [o[:4] for o in out] + stale
         return self._write(namespace, idempotency_key, op)
 
-    def find_by_key(self, namespace: str, scope: Scope, subject: str | None, predicate: str) -> list[MemoryRecord]:
-        """Records sharing an assertion predicate (and subject, unless None) in one namespace/scope, any lifecycle."""
+    @staticmethod
+    def _doc(tx: ManagedTransaction, rid: str) -> MemoryRecord:
+        return MemoryRecord.model_validate_json(tx.run("MATCH (m:Memory {id: $id}) RETURN m.doc AS d", id=rid).single()["d"])
+
+    @staticmethod
+    def _create_alias(tx: ManagedTransaction, a: EntityAlias) -> None:
+        """One hop, one active alias per name (the capture service checks first; this holds under any caller)."""
+        a = _valid(a)
+        if tx.run("MATCH (x:EntityAlias {namespace: $ns, scope: $sc, lifecycle: 'active'}) "
+                  "WHERE x.alias IN [$a, $c] OR x.canonical = $a RETURN x.id LIMIT 1",
+                  ns=a.namespace, sc=a.scope.value, a=a.alias, c=a.canonical).single():
+            raise InvalidWrite(f"{a.alias!r} or {a.canonical!r} is already in an active merge that this one would chain")
+        tx.run("CREATE (x:EntityAlias) SET x = $p", p=_alias_props(a)).consume()
+
+    @staticmethod
+    def _link_via(tx: ManagedTransaction, mid: str, alias_ids: Collection[str], prior: dict) -> None:
+        tx.run("MATCH (m:Memory {id: $m}) UNWIND $aids AS aid MATCH (a:EntityAlias {id: aid, namespace: m.namespace}) "
+               "MERGE (m)-[v:VIA_ALIAS]->(a) ON CREATE SET v.prior = $prior SET v.record_version = m.record_version",
+               m=mid, aids=_ids(alias_ids), prior=json.dumps(prior)).consume()
+
+    # ---------- entity aliases (WP-24) ----------
+
+    def aliases(self, namespace: str, scope: Scope | None = None, active_only: bool = True) -> list[EntityAlias]:
         rows = self._tx(lambda tx: tx.run(
-            "MATCH (m:Memory {namespace: $ns, scope: $sc, a_predicate: $p}) WHERE $s IS NULL OR m.a_subject = $s "
-            "RETURN m.doc AS doc",
-            ns=namespace, sc=Scope(scope).value, s=subject, p=predicate).data(), write=False)
+            "MATCH (a:EntityAlias {namespace: $ns}) WHERE ($sc IS NULL OR a.scope = $sc) "
+            "AND (NOT $active OR a.lifecycle = 'active') RETURN a.doc AS d ORDER BY a.created_at, a.id",
+            ns=namespace, sc=Scope(scope).value if scope else None, active=active_only).data(), write=False)
+        return [EntityAlias.model_validate_json(r["d"]) for r in rows]
+
+    def get_alias(self, namespace: str, alias_id: str) -> EntityAlias | None:
+        r = self._tx(lambda tx: tx.run("MATCH (a:EntityAlias {id: $id, namespace: $ns}) RETURN a.doc AS d",
+                                       id=str(alias_id), ns=namespace).single(), write=False)
+        return EntityAlias.model_validate_json(r["d"]) if r else None
+
+    def alias_links(self, namespace: str, alias_id: str) -> list[dict]:
+        """Records an alias changed: their current version and the version the alias left them at."""
+        return self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns})-[v:VIA_ALIAS]->(:EntityAlias {id: $id}) "
+            "RETURN m.id AS memory_id, m.record_version AS current, v.record_version AS linked ORDER BY m.id",
+            ns=namespace, id=str(alias_id)).data(), write=False)
+
+    def revoke_alias(self, namespace: str, alias_id: str,
+                     idempotency_key: str | None = None) -> tuple[WriteResult, list[str], list[str]]:
+        """WP-24 unmerge in ONE transaction: the alias becomes `revoked` (a new version), and each record linked to it
+        that is still at the linked version gets a new version with its state from before the alias. A record changed
+        since is returned in `changed` and left alone (history keeps every step). Returns (result, restored, changed);
+        a replayed key returns empty lists."""
+        restored: list[str] = []
+        changed: list[str] = []
+
+        def op(tx):
+            restored.clear()
+            changed.clear()
+            row = tx.run("MATCH (a:EntityAlias {id: $id, namespace: $ns}) SET a._lock = true RETURN a.doc AS d",
+                         id=str(alias_id), ns=namespace).single()
+            if row is None:
+                raise NotFound(str(alias_id))
+            a = EntityAlias.model_validate_json(row["d"])
+            if a.lifecycle != "active":
+                raise InvalidWrite(f"alias {alias_id} is already revoked")
+            out, recs = [], []
+            for r in tx.run("MATCH (m:Memory {namespace: $ns})-[v:VIA_ALIAS]->(:EntityAlias {id: $id}) "
+                            "RETURN m.id AS id, v.record_version AS linked, v.prior AS prior ORDER BY m.id",
+                            ns=namespace, id=str(alias_id)).data():
+                cur = self._lock_version(tx, "Memory", "record_version", r["id"], namespace)
+                if cur["v"] != r["linked"]:
+                    changed.append(r["id"])
+                    continue
+                p = json.loads(r["prior"])
+                new = _valid(self._doc(tx, r["id"]).model_copy(update={
+                    "lifecycle": Lifecycle(p["lifecycle"]), "revision": Revision.model_validate(p["revision"]),
+                    "valid_to": datetime.fromisoformat(p["valid_to"]) if p["valid_to"] else None,
+                    "record_version": cur["v"] + 1}))
+                tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=r["id"], p=_memory_props(new)).consume()
+                recs.append(new)
+                out.append(("memory", r["id"], new.record_version, "upsert"))
+                restored.append(r["id"])
+            for rec in recs:
+                self._link_memory(tx, rec)
+            rev = _valid(a.model_copy(update={"lifecycle": "revoked", "version": a.version + 1,
+                                              "revoked_at": datetime.now(timezone.utc)}))
+            tx.run("MATCH (x:EntityAlias {id: $id}) SET x += $p", id=str(alias_id), p=_alias_props(rev)).consume()
+            return [("entity_alias", str(alias_id), rev.version, None), *out]
+        w = self._write(namespace, idempotency_key, op)
+        return w, list(restored), list(changed)
+
+    def find_by_key(self, namespace: str, scope: Scope, subject: str | Collection[str] | None,
+                    predicate: str) -> list[MemoryRecord]:
+        """Records sharing an assertion predicate (and subject, unless None) in one namespace/scope, any lifecycle.
+        Names compare in `norm_name` form (WP-24); `subject` may be several names (a merge group)."""
+        names = None if subject is None else [norm_name(x) for x in ([subject] if isinstance(subject, str) else subject)]
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns, scope: $sc, a_predicate_norm: $p}) "
+            "WHERE $s IS NULL OR m.a_subject_norm IN $s RETURN m.doc AS doc",
+            ns=namespace, sc=Scope(scope).value, s=names, p=norm_name(predicate)).data(), write=False)
         return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
+    def subject_records(self, namespace: str, scope: Scope, names: Collection[str]) -> list[MemoryRecord]:
+        """WP-24: open direct assertions whose subject is one of `names` (normal form), any predicate."""
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns, scope: $sc}) WHERE m.a_subject_norm IN $names "
+            "AND m.attribution_mode = 'direct' AND m.lifecycle IN $open RETURN m.doc AS doc ORDER BY m.recorded_time, m.id",
+            ns=namespace, sc=Scope(scope).value, names=[norm_name(x) for x in names], open=_OPEN).data(), write=False)
+        return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
+    def subject_names(self, namespace: str, scope: Scope, limit: int) -> list[dict]:
+        """WP-24 suggestions: distinct normal-form subjects of open direct assertions with their counts, most recently
+        recorded first."""
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns, scope: $sc}) WHERE m.a_subject_norm IS NOT NULL "
+            "AND m.attribution_mode = 'direct' AND m.lifecycle IN $open "
+            "WITH m.a_subject_norm AS name, count(m) AS n, max(m.recorded_time) AS t RETURN name, n ORDER BY t DESC LIMIT $lim",
+            ns=namespace, sc=Scope(scope).value, open=_OPEN, lim=limit).data(), write=False)
+        return [dict(r) for r in rows]
 
     def key_vocabulary(self, namespace: str, scope: Scope, limit: int) -> list[dict]:
         """WP-23: distinct (subject, predicate) names of open, direct assertions in one namespace/scope, most recently
@@ -790,7 +929,8 @@ class GraphStore:
 
     def namespace_dump(self, namespace: str) -> dict[str, list]:
         """Everything canonical in one namespace (export): memories in every lifecycle, source events (purged text
-        stays purged), goals with their earlier versions, and the content-free tombstones."""
+        stays purged), goals with their earlier versions, the content-free tombstones, and the entity aliases with
+        their VIA_ALIAS links (WP-24)."""
         def work(tx):
             def q(cypher: str) -> list[dict]:
                 return tx.run(cypher, ns=namespace).data()
@@ -804,7 +944,12 @@ class GraphStore:
                 "goal_versions": [Goal.model_validate_json(r["d"]) for r in q(
                     "MATCH (v:GoalVersion {namespace: $ns}) RETURN v.doc AS d ORDER BY v.goal_id, v.version")],
                 "tombstones": [dict(r["p"]) for r in q(
-                    "MATCH (t:Tombstone {namespace: $ns}) RETURN properties(t) AS p ORDER BY t.id")]}
+                    "MATCH (t:Tombstone {namespace: $ns}) RETURN properties(t) AS p ORDER BY t.id")],
+                "aliases": [{"alias": EntityAlias.model_validate_json(r["d"]), "links": r["links"]} for r in q(
+                    "MATCH (a:EntityAlias {namespace: $ns}) OPTIONAL MATCH (m:Memory)-[v:VIA_ALIAS]->(a) "
+                    "WITH a, collect(CASE WHEN m IS NULL THEN null ELSE {memory_id: m.id, "
+                    "record_version: v.record_version, prior: v.prior} END) AS links "
+                    "RETURN a.doc AS d, links ORDER BY a.created_at, a.id")]}
         return self._tx(work, write=False)
 
     def presence(self, memory_ids: Collection[str], event_ids: Collection[str],
@@ -828,10 +973,12 @@ class GraphStore:
         return self._tx(work, write=False)
 
     def import_records(self, namespace: str, memories: list[MemoryRecord], events: list[dict], goals: list[Goal],
-                       goal_versions: list[Goal]) -> dict[str, list[str]]:
+                       goal_versions: list[Goal], aliases: list[dict] = ()) -> dict[str, list[str]]:
         """Import (WP-18) in ONE transaction; ids and versions are kept. Absent -> created; an older local version ->
         replaced by the imported one; an equal or newer local version -> untouched. A tombstoned id is never written
         (deletion wins) and an id that lives in another namespace fails the whole import. Returns the written ids.
+        `aliases` (WP-24): {alias: EntityAlias, links: [{memory_id, record_version, prior}]}; absent -> created (one-hop
+        rules checked), older local version -> replaced; links are added for memories present in the namespace.
         ponytail: one transaction per import; batch with a relink pass if imports outgrow ~50k records."""
         memories = [_valid(m) for m in memories]
         goals = [_valid(g) for g in goals]
@@ -900,8 +1047,28 @@ class GraphStore:
                           "REMOVE v._new RETURN fresh", id=str(v.id), ns=namespace, v=v.version,
                           d=v.model_dump_json()).single()["fresh"]:
                     hist.append(f"{v.id}@{v.version}")
+            als = []
+            for x in aliases:
+                a, aid = _valid(x["alias"]), str(x["alias"].id)
+                if a.namespace != namespace:
+                    raise InvalidWrite("all imported aliases must be in the import's namespace")
+                cur = where(tx, "EntityAlias", "version", aid)
+                if cur is None:
+                    if a.lifecycle == "active":
+                        self._create_alias(tx, a)
+                    else:
+                        tx.run("CREATE (x:EntityAlias) SET x = $p", p=_alias_props(a)).consume()
+                elif cur[1] < a.version:
+                    tx.run("MATCH (x:EntityAlias {id: $id}) SET x += $p", id=aid, p=_alias_props(a)).consume()
+                else:
+                    continue
+                tx.run("MATCH (a:EntityAlias {id: $id}) UNWIND $links AS l MATCH (m:Memory {id: l.memory_id, "
+                       "namespace: a.namespace}) MERGE (m)-[v:VIA_ALIAS]->(a) "
+                       "SET v.prior = l.prior, v.record_version = l.record_version", id=aid, links=x["links"]).consume()
+                als.append(aid)
+                out.append(("entity_alias", aid, a.version, None))
             written.update(memory=[str(m.id) for m in mems], event=evs, goal=[str(g.id) for g in gls],
-                           goal_version=hist)
+                           goal_version=hist, alias=als)
             return [("import", namespace, len(out), None), *out]
         self._write(namespace, None, op)
         return written

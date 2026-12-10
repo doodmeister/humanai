@@ -320,3 +320,6 @@ max_output_tokens = 1536                  # output cap requested for one extract
 max_candidates = 20                       # most candidates kept from one note; the rest are dropped with a reason
 key_vocabulary_max = 200                  # WP-23 (decisions.md #60): most existing subject/predicate names (never values) sent so keys reuse them
 key_name_max_chars = 64                   # a stored subject or predicate name longer than this is not sent (nor kept from the model)
+
+[entity]                                  # WP-24 (SPEC 5, decisions.md #64): entity matching for assertion keys
+suggest_subjects_max = 500                # most recent subject names compared for "possibly the same" suggestions (pairs: n^2)

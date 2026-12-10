@@ -5,6 +5,7 @@ that Literal, regenerating `docs/contracts.md` and listing affected packets in H
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -143,6 +144,13 @@ class AssertionKey(Contract):
     value: NonEmpty
     negated: bool = False
     qualifier: str | None = None  # narrower situation, e.g. "tutorials"; a qualified value overrides, not erases
+
+
+def norm_name(name: str) -> str:
+    """The one normal form assertion subjects and predicates are compared by (WP-24, decisions.md #64 1A): trimmed,
+    case-folded, runs of spaces and hyphens as `_`. `Person:Sam` and `person:sam` are one subject; nothing else is
+    matched without an operator merge."""
+    return re.sub(r"[\s\-]+", "_", name.strip().casefold())
 
 
 class Indexing(Contract):

@@ -87,7 +87,17 @@ SAMPLES = {
     c.ExtractionCandidate: lambda: c.ExtractionCandidate(
         id=uuid4(), event_id=uuid4(), n=1, kind="fact", statement="The user masters in REAPER.", quote="I master in REAPER.",
         attribution={"mode": "direct"}, span=(0, 19), disposition="pending"),
+    c.EntityAlias: lambda: alias(),
+    c.MergePreview: lambda: c.MergePreview(
+        action="merge", applied=False, alias=alias(), memories={"person:sam": 1, "person:sam_lee": 1},
+        conflicts=[{"predicate": "lives_in", "values": ["Austin", "Denver"], "memory_ids": [uuid4(), uuid4()],
+                    "question": "For person:sam_lee lives_in: is it 'Austin' or 'Denver'?"}]),
 }
+
+
+def alias():
+    return c.EntityAlias(id=uuid4(), namespace="ns", scope="project", alias="person:sam", canonical="person:sam_lee",
+                         version=1, lifecycle="active", created_at=datetime.now(timezone.utc))
 
 
 @pytest.mark.parametrize("model", c.CONTRACTS, ids=lambda m: m.__name__)

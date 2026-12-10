@@ -20,8 +20,9 @@ from pathlib import Path
 
 from pydantic import Field
 
-from humanai.contracts import (AssertionKey, Attribution, AttributionMode, Contract, EpistemicStatus, IndexingStatus,
-                               Lifecycle, MemoryKind, MemoryRecord, RevisionKind, Scope, SourceActor, UtcDatetime)
+from humanai.contracts import (AssertionKey, Attribution, AttributionMode, Contract, EntityAlias, EpistemicStatus,
+                               IndexingStatus, Lifecycle, MemoryKind, MemoryRecord, MergeConflict, MergePreview,
+                               RevisionKind, Scope, SourceActor, UtcDatetime, norm_name)
 from humanai.graph import GraphStore, Resurrection, VersionConflict
 from humanai.settings import Settings
 
@@ -51,6 +52,10 @@ class Statement(Contract):
     evidence: str | None = None
     valid_from: UtcDatetime | None = None
     sources: list[str] = []  # memory ids this record is derived from (WP-15): a corrected/deleted source makes it stale
+
+
+class InvalidMerge(ValueError):
+    """A merge or unmerge the WP-24 rules refuse (self-merge, chain, the author as an alias)."""
 
 
 class SubmissionConflict(Exception):
@@ -105,7 +110,9 @@ class CaptureService:
         self.s, self.store, self.index, self.embedder, self.reasoner = s, store, index, embedder, reasoner
         self.invalidators: list[Callable[[str, str], None]] = []  # caches register (namespace, memory_id) hooks
         self.deletion_ledger: Path | None = None  # content-free deletion ledger (the daemon sets data/deletions.jsonl)
-        # ponytail: per-key lock in this process; the daemon is the only writer process (WP-07)
+        # ponytail: one lock per (namespace, scope) for assertion writes, merges and unmerges, in this process: the
+        # daemon is the only writer process (WP-07), and a merge group spans keys (WP-24). Per-group locks if
+        # assertion-write throughput ever matters.
         self._locks: dict[tuple, threading.Lock] = defaultdict(threading.Lock)
         self._locks_guard = threading.Lock()
 
@@ -155,7 +162,7 @@ class CaptureService:
                        change=change)
         rec = self._record(namespace, st, event["id"], n=cand["n"])
         key, sha = f"extract:{event['id']}:{cand['id']}", hashlib.sha256(event["content"].encode()).hexdigest()
-        lock = (namespace, st.scope, st.assertion.subject, st.assertion.predicate) if st.assertion else None
+        lock = (namespace, st.scope) if st.assertion else None
         with self._lock(lock):
             try:
                 ack = self._resolve_and_commit(namespace, st, rec, key, sha)
@@ -178,11 +185,13 @@ class CaptureService:
 
     def _rivals(self, ns: str, scope: Scope, a: AssertionKey, exclude=None):
         """(peers: same predicate, same_key: + same subject, rivals: + same qualifier) among open direct assertions;
-        `exclude` (the record being written) keeps a retried write from meeting itself."""
+        `exclude` (the record being written) keeps a retried write from meeting itself. WP-24: subjects meet in normal
+        form, and every name of a merge group is the same subject."""
+        names = self._group(ns, scope, a.subject)
         peers = [r for r in self.store.find_by_key(ns, scope, None, a.predicate)
                  if r.lifecycle in OPEN and r.attribution.mode == AttributionMode.direct and r.assertion
                  and r.id != exclude]
-        same_key = [r for r in peers if r.assertion.subject == a.subject]
+        same_key = [r for r in peers if norm_name(r.assertion.subject) in names]
         return peers, same_key, [r for r in same_key if r.assertion.qualifier == a.qualifier]
 
     # ---------- explicit remember ----------
@@ -191,7 +200,7 @@ class CaptureService:
         ev = self.capture_event(namespace, st.scope, st.content, st.source_actor, st.source_type, st.occurred_at,
                                idempotency_key)
         rec = self._record(namespace, st, ev.event_id)
-        key = (namespace, st.scope, st.assertion.subject, st.assertion.predicate) if st.assertion else None
+        key = (namespace, st.scope) if st.assertion else None
         with self._lock(key):
             try:
                 ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
@@ -241,7 +250,8 @@ class CaptureService:
         if new_auth < old_auth:  # a weaker source never silently overwrites a stronger one
             new = rec.model_copy(update={"lifecycle": Lifecycle.disputed,
                                          "revision": rec.revision.model_copy(update={"contradicts": [r.id for r in rivals]})})
-            w = self.store.commit_memories(ns, [new], [], idempotency_key=key, source_sha256=sha)
+            w = self.store.commit_memories(ns, [new], [], idempotency_key=key, source_sha256=sha,
+                                           via=self._via(ns, new, [], rivals))
             return Ack(True, "replayed" if w.replayed else "low_authority_disputed", w.record_id, w.version,
                        disputed_with=[str(r.id) for r in rivals], question=self._question(a, rivals),
                        detail="kept the stronger existing assertion active")
@@ -252,7 +262,8 @@ class CaptureService:
         olds = [(r.model_copy(update={"lifecycle": Lifecycle.disputed, "revision": r.revision.model_copy(
             update={"contradicts": list(dict.fromkeys(r.revision.contradicts + [rec.id]))})}), r.record_version)
             for r in rivals]
-        w = self.store.commit_memories(ns, [new], olds, idempotency_key=key, source_sha256=sha)
+        w = self.store.commit_memories(ns, [new], olds, idempotency_key=key, source_sha256=sha,
+                                       via=self._via(ns, new, [o for o, _ in olds], rivals))
         return Ack(True, "replayed" if w.replayed else "unresolved", w.record_id, w.version,
                    disputed_with=[str(r.id) for r in rivals], question=self._question(a, rivals))
 
@@ -278,7 +289,8 @@ class CaptureService:
             if kind == RevisionKind.change_over_time:
                 upd["valid_to"] = max(until, o.valid_from) if o.valid_from else until
             updates.append((o.model_copy(update=upd), (expected or {}).get(str(o.id), o.record_version)))
-        w = self.store.commit_memories(ns, [new], updates, idempotency_key=key, source_sha256=sha)
+        w = self.store.commit_memories(ns, [new], updates, idempotency_key=key, source_sha256=sha,
+                                       via=self._via(ns, new, [u for u, _ in updates], olds))
         return Ack(True, "replayed" if w.replayed else kind.value, w.record_id, w.version,
                    superseded=[str(o.id) for o in olds])
 
@@ -304,7 +316,7 @@ class CaptureService:
                        importance=old.importance, sources=[] if sources is None else sources)
         ev = self.capture_event(namespace, old.scope, content, source_actor, "correction", when, idempotency_key)
         rec = self._record(namespace, st, ev.event_id)
-        with self._lock((namespace, old.scope, assertion.subject, assertion.predicate) if assertion else None):
+        with self._lock((namespace, old.scope) if assertion else None):
             if AUTHORITY[rec.epistemic_status] < AUTHORITY[old.epistemic_status]:
                 ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
             else:
@@ -361,16 +373,181 @@ class CaptureService:
         return out
 
     def import_namespace(self, namespace: str, memories: list[MemoryRecord], events: list[dict], goals: list,
-                         goal_versions: list, tombstones: list[dict]) -> dict:
+                         goal_versions: list, tombstones: list[dict], aliases: list[dict] = ()) -> dict:
         """JSON import (WP-18): records keep ids and versions (store rules: absent -> created, older local ->
         replaced, deleted ids never written), then the export's deletions are applied here like a restore's deletion
         ledger, so a record deleted at the source is deleted here too. Explicit imports are indexed now."""
-        written = self.store.import_records(namespace, memories, events, goals, goal_versions)
+        written = self.store.import_records(namespace, memories, events, goals, goal_versions, aliases)
         deletions = self.apply_deletions([{**t, "namespace": namespace} for t in tombstones])
         for mid in written["memory"]:
             self._invalidate(namespace, mid)
         indexing = self._index_now(written["memory"], namespace) if written["memory"] else None
         return {"written": written, "deletions": deletions, "indexing": indexing.value if indexing else None}
+
+    # ---------- entity matching (WP-24, decisions.md #64): operator merges as reversible aliases ----------
+
+    def _group(self, ns: str, scope: Scope, name: str) -> set[str]:
+        """Every name (normal form) of `name`'s merge group: its canonical name and the names merged into it.
+        ponytail: reads all active aliases of the namespace/scope per call; a lookup by name if they number thousands."""
+        n, als = norm_name(name), self.store.aliases(ns, scope)
+        c = next((a.canonical for a in als if a.alias == n), n)
+        return {c} | {a.alias for a in als if a.canonical == c}
+
+    def _via(self, ns: str, new: MemoryRecord, updated: list[MemoryRecord], rivals: list[MemoryRecord]) -> list:
+        """VIA_ALIAS links for a write whose rivals sit under another name of the merge group: each updated record
+        across names (its prior state is read in the transaction), and the new record with the state it would have
+        without those rivals. Empty when every rival has the new record's own name, or the record has no key (a
+        correction of a keyless record)."""
+        if new.assertion is None:
+            return []
+        s = norm_name(new.assertion.subject)
+        cross = {r.id: norm_name(r.assertion.subject) for r in [*rivals, *updated]
+                 if r.assertion and norm_name(r.assertion.subject) != s}
+        if not cross:
+            return []
+        members = {a.alias: str(a.id) for a in self.store.aliases(ns, new.scope)}
+
+        def ids(*names: str) -> list[str]:
+            return sorted({members[n] for n in names if n in members})
+        via = [(str(r.id), ids(s, cross[r.id]), None) for r in updated if r.id in cross]
+        rv = new.revision
+        sup = [x for x in rv.supersedes if x not in cross]
+        con = [x for x in rv.contradicts if x not in cross]
+        life = new.lifecycle if new.lifecycle not in OPEN[:2] else Lifecycle.disputed if con else Lifecycle.active
+        prior = {"lifecycle": life.value, "valid_to": None, "revision": rv.model_copy(update={
+            "supersedes": sup, "contradicts": con, "kind": rv.kind if sup else None}).model_dump(mode="json")}
+        return via + [(str(new.id), ids(s, *cross.values()), prior)]
+
+    def aliases(self, namespace: str, scope: Scope | None = None, active_only: bool = False) -> list[EntityAlias]:
+        return self.store.aliases(namespace, scope, active_only)
+
+    def merge(self, namespace: str, scope: Scope, alias: str, canonical: str, apply: bool = False,
+              reason: str | None = None, idempotency_key: str | None = None) -> MergePreview:
+        """Merge the name `alias` into `canonical` (or into its canonical, if it is itself an alias). Without `apply` a
+        dry run that writes nothing. Applying commits the alias and, in the same transaction, marks the competing
+        values under the two names disputed (a stronger source is never disputed by a weaker one); a same-value pair is
+        left as it is. A merge never supersedes. Replaying `idempotency_key` returns the original merge."""
+        scope = Scope(scope)
+        a_n, c_n = norm_name(alias), norm_name(canonical)
+        aid = uuid.uuid5(_ID_NS, f"alias|{namespace}|{idempotency_key}") if idempotency_key else uuid.uuid4()
+        with self._lock((namespace, scope)):
+            if apply and idempotency_key and (done := self.store.get_alias(namespace, str(aid))):
+                return MergePreview(action="merge", applied=True, replayed=True, alias=done)
+            als = {x.alias: x for x in self.store.aliases(namespace, scope)}
+            target = als[c_n].canonical if c_n in als else c_n
+            if a_n == target:
+                raise InvalidMerge(f"{alias!r} and {canonical!r} are already the same subject")
+            if a_n == "user":
+                raise InvalidMerge("'user' (the author) can only be the name merged into, never the alias")
+            if a_n in als:
+                raise InvalidMerge(f"{a_n!r} is already merged into {als[a_n].canonical!r} (alias {als[a_n].id}); "
+                                   "unmerge it first")
+            if any(x.canonical == a_n for x in als.values()):
+                raise InvalidMerge(f"other names are merged into {a_n!r}: unmerge them first, or merge {target!r} "
+                                   f"into {a_n!r}")
+            side_c = {target} | {x.alias for x in als.values() if x.canonical == target}
+            recs = self.store.subject_records(namespace, scope, {a_n} | side_c)
+            conflicts, same, updates = self._merge_plan(recs, a_n, target)
+            counts = {n: sum(norm_name(r.assertion.subject) == n for r in recs) for n in sorted({a_n} | side_c)}
+            notes = ([f"merging into 'user' (the author): facts about {a_n!r} become facts about you"]
+                     if target == "user" else [])
+            notes += [f"no open assertions under {a_n!r} yet"] if not counts[a_n] else []
+            new = EntityAlias(id=aid, namespace=namespace, scope=scope, alias=a_n, canonical=target, version=1,
+                              lifecycle="active", reason=reason, created_at=datetime.now(timezone.utc))
+            out = MergePreview(action="merge", applied=False, alias=new, memories=counts, conflicts=conflicts,
+                               same=same, notes=notes)
+            if not apply:
+                return out
+            w = self.store.commit_memories(namespace, [], updates, alias=new,
+                                           idempotency_key=f"merge:{idempotency_key}" if idempotency_key else None,
+                                           via=[(str(r.id), [str(aid)], None) for r, _ in updates])
+        ids = [str(r.id) for r, _ in updates]
+        for mid in ids:
+            self._invalidate(namespace, mid)
+        self._index_now(ids, namespace)
+        return out.model_copy(update={"applied": True, "replayed": w.replayed})
+
+    def _merge_plan(self, recs: list[MemoryRecord], a_n: str, target: str):
+        """Per key (predicate + qualifier) held under both sides: a conflict when values differ, else `same`. A record
+        is disputed when the other side holds a different value from a source at least as strong."""
+        groups: dict[tuple, list[MemoryRecord]] = defaultdict(list)
+        for r in recs:
+            groups[(norm_name(r.assertion.predicate), r.assertion.qualifier)].append(r)
+        conflicts, same, updates = [], [], []
+        for (p, q), rs in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or "")):
+            left = [r for r in rs if norm_name(r.assertion.subject) == a_n]
+            right = [r for r in rs if norm_name(r.assertion.subject) != a_n]
+            if not left or not right:
+                continue
+            vals = sorted({("not " if r.assertion.negated else "") + r.assertion.value for r in rs})
+            if all(_same_value(x.assertion, y.assertion) for x in left for y in right):
+                same.append(MergeConflict(predicate=p, qualifier=q, values=vals))
+                continue
+            hit = []
+            for r, other in [(r, right) for r in left] + [(r, left) for r in right]:
+                contra = [x for x in other if not _same_value(x.assertion, r.assertion)]
+                if any(AUTHORITY[x.epistemic_status] >= AUTHORITY[r.epistemic_status] for x in contra):
+                    hit.append(r)
+                    updates.append((r.model_copy(update={"lifecycle": Lifecycle.disputed, "revision": r.revision.model_copy(
+                        update={"contradicts": list(dict.fromkeys(r.revision.contradicts + [x.id for x in contra]))})}),
+                        r.record_version))
+            qq = f" ({q})" if q else ""
+            conflicts.append(MergeConflict(predicate=p, qualifier=q, values=vals, memory_ids=[r.id for r in hit],
+                                           question=f"For {target} {p}{qq}: is it " + " or ".join(map(repr, vals))
+                                           + "? Is one of them a correction or an older value?"))
+        return conflicts, same, updates
+
+    def unmerge(self, namespace: str, alias_id: str, apply: bool = False) -> MergePreview:
+        """Revoke a merge. Without `apply` a dry run listing what would be restored. Applying revokes the alias (a new
+        version) and returns every record the alias changed to its state from before, unless something else changed
+        it since (`changed_since`: listed, left alone). An already revoked alias is reported, not an error."""
+        from humanai.graph import NotFound
+        a = self.store.get_alias(namespace, str(alias_id))
+        if a is None:
+            raise NotFound(str(alias_id))
+        if a.lifecycle != "active":
+            return MergePreview(action="unmerge", applied=True, replayed=True, alias=a, notes=["already revoked"])
+        with self._lock((namespace, a.scope)):
+            if not apply:
+                links = self.store.alias_links(namespace, str(alias_id))
+                return MergePreview(action="unmerge", applied=False, alias=a,
+                                    restored=[x["memory_id"] for x in links if x["current"] == x["linked"]],
+                                    changed_since=[x["memory_id"] for x in links if x["current"] != x["linked"]])
+            w, restored, changed = self.store.revoke_alias(namespace, str(alias_id),
+                                                           idempotency_key=f"unmerge:{alias_id}")
+        for mid in restored:
+            self._invalidate(namespace, mid)
+        self._index_now(restored, namespace)
+        return MergePreview(action="unmerge", applied=True, replayed=w.replayed, restored=restored,
+                            changed_since=changed, alias=self.store.get_alias(namespace, str(alias_id)))
+
+    def suggest(self, namespace: str, scope: Scope, name: str | None = None) -> list[dict]:
+        """Possibly-same names, never merged (decisions.md #64 2A): one name's words begin the other's, with the same
+        type prefix (`person:sam` / `person:sam_lee`). Among the most recent [entity] suggest_subjects_max subject
+        names; with `name`, only pairs with that name (stored or not). `user` and already merged pairs are skipped."""
+        rows = self.store.subject_names(namespace, scope, self.s.entity.suggest_subjects_max)
+        counts = {r["name"]: r["n"] for r in rows}
+        canon = {a.alias: a.canonical for a in self.store.aliases(namespace, scope)}
+
+        def starts(short: str, long: str) -> bool:
+            ps, _, ws = short.rpartition(":")
+            pl, _, wl = long.rpartition(":")
+            a, b = ws.split("_"), wl.split("_")
+            return ps == pl and len(a) < len(b) and b[:len(a)] == a
+        if name is not None:
+            n = norm_name(name)
+            pairs = [(n, m) for m in counts if m != n]
+        else:  # ponytail: every pair, O(n^2) over at most suggest_subjects_max names
+            names = list(counts)
+            pairs = [(x, y) for i, x in enumerate(names) for y in names[i + 1:]]
+        out = []
+        for x, y in pairs:
+            if "user" in (x, y) or canon.get(x, x) == canon.get(y, y) or not (starts(x, y) or starts(y, x)):
+                continue
+            if name is None and starts(y, x):
+                x, y = y, x
+            out.append({"name": x, "possibly_same_as": y, "memories": {x: counts.get(x, 0), y: counts.get(y, 0)}})
+        return out
 
     # ---------- retention (WP-12, SPEC 5.1): the policy lives in `humanai.retention`; writes come through here ----------
 
@@ -448,8 +625,9 @@ class CaptureService:
 
     def current(self, namespace: str, scope: Scope, subject: str, predicate: str,
                 qualifier: str | None = None) -> list[MemoryRecord]:
-        """Active direct assertions for a key; a qualified situation falls back to the general value."""
-        recs = [r for r in self.store.find_by_key(namespace, scope, subject, predicate)
+        """Active direct assertions for a key (any name of the subject's merge group); a qualified situation falls back
+        to the general value."""
+        recs = [r for r in self.store.find_by_key(namespace, scope, self._group(namespace, scope, subject), predicate)
                 if r.lifecycle in (Lifecycle.active, Lifecycle.disputed) and r.attribution.mode == AttributionMode.direct]
         exact = [r for r in recs if r.assertion.qualifier == qualifier]
         return exact or [r for r in recs if r.assertion.qualifier is None]

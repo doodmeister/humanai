@@ -114,6 +114,24 @@ and keeps its history. The model never decides that. So that keys reuse the name
 the model lists up to `[extraction] key_vocabulary_max` existing key names (for example `user / lives_in`), never
 their values or any memory text; the egress log names those memories.
 
+### Two names for one subject (entity matching)
+
+Subjects compare case- and spacing-insensitively (`Person:Sam` is `person:sam`); nothing else is matched for you. When
+two names mean one person or thing, merge them yourself. Every merge shows a dry run first and can be undone:
+
+```powershell
+uv run humanai entity suggest                                  # pairs that may be one subject ("sam" / "sam lee"); never merged for you
+uv run humanai entity merge "person:sam" "person:sam lee"      # dry run: memories under each name, values that would compete
+uv run humanai entity merge "person:sam" "person:sam lee" --apply   # competing values become disputed, with a question
+uv run humanai entity list                                     # merges, active and revoked
+uv run humanai entity unmerge <alias-id> --apply               # restore what the merge changed
+```
+
+A merge never rewrites a memory and never picks a winner: you settle a dispute with a correction. Unmerging returns
+each record the merge changed to its earlier state, unless something else changed it since (then it is listed for you
+to review). Merges stay inside one namespace and scope, are made only with the operator profile (no MCP tool can
+merge), and send nothing to a model. Extraction review shows `possibly_same` names for a candidate's subject.
+
 ### Connect Claude Code and Codex (companion mode)
 
 ```powershell

@@ -34,7 +34,7 @@ def action(rep: dict, rid) -> str:
 def test_demo_bundle_is_a_valid_export_with_every_kind_of_history():
     raw = ie.demo_bundle()
     doc, errors = ie.parse(raw)
-    assert errors == [] and doc.format == "humanai-export" and doc.format_version == 1
+    assert errors == [] and doc.format == "humanai-export" and doc.format_version == 2
     by = {str(m.id): m for m in doc.memories}
     old, new = by[str(ie.demo_id("memory:pref"))], by[str(ie.demo_id("memory:fix"))]
     assert old.lifecycle == "superseded" and old.revision.superseded_by == new.id and old.record_version == 2
@@ -53,8 +53,9 @@ def test_demo_bundle_is_a_valid_export_with_every_kind_of_history():
 def test_parse_rejects_wrong_format_version_and_invalid_records():
     raw = ie.demo_bundle()
     assert ie.parse({"format": "other"})[0] is None
-    bad = {**raw, "format_version": 2}
+    bad = {**raw, "format_version": 3}
     assert "not supported" in ie.parse(bad)[1][0]
+    assert ie.parse({**raw, "format_version": 1})[1] == []  # WP-24: a format 1 export still imports
     broken = copy.deepcopy(raw)
     broken["memories"][0]["confidence"] = 7
     doc, errors = ie.parse(broken)
@@ -135,7 +136,7 @@ def test_run_writes_only_a_valid_non_dry_run_through_the_capture_door():
     assert ie.run(cap, FakeStore(), raw, "target", [Scope.user], False, 10)["written"] is None and cap.calls == []
     rep = ie.run(cap, FakeStore(), raw, "target", ALL, False, 10)
     assert rep["detail"] == "imported" and len(cap.calls) == 1
-    ns, mems, events, goals, versions, tombs = cap.calls[0]
+    ns, mems, events, goals, versions, tombs, aliases = cap.calls[0]
     assert ns == "target" and {m.namespace for m in mems} == {"target"} and len(mems) == 5
     assert {e["namespace"] for e in events} == {"target"} and len(tombs) == 1 and len(versions) == 1
 

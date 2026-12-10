@@ -113,6 +113,20 @@ class ExtractIn(BaseModel):
     idempotency_key: str | None = None  # default: derived from source type, scope and text
 
 
+class EntityMergeIn(BaseModel):
+    alias: str  # the name merged into `canonical`
+    canonical: str
+    scope: Scope | None = None
+    apply: bool = False  # False: a dry run that writes nothing
+    reason: str | None = None
+    idempotency_key: str | None = None  # a retried apply with the same key returns the original merge
+
+
+class EntityUnmergeIn(BaseModel):
+    alias_id: str
+    apply: bool = False
+
+
 class RetentionIn(BaseModel):
     action: str = "status"  # status | dry_run | run (a whole run, batch by batch)
     limit: int | None = None
@@ -338,6 +352,50 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         if out.get("committed") and not out.get("replayed"):
             d.publish({"type": "memory", "op": "extract_accept", "id": out["memory_id"]})
         return out
+
+    # ----- entity matching (WP-24): operator only; no MCP tool merges (decisions.md #63) -----
+
+    def _entity_scope(p, scope: Scope | None) -> Scope:
+        return narrow(p, scope)[0] if scope else (Scope.project if Scope.project in p.allowed_scopes
+                                                   else p.allowed_scopes[0])
+
+    @app.get("/v1/entity/aliases")
+    async def entity_aliases(req: Request, scope: Scope | None = None):
+        p = profile(req, "operator")
+        sc = narrow(p, scope)[0] if scope else None
+        out = await call("entity", lambda: d.capture.aliases(p.namespace, sc))
+        return {"aliases": [a.model_dump(mode="json") for a in out if a.scope in p.allowed_scopes]}
+
+    @app.get("/v1/entity/suggest")
+    async def entity_suggest(req: Request, scope: Scope | None = None):
+        p = profile(req, "operator")
+        sc = _entity_scope(p, scope)
+        return {"scope": sc.value, "suggestions": await call("entity", lambda: d.capture.suggest(p.namespace, sc))}
+
+    @app.post("/v1/entity/merge")
+    async def entity_merge(req: Request, body: EntityMergeIn):
+        p = profile(req, "operator")
+        sc = _entity_scope(p, body.scope)
+        out = await call("entity", lambda: d.capture.merge(p.namespace, sc, body.alias, body.canonical, body.apply,
+                                                          body.reason, body.idempotency_key))
+        if out.applied and not out.replayed:
+            d.publish({"type": "entity", "op": "merge", "id": str(out.alias.id)})
+        return out.model_dump(mode="json")
+
+    @app.post("/v1/entity/unmerge")
+    async def entity_unmerge(req: Request, body: EntityUnmergeIn):
+        p = profile(req, "operator")
+
+        def _do():
+            from humanai.graph import NotFound
+            a = d.capture.store.get_alias(p.namespace, body.alias_id)
+            if a is None or a.scope not in p.allowed_scopes:
+                raise NotFound(body.alias_id)
+            return d.capture.unmerge(p.namespace, body.alias_id, body.apply)
+        out = await call("entity", _do)
+        if out.applied and not out.replayed:
+            d.publish({"type": "entity", "op": "unmerge", "id": str(out.alias.id)})
+        return out.model_dump(mode="json")
 
     @app.post("/v1/retention")
     async def retention(req: Request, body: RetentionIn):

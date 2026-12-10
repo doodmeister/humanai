@@ -463,3 +463,11 @@ Decided: describe HumanAI as a clean-room rebuild from SPEC.md informed by `huma
 Open: october_refactor.md and reports/complexity_audit_findings.md are untracked in the human_ai_local repo, so GitHub readers cannot open them (noted in the manual).
 Needs: none
 Next: WP-24 entity-matching proposal (unchanged).
+
+## 2026-12-10 claude-opus-5-5 WP-24 todo (proposal written, waiting on #63)
+Did: wrote `docs/proposals/entity-matching.md` (gap, design, three operator decisions, acceptance tests), added decisions.md #63 PROPOSED and the WP-24 packet in `docs/PLAN.md` (status todo). No code. Earlier this session: replaced the local Windows username in recorded paths in `docs/demo.md`, `docs/eval/scorecard.json`, `docs/perf.json`, `docs/perf-10k-remember.json` (72abe96) before the repo goes public; nothing reads those copies.
+Evidence: `uv run python scripts/check_plan.py` -> check_plan: OK. doctor --live not run (docs only).
+Decided: see decisions.md #63 (PROPOSED). The operator does not mind the old commit-author email being public; no history rewrite.
+Open: #63 needs the operator's three choices. The exit command lists `tests/ui` because the import/export tests live there.
+Needs: none
+Next: the operator decides #63; then claim WP-24 and start with contracts and the failing normal-form test (`Person:Sam` vs `person:sam`). No code before the decision.

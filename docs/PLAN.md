@@ -406,3 +406,15 @@ Deliver: [the enhancement proposal](proposals/extraction-assertion-keys.md): mod
 Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run python -m humanai.contracts.gen --check`; `uv run pytest tests/extraction -q -m "not live"` and `uv run pytest tests/contracts tests/capture tests/graph -q -m "not live"`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with belief revision and false memory unchanged; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes. `uv run pytest tests/extraction -q -m live` with the operator's permission, or record the gap in docs/status.md.
 Non-goals: entity resolution or merging, keys for commitments, changing typed `remember`, supersession chosen by the model.
 
+
+### WP-24 Entity matching for assertion keys
+Status: todo
+Agent: none
+Depends: WP-18, WP-23
+Flags: serial
+Owns: `src/humanai/capture` (canonical subject resolution, merge and unmerge), `src/humanai/graph` (`EntityAlias`, `VIA_ALIAS`, normal-form migration), `src/humanai/extraction` (alias mapping, review suggestions), entity contracts in `src/humanai/contracts`, `src/humanai/importexport` (format v2), `src/humanai/api` and `src/humanai/cli` (`entity` routes and commands), `[entity]` keys in `src/humanai/settings`, `src/humanai/doctor`, `tests/entity`, `tests/ui` (export and import tests), `docs/contracts.md`, `README.md`, `docs/MANUAL.md`
+Spec: 4, 5, 3.2, 11.1, 11.2
+Scenarios: two names for one person merged, disputed, resolved and unmerged; no regression in the belief-revision and false-memory gate categories (including `no-fuzzy-entity-merge`) or WP-23 extraction
+Deliver: [the enhancement proposal](proposals/entity-matching.md) as decided in decisions.md #63: name normal form, operator-only previewed merges as reversible aliases, unmerge through `VIA_ALIAS` links, local suggestions.
+Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run python -m humanai.contracts.gen --check`; `uv run pytest tests/entity tests/capture tests/graph tests/extraction tests/ui -q -m "not live"`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with belief revision and false memory unchanged; `uv run humanai doctor --live` on the started isolated stack with 0 fail (new check: merge and unmerge probe in its own namespace, no egress); `off` leaves 0 owned processes.
+Non-goals: `Entity` nodes or entity-neighborhood retrieval, predicate synonyms, nickname dictionaries, cross-namespace or cross-scope merges, merges by a host agent, merges decided by a model.

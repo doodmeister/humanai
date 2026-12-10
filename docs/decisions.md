@@ -430,3 +430,12 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 - Found by a non-live `eval --scope suites` run. `tests/providers/claude/test_claude_unit.py::test_truncated_at_every_offset_never_false_completed[max_turns]` failed once with `PermissionError: [WinError 5] Access is denied` replacing `run/registry.json`. It passes when rerun alone and passed in the live gate. The test writes the registry thousands of times.
 - Cause: on Windows, `os.replace` fails while another process (antivirus, search indexer, a reader) briefly has the target open. `write_json_atomic` (state, registry) and `secrets.write` replaced once with no retry. The same rare failure could make a real `start` or `stop` fail.
 - Fix (WP-01's code): `lifecycle.state.replace_retrying` retries `PermissionError` up to `REPLACE_ATTEMPTS` (20) times, `REPLACE_PAUSE_SECONDS` (0.05) apart, about 1 s, then raises. It is never silent. Both writers use it. Regression test: `tests/lifecycle/test_lifecycle_unit.py::test_atomic_write_waits_out_a_briefly_held_target` holds the file open, then checks that the write waits and succeeds, and that a hold past the budget raises with the old content kept.
+
+## 63. 2026-12-10 PROPOSED: entity matching (WP-24)
+
+- Context: belief revision compares assertion keys by exact subject string, so "Sam" and "Sam Lee" never compete, and typed `remember` even keeps `Person:Sam` and `person:sam` apart. SPEC 5 asks for conservative, reversible entity resolution; audit.md 5.6 lists none. [Proposal](proposals/entity-matching.md): a merge is an operator-made, previewed, reversible `EntityAlias`, never a rewrite of memories; it disputes competing values and never supersedes.
+- Choices for the operator:
+  1. Matched without the operator: (A, recommended) only the normal form (case, spaces, hyphens); (B) A plus automatic merging of a suggestion unique in its namespace; (C) nothing, exact strings.
+  2. Suggested: (A, recommended) word-prefix pairs (`sam` / `sam lee`) at extraction review and in `entity suggest`; (B) A plus one-edit spellings (Jon / John); (C) none.
+  3. Names to the model: (A, recommended) no new egress, aliases resolve locally; (B) add aliases to the #60 key vocabulary; (C) ask the model whether two names are the same, with memory text as context.
+- Fixed either way: no MCP merge tool (operator token only), no merges across namespaces or scopes, `no-fuzzy-entity-merge` gate case unchanged.

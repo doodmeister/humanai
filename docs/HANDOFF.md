@@ -525,3 +525,11 @@ Decided: recorded as unverified (reported by an external review), not as gaps or
 Open: all three rows.
 Needs: none
 Next: the operator picks the next packet; the telemetry row is the cheapest to settle (Windows, one command during `doctor --live`).
+
+## 2026-12-11 claude-opus-5-5 WP-25 verified (docs: outbound-traffic check run on Windows)
+Did: ran the status.md outbound-traffic check on Windows. Every established non-loopback TCP connection on the machine was sampled every 0.5 s (script in the session scratchpad) from before `start` through `doctor --live` to `off`, on an isolated root, and attributed by process tree and ownership registry. Updated that status.md row with the result, and added a row for the bolt-port collision between two installs.
+Evidence: isolated root with `[neo4j] bolt_port = 7797`: `doctor --live` -> 33 pass, 0 fail, 1 warn; `off` -> owned processes remaining: 0. Outbound from our tree: only `claude.exe` and `codex.exe` (the doctor provider probe). None from python or java. The Microsoft endpoints came from OS processes already connected before `start`. `check_plan.py --status` -> OK.
+Decided: none.
+Open: no coverage for sub-0.5 s connections, UDP/DNS, or Linux. Port-collision misdiagnosis (WP-01 lifecycle) recorded in status.md, not fixed. The first attempt failed on that collision because the operator's own stack was running (started on demand by a HumanAI MCP call in this session); it was left running.
+Needs: WP-01 owner: on `start`, report a bolt port held by a process that is not ours, instead of a password mismatch.
+Next: the operator picks the next packet.

@@ -517,3 +517,11 @@ Decided: see decisions.md #67. Past-tense passive ("was saved") deliberately not
 Open: the phrase check remains best effort on turns without action acts (documented in MANUAL). Status lines name the receipt ref (memory id / command pid), not the memory content. Companion-mode replies (Claude Code, Codex) are not covered (non-goal). Scorecard temp paths scrubbed of the local username before commit.
 Needs: none
 Next: the operator picks the next packet (WP-22 stays blocked per #58); Linux test/install gaps from the Codex review are unrecorded in status.md if they matter.
+
+## 2026-12-11 claude-opus-5-5 WP-25 verified (docs: status.md rows for the rest of the Codex review)
+Did: three Unverified rows at the end of `docs/status.md`: Linux non-integration test failures (242 passed, 2 failed, 3 skipped as reported), Linux install under a non-ASCII data path, unexplained outbound "Microsoft telemetry" flagged by the reviewer's sandbox. Each with the command that would verify it. None reproduced here.
+Evidence: `uv run python scripts/check_plan.py --status docs/status.md` -> check_plan: OK. doctor --live not rerun (docs only).
+Decided: recorded as unverified (reported by an external review), not as gaps or risks: no owner packet yet.
+Open: all three rows.
+Needs: none
+Next: the operator picks the next packet; the telemetry row is the cheapest to settle (Windows, one command during `doctor --live`).

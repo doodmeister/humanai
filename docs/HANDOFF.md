@@ -491,3 +491,16 @@ Decided: MIT license, operator's choice.
 Open: none.
 Needs: none
 Next: the operator picks the next packet (WP-22 stays blocked per #58).
+
+## 2026-12-11 claude-opus-5-5 WP-24 verified (incident #65: gate did not run tests/entity; #66 PROPOSED)
+Did: external review (Codex) found two gaps; both confirmed in code. (1) `src/humanai/eval/suites.py`: `("entity", "invariants")` added to `DIRS`; `suites.unlisted()` + a failed check `tests/<dir> [not in suites.DIRS]` in `suites.run()` so the gate itself fails a test directory it does not run (the old check lived in skipped `tests/e2e`). Regression test `tests/e2e/test_e2e_unit.py::test_gate_fails_a_test_directory_it_does_not_run`; the existing coverage test now uses `suites.unlisted()`. (2) Claim checker misses passive voice ("Your preference has been saved" passes with no receipt) and matches receipts by kind only: written up as decisions.md #66 PROPOSED, no code.
+Evidence (Windows PowerShell):
+- before: `uv run pytest tests/e2e/test_e2e_unit.py -k home_and_mapped` -> 1 failed (test directories not run by the gate).
+- `uv run pytest tests/e2e -q -m "not integration and not live"` -> 12 passed, 4 deselected.
+- `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0, gate: PASSED (scope all); `suite entity [not live]` -> 16 passed; Deterministic invariants 373/373 (was 357 without entity); Claim vs receipt passed (turns=17); belief revision and false memory unchanged.
+- `doctor --live` on a started isolated root -> 33 pass, 0 fail, 1 warn (no gate run recorded on that root); `off` -> owned processes remaining: 0, owned ports listening: 0.
+- `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: see decisions.md #65 (incident) and #66 (PROPOSED, operator to choose A/B/C). Scorecard temp paths scrubbed of the local username before commit, as in 72abe96.
+Open: an isolated root made with `install` needs the embedding model (copied from the main install's `models\`, or `python -m humanai.embedding provision`) and `start`, not just `on`, before `doctor --live`. From the same review, not addressed: on Linux 2 non-integration tests fail (one Codex grant test uses Windows paths) and install fails with a Unicode data path; the reviewer's sandbox flagged unexplained Microsoft telemetry traffic during live checks (not investigated).
+Needs: operator: decide #66.
+Next: if #66 is decided, add a packet (cognition `check_claims`/`h_respond`, `eval/cases.py` CLAIM_TURNS) and start with the passive-voice regression test.

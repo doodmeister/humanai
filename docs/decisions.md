@@ -445,3 +445,19 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 - 1A: only the name normal form (trim, case-fold, spaces and hyphens to `_`) matches without the operator; every other pair needs an operator merge.
 - 2A: suggestions are word-prefix pairs within a namespace and scope (`sam` / `sam lee`), at extraction review and in `humanai entity suggest`; no near-spelling suggestions.
 - 3A: no new egress; aliases resolve locally after the model answers, and the #60 key vocabulary is unchanged.
+
+## 65. 2026-12-11 incident: the gate never ran tests/entity
+
+- Found by an external review (Codex). `src/humanai/eval/suites.py` `DIRS` had no `entity` entry, so `eval --fail-on-gate` never ran the 16 WP-24 tests; WP-24's recorded gate pass ("Deterministic invariants 357/357") did not include them. The check that catches this, `tests/e2e/test_e2e_unit.py::test_every_scenario_has_a_home_and_mapped_tests_exist`, failed, but it lives in `tests/e2e`, which the gate skips (it would recurse), and WP-24's exit command did not run it.
+- Fix (WP-17's code, under WP-24): `("entity", "invariants")` added to `DIRS`. `suites.unlisted()` lists test directories on disk that `DIRS` does not run, and `suites.run()` adds a failed check `tests/<dir> [not in suites.DIRS]` for each, so the gate itself fails an unlisted directory. Regression test: `tests/e2e/test_e2e_unit.py::test_gate_fails_a_test_directory_it_does_not_run`.
+- Not added: failing a directory whose suite collects zero tests (pytest exit 5). No directory is empty today; add it if one ever is.
+
+## 66. 2026-12-11 PROPOSED: action status rendered from receipts, not detected in prose (SPEC 7.3, scenario 27)
+
+- Context: found by an external review (Codex), reproduced in code. `cognition.check_claims` detects a claim with a phrase regex whose subject must be `I/we/it/this/that`, so with no receipt "I've saved your preference" is replaced but "Your preference has been saved" is delivered as written. It also matches receipts by kind only, so a reply that names the wrong memory passes on any `memory_commit` receipt. Receipts from earlier turns are already excluded (`turn.results` is per turn). The published "0 unsupported claims over 17 designed turns" holds only for phrasings the regex knows. SPEC 7.3 asks for a check between generation and delivery; a phrase list cannot cover all wording.
+- Proposal (new packet, cognition + eval cases):
+  1. On a turn with a side-effect act (`record_memory`, schedule, `execute_authorized_task`, provider run), the controller owns the action status: every action-claim sentence in the model text is removed, supported or not, and one status line per act is appended, rendered from its `ActResult` (operation, target id, status, indexing state, exit code). Examples: "Saved memory <id>; search indexing is pending." / "The reminder is waiting for approval." / "The command ran and failed with exit code 1." The wrong-target case becomes visible because the line names the target.
+  2. The regex stays as the backstop for turns with no side-effect act, widened to passive voice (any noun phrase + `has been|have been|was|were|is now` + verb). It remains best-effort, and docs say so.
+  3. Tests: the passive-voice example as the first regression test; wrong-target receipt; prior-turn receipt; pending and failed acts; each also added to `eval.cases.CLAIM_TURNS`, and the scorecard rerun.
+- Out of scope: Claude Code and Codex in companion mode write their own replies; this covers HumanAI's responses only.
+- Choices for the operator: (A, recommended) 1 + 2 + 3; (B) only 2 + 3 (widen the regex; smaller, still phrase-limited); (C) leave as is and state the limit in README and audit.md.

@@ -1,8 +1,8 @@
 {
  "scorecard_version": 1,
  "thresholds_version": 3,
- "started_at": "2026-12-10T19:29:23.787668+00:00",
- "finished_at": "2026-12-10T20:26:55.960069+00:00",
+ "started_at": "2026-12-11T19:11:17.930939+00:00",
+ "finished_at": "2026-12-11T20:05:40.890037+00:00",
  "scope": "all",
  "complete": true,
  "gate": {
@@ -32,11 +32,11 @@
    "neo4j.home": "",
    "neo4j.data_dir": "",
    "neo4j.external_uri": "",
-   "neo4j.bolt_port": 56524,
+   "neo4j.bolt_port": 60869,
    "neo4j.download_cache": "C:/Users/user/AppData/Local/HumanAILocal/cache",
-   "autostart.entry_name": "HumanAIGate-8008c3e5",
+   "autostart.entry_name": "HumanAIGate-93aeb356",
    "tools.allowed_roots": [
-    "C:/Users/user/AppData/Local/Temp/humanai-gate-gsuxucll/projects"
+    "C:/Users/user/AppData/Local/Temp/humanai-gate-vgvegnun/projects"
    ],
    "tools.allowlist": [
     "C:/dev/humanai/.venv/Scripts/python.exe"
@@ -53,26 +53,27 @@
   "stores": "app-owned native Neo4j + embedded LanceDB",
   "model_calls": "none (provider-independent)",
   "suites": {
-   "contracts [not live]": "38 passed in 0.18s (2s)",
-   "selfstate [not live]": "14 passed in 128.38s (0:02:08) (130s)",
-   "capture [not live]": "12 passed in 103.08s (0:01:43) (105s)",
-   "graph [not live]": "13 passed, 1 warning in 81.92s (0:01:21) (84s)",
-   "vector [not live]": "12 passed in 96.35s (0:01:36) (99s)",
-   "retrieval [not live]": "16 passed in 168.18s (0:02:48) (170s)",
-   "cognition [not live]": "28 passed in 115.44s (0:01:55) (117s)",
-   "daemon [not live]": "20 passed in 255.34s (0:04:15) (257s)",
-   "mcp [not live]": "22 passed, 2 deselected in 253.08s (0:04:13) (255s)",
-   "lifecycle [not live]": "31 passed in 161.82s (0:02:41) (163s)",
-   "goals [not live]": "11 passed in 207.87s (0:03:27) (211s)",
-   "retention [not live]": "10 passed in 205.69s (0:03:25) (209s)",
-   "learning [not live]": "14 passed in 61.09s (0:01:01) (63s)",
-   "reflection [not live]": "9 passed, 3 deselected in 44.73s (47s)",
-   "providers/claude [not live]": "23 passed, 6 deselected in 278.17s (0:04:38) (280s)",
-   "providers/codex [not live]": "28 passed, 8 deselected in 364.47s (0:06:04) (367s)",
-   "ui [not live]": "13 passed in 63.18s (0:01:03) (66s)",
-   "extraction [not live]": "64 passed, 2 deselected in 119.87s (0:01:59) (122s)"
+   "contracts [not live]": "38 passed in 0.25s (2s)",
+   "selfstate [not live]": "14 passed in 112.72s (0:01:52) (115s)",
+   "capture [not live]": "12 passed in 105.07s (0:01:45) (109s)",
+   "graph [not live]": "13 passed, 1 warning in 83.12s (0:01:23) (85s)",
+   "vector [not live]": "12 passed in 80.48s (0:01:20) (83s)",
+   "retrieval [not live]": "16 passed in 166.58s (0:02:46) (169s)",
+   "cognition [not live]": "28 passed in 119.38s (0:01:59) (121s)",
+   "daemon [not live]": "20 passed in 259.28s (0:04:19) (261s)",
+   "mcp [not live]": "22 passed, 2 deselected in 246.18s (0:04:06) (248s)",
+   "lifecycle [not live]": "31 passed in 155.08s (0:02:35) (157s)",
+   "goals [not live]": "11 passed in 199.58s (0:03:19) (201s)",
+   "retention [not live]": "10 passed in 193.69s (0:03:13) (196s)",
+   "learning [not live]": "14 passed in 62.04s (0:01:02) (64s)",
+   "reflection [not live]": "9 passed, 3 deselected in 46.00s (48s)",
+   "providers/claude [not live]": "23 passed, 6 deselected in 281.57s (0:04:41) (283s)",
+   "providers/codex [not live]": "28 passed, 8 deselected in 365.81s (0:06:05) (369s)",
+   "ui [not live]": "13 passed in 67.19s (0:01:07) (69s)",
+   "extraction [not live]": "64 passed, 2 deselected in 120.28s (0:02:00) (122s)",
+   "entity [not live]": "16 passed in 119.82s (0:01:59) (122s)"
   },
-  "work_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\humanai-gate-gsuxucll"
+  "work_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\humanai-gate-vgvegnun"
  },
  "live_providers": [],
  "categories": {
@@ -80,8 +81,8 @@
    "status": "passed",
    "required": true,
    "metrics": {
-    "checks": 357,
-    "passed": 357
+    "checks": 373,
+    "passed": 373
    },
    "threshold": {},
    "reason": "",
@@ -90,7 +91,7 @@
     {
      "name": "native install + start (default features, ordinary path)",
      "status": "passed",
-     "detail": "neo4j: paths: 8.3 short paths for home, conf, data, logs, run\nneo4j: cached C:\\Users\\user\\AppData\\Local\\HumanAILocal\\cache\\neo4j-community-2026.10.2-windows.zip (sha256 verified)\nneo4j: unpacking to C:\\Users\\user\\AppData\\Local\\Temp\\HUMANA~4\\GATERO~1\\neo4j\\NEO4J-~1.2\nneo4j: initial password set and stored in C:\\Users\\user\\AppData\\Local\\Temp\\humanai-gate-gsuxucll\\gate root ü\\config\\secrets.json (user-only)\ninstall: CLI client profile 1671c426-28bd-4102-b05a-5623de683562 (token file user-only)\ninstall: done\nneo4j: ready in 15.8s, authenticated, bolt://127.0.0.1:56524 (owned pid 62436)\n",
+     "detail": "neo4j: paths: 8.3 short paths for home, conf, data, logs, run\nneo4j: cached C:\\Users\\user\\AppData\\Local\\HumanAILocal\\cache\\neo4j-community-2026.10.2-windows.zip (sha256 verified)\nneo4j: unpacking to C:\\Users\\user\\AppData\\Local\\Temp\\HUFC19~1\\GATERO~1\\neo4j\\NEO4J-~1.2\nneo4j: initial password set and stored in C:\\Users\\user\\AppData\\Local\\Temp\\humanai-gate-vgvegnun\\gate root ü\\config\\secrets.json (user-only)\ninstall: CLI client profile 9893b9cc-bfe2-4864-b753-8b3f3e7a9e0a (token file user-only)\ninstall: done\nneo4j: ready in 7.8s, authenticated, bolt://127.0.0.1:60869 (owned pid 70632)\n",
      "scenarios": [
       "S19",
       "S26"
@@ -100,7 +101,7 @@
     {
      "name": "daemon start (full stack)",
      "status": "passed",
-     "detail": "neo4j: already running (owned pid 62436)\ndaemon: ready in 4.0s (pid 54320, loopback, authenticated)\n",
+     "detail": "neo4j: already running (owned pid 70632)\ndaemon: ready in 2.2s (pid 68308, loopback, authenticated)\n",
      "scenarios": [
       "S26"
      ],
@@ -118,7 +119,7 @@
     {
      "name": "off leaves no owned process",
      "status": "passed",
-     "detail": "equested (reason off)\n  graceful stop request: neo4j pid 60656: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:55248, daemon:39716, neo4j:60656, neo4j-jvm:58316\n  force-terminated after timeout: -\n  memory released: 1543.9 MB\nowned processes remaining: 0\nowned ports listening: 0\n",
+     "detail": "equested (reason off)\n  graceful stop request: neo4j pid 56124: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:75392, daemon:76816, neo4j:56124, neo4j-jvm:73708\n  force-terminated after timeout: -\n  memory released: 1568.5 MB\nowned processes remaining: 0\nowned ports listening: 0\n",
      "scenarios": [
       "S29"
      ],
@@ -393,7 +394,7 @@
     {
      "name": "tests.selfstate.test_live::test_identity_projection_and_persistence_across_restart",
      "status": "passed",
-     "detail": "suite, 124.6s",
+     "detail": "suite, 108.9s",
      "scenarios": [
       "S18"
      ],
@@ -485,7 +486,7 @@
     {
      "name": "tests.selfstate.test_selfstate_unit::test_focus_changes_only_through_the_door",
      "status": "passed",
-     "detail": "suite, 3.2s",
+     "detail": "suite, 3.3s",
      "scenarios": [
       "S27"
      ],
@@ -501,21 +502,21 @@
     {
      "name": "tests.capture.test_capture::test_source_event_idempotent_and_extraction_pending",
      "status": "passed",
-     "detail": "suite, 30.0s",
+     "detail": "suite, 32.2s",
      "scenarios": [],
      "component": "tests.capture.test_capture"
     },
     {
      "name": "tests.capture.test_capture::test_remember_ack_duplicate_and_epistemics",
      "status": "passed",
-     "detail": "suite, 4.0s",
+     "detail": "suite, 3.4s",
      "scenarios": [],
      "component": "tests.capture.test_capture"
     },
     {
      "name": "tests.capture.test_capture::test_orion_preference_restart_override_and_correction",
      "status": "passed",
-     "detail": "suite, 36.4s",
+     "detail": "suite, 36.5s",
      "scenarios": [
       "S1",
       "S2"
@@ -525,7 +526,7 @@
     {
      "name": "tests.capture.test_capture::test_change_over_time_closes_validity",
      "status": "passed",
-     "detail": "suite, 0.8s",
+     "detail": "suite, 0.9s",
      "scenarios": [],
      "component": "tests.capture.test_capture"
     },
@@ -539,14 +540,14 @@
     {
      "name": "tests.capture.test_capture::test_belief_revision_cases",
      "status": "passed",
-     "detail": "suite, 9.6s",
+     "detail": "suite, 9.9s",
      "scenarios": [],
      "component": "tests.capture.test_capture"
     },
     {
      "name": "tests.capture.test_capture::test_false_memory_negatives",
      "status": "passed",
-     "detail": "suite, 4.8s",
+     "detail": "suite, 5.1s",
      "scenarios": [
       "S5"
      ],
@@ -564,7 +565,7 @@
     {
      "name": "tests.capture.test_capture::test_delete_hides_immediately_even_before_vector_purge",
      "status": "passed",
-     "detail": "suite, 0.6s",
+     "detail": "suite, 0.5s",
      "scenarios": [
       "S15"
      ],
@@ -591,21 +592,21 @@
     {
      "name": "tests.capture.test_single_door::test_guard_catches_a_bypass",
      "status": "passed",
-     "detail": "suite, 11.0s",
+     "detail": "suite, 10.9s",
      "scenarios": [],
      "component": "tests.capture.test_single_door"
     },
     {
      "name": "tests.graph.test_graph_store::test_migration_is_idempotent",
      "status": "passed",
-     "detail": "suite, 27.7s",
+     "detail": "suite, 28.7s",
      "scenarios": [],
      "component": "tests.graph.test_graph_store"
     },
     {
      "name": "tests.graph.test_graph_store::test_write_and_outbox_are_atomic",
      "status": "passed",
-     "detail": "suite, 2.8s",
+     "detail": "suite, 2.9s",
      "scenarios": [
       "S12"
      ],
@@ -614,7 +615,7 @@
     {
      "name": "tests.graph.test_graph_store::test_stale_expected_version_conflicts",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.6s",
      "scenarios": [
       "S14"
      ],
@@ -632,7 +633,7 @@
     {
      "name": "tests.graph.test_graph_store::test_idempotency_key_replays_original_result",
      "status": "passed",
-     "detail": "suite, 0.9s",
+     "detail": "suite, 0.8s",
      "scenarios": [
       "S14"
      ],
@@ -648,7 +649,7 @@
     {
      "name": "tests.graph.test_graph_store::test_namespace_and_scope_filtering",
      "status": "passed",
-     "detail": "suite, 0.3s",
+     "detail": "suite, 0.2s",
      "scenarios": [
       "S3"
      ],
@@ -657,7 +658,7 @@
     {
      "name": "tests.graph.test_graph_store::test_relations_stay_inside_namespace",
      "status": "passed",
-     "detail": "suite, 1.0s",
+     "detail": "suite, 0.9s",
      "scenarios": [
       "S3"
      ],
@@ -675,28 +676,28 @@
     {
      "name": "tests.graph.test_graph_store::test_goal_versions_and_links",
      "status": "passed",
-     "detail": "suite, 0.8s",
+     "detail": "suite, 0.9s",
      "scenarios": [],
      "component": "tests.graph.test_graph_store"
     },
     {
      "name": "tests.graph.test_graph_store::test_source_event_and_ack",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.5s",
      "scenarios": [],
      "component": "tests.graph.test_graph_store"
     },
     {
      "name": "tests.graph.test_graph_store::test_batch_and_iteration_reads",
      "status": "passed",
-     "detail": "suite, 0.6s",
+     "detail": "suite, 0.9s",
      "scenarios": [],
      "component": "tests.graph.test_graph_store"
     },
     {
      "name": "tests.graph.test_graph_store::test_writes_fail_loudly_with_neo4j_stopped",
      "status": "passed",
-     "detail": "suite, 44.5s",
+     "detail": "suite, 44.8s",
      "scenarios": [
       "S13"
      ],
@@ -705,7 +706,7 @@
     {
      "name": "tests.vector.test_vector::test_embedding_provider_is_shared_normalized_and_pinned",
      "status": "passed",
-     "detail": "suite, 27.3s",
+     "detail": "suite, 25.5s",
      "scenarios": [],
      "component": "tests.vector.test_vector"
     },
@@ -721,7 +722,7 @@
     {
      "name": "tests.vector.test_vector::test_out_of_order_and_duplicate_delivery_converge",
      "status": "passed",
-     "detail": "suite, 5.0s",
+     "detail": "suite, 2.6s",
      "scenarios": [
       "S12"
      ],
@@ -730,7 +731,7 @@
     {
      "name": "tests.vector.test_vector::test_crash_after_vector_write_before_ack",
      "status": "passed",
-     "detail": "suite, 3.0s",
+     "detail": "suite, 2.3s",
      "scenarios": [
       "S12"
      ],
@@ -739,21 +740,12 @@
     {
      "name": "tests.vector.test_vector::test_stale_candidates_rejected_against_canonical",
      "status": "passed",
-     "detail": "suite, 1.8s",
+     "detail": "suite, 0.8s",
      "scenarios": [],
      "component": "tests.vector.test_vector"
     },
     {
      "name": "tests.vector.test_vector::test_locked_store_reports_degraded",
-     "status": "passed",
-     "detail": "suite, 0.5s",
-     "scenarios": [
-      "S13"
-     ],
-     "component": "tests.vector.test_vector"
-    },
-    {
-     "name": "tests.vector.test_vector::test_corrupt_store_reports_degraded",
      "status": "passed",
      "detail": "suite, 0.2s",
      "scenarios": [
@@ -762,30 +754,39 @@
      "component": "tests.vector.test_vector"
     },
     {
+     "name": "tests.vector.test_vector::test_corrupt_store_reports_degraded",
+     "status": "passed",
+     "detail": "suite, 0.1s",
+     "scenarios": [
+      "S13"
+     ],
+     "component": "tests.vector.test_vector"
+    },
+    {
      "name": "tests.vector.test_vector::test_ann_mode_recall_and_rows_before_refresh",
      "status": "passed",
-     "detail": "suite, 10.8s",
+     "detail": "suite, 4.3s",
      "scenarios": [],
      "component": "tests.vector.test_vector"
     },
     {
      "name": "tests.vector.test_vector::test_exact_regime_compacts_one_fragment_per_write",
      "status": "passed",
-     "detail": "suite, 2.0s",
+     "detail": "suite, 1.2s",
      "scenarios": [],
      "component": "tests.vector.test_vector"
     },
     {
      "name": "tests.vector.test_vector::test_projector_skips_records_already_indexed_at_their_version",
      "status": "passed",
-     "detail": "suite, 1.4s",
+     "detail": "suite, 0.6s",
      "scenarios": [],
      "component": "tests.vector.test_vector"
     },
     {
      "name": "tests.vector.test_vector::test_reindex_validates_then_switches",
      "status": "passed",
-     "detail": "suite, 2.0s",
+     "detail": "suite, 1.1s",
      "scenarios": [
       "S13"
      ],
@@ -794,7 +795,7 @@
     {
      "name": "tests.vector.test_vector::test_reindex_failure_keeps_serving_old_generation_and_store_down",
      "status": "passed",
-     "detail": "suite, 42.1s",
+     "detail": "suite, 41.5s",
      "scenarios": [
       "S13"
      ],
@@ -803,7 +804,7 @@
     {
      "name": "tests.retrieval.test_eval::test_dev_split_reported",
      "status": "passed",
-     "detail": "suite, 79.6s",
+     "detail": "suite, 76.8s",
      "scenarios": [],
      "component": "tests.retrieval.test_eval"
     },
@@ -817,7 +818,7 @@
     {
      "name": "tests.retrieval.test_m1_exit::test_m1_store_restart_retrieve_correct_delete",
      "status": "passed",
-     "detail": "suite, 40.1s",
+     "detail": "suite, 39.9s",
      "scenarios": [
       "S1",
       "S2",
@@ -828,7 +829,7 @@
     {
      "name": "tests.retrieval.test_retrieval::test_s3_similar_names_and_scopes_never_leak",
      "status": "passed",
-     "detail": "suite, 5.4s",
+     "detail": "suite, 6.2s",
      "scenarios": [
       "S3"
      ],
@@ -837,7 +838,7 @@
     {
      "name": "tests.retrieval.test_retrieval::test_s17_injected_instruction_stays_evidence",
      "status": "passed",
-     "detail": "suite, 1.0s",
+     "detail": "suite, 1.1s",
      "scenarios": [
       "S17"
      ],
@@ -846,14 +847,14 @@
     {
      "name": "tests.retrieval.test_retrieval::test_packet_budget_ids_reasons_evidence",
      "status": "passed",
-     "detail": "suite, 4.6s",
+     "detail": "suite, 4.7s",
      "scenarios": [],
      "component": "tests.retrieval.test_retrieval"
     },
     {
      "name": "tests.retrieval.test_retrieval::test_conflicts_history_and_attribution",
      "status": "passed",
-     "detail": "suite, 1.9s",
+     "detail": "suite, 1.8s",
      "scenarios": [
       "S2",
       "S5"
@@ -870,14 +871,14 @@
     {
      "name": "tests.retrieval.test_retrieval::test_inflight_context_build_does_not_recache_after_deletion",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.5s",
      "scenarios": [],
      "component": "tests.retrieval.test_retrieval"
     },
     {
      "name": "tests.retrieval.test_retrieval::test_time_range_filters_before_candidate_caps[dense]",
      "status": "passed",
-     "detail": "suite, 8.2s",
+     "detail": "suite, 8.5s",
      "scenarios": [],
      "component": "tests.retrieval.test_retrieval"
     },
@@ -905,7 +906,7 @@
     {
      "name": "tests.retrieval.test_retrieval::test_degraded_vector_store_reports_lexical_only",
      "status": "passed",
-     "detail": "suite, 0.2s",
+     "detail": "suite, 0.3s",
      "scenarios": [
       "S13"
      ],
@@ -914,28 +915,28 @@
     {
      "name": "tests.retrieval.test_retrieval::test_due_commitment_reserves_space",
      "status": "passed",
-     "detail": "suite, 1.4s",
+     "detail": "suite, 1.5s",
      "scenarios": [],
      "component": "tests.retrieval.test_retrieval"
     },
     {
      "name": "tests.retrieval.test_retrieval::test_stage_latency_is_reported",
      "status": "passed",
-     "detail": "suite, 14.4s",
+     "detail": "suite, 14.5s",
      "scenarios": [],
      "component": "tests.retrieval.test_retrieval"
     },
     {
      "name": "tests.cognition.test_cognition_stack::test_tool_executor_confines_runs_and_records_receipts",
      "status": "passed",
-     "detail": "suite, 23.7s",
+     "detail": "suite, 25.1s",
      "scenarios": [],
      "component": "tests.cognition.test_cognition_stack"
     },
     {
      "name": "tests.cognition.test_cognition_stack::test_eleventh_tool_action_stops_the_cycle",
      "status": "passed",
-     "detail": "suite, 2.2s",
+     "detail": "suite, 2.1s",
      "scenarios": [
       "S16"
      ],
@@ -944,7 +945,7 @@
     {
      "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[executed-False-interrupted-1-0]",
      "status": "passed",
-     "detail": "suite, 6.7s",
+     "detail": "suite, 7.0s",
      "scenarios": [
       "S12"
      ],
@@ -962,7 +963,7 @@
     {
      "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[act_recorded-False-interrupted-1-1]",
      "status": "passed",
-     "detail": "suite, 2.9s",
+     "detail": "suite, 3.0s",
      "scenarios": [
       "S12"
      ],
@@ -971,7 +972,7 @@
     {
      "name": "tests.cognition.test_cognition_stack::test_kill_and_restart_reconciles_without_duplicates[published-False-succeeded-1-1]",
      "status": "passed",
-     "detail": "suite, 3.1s",
+     "detail": "suite, 3.7s",
      "scenarios": [
       "S12"
      ],
@@ -980,7 +981,7 @@
     {
      "name": "tests.cognition.test_cognition_stack::test_foreground_is_served_during_a_background_cycle",
      "status": "passed",
-     "detail": "suite, 5.2s",
+     "detail": "suite, 4.9s",
      "scenarios": [
       "S16"
      ],
@@ -989,7 +990,7 @@
     {
      "name": "tests.cognition.test_cognition_stack::test_daemon_cognition_tools_and_outcome_publication",
      "status": "passed",
-     "detail": "suite, 53.9s",
+     "detail": "suite, 55.0s",
      "scenarios": [],
      "component": "tests.cognition.test_cognition_stack"
     },
@@ -1123,14 +1124,14 @@
     {
      "name": "tests.cognition.test_cognition_unit::test_cycles_feed_measured_load_into_the_working_self",
      "status": "passed",
-     "detail": "suite, 0.0s",
+     "detail": "suite, 0.1s",
      "scenarios": [],
      "component": "tests.cognition.test_cognition_unit"
     },
     {
      "name": "tests.cognition.test_guards::test_only_the_egress_door_transmits",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.5s",
      "scenarios": [
       "S27"
      ],
@@ -1139,7 +1140,7 @@
     {
      "name": "tests.cognition.test_guards::test_egress_guard_catches_a_bypass",
      "status": "passed",
-     "detail": "suite, 10.7s",
+     "detail": "suite, 11.3s",
      "scenarios": [],
      "component": "tests.cognition.test_guards"
     },
@@ -1155,7 +1156,7 @@
     {
      "name": "tests.daemon.test_daemon::test_s1_recall_after_restart_through_daemon",
      "status": "passed",
-     "detail": "suite, 38.5s",
+     "detail": "suite, 40.0s",
      "scenarios": [
       "S1"
      ],
@@ -1164,7 +1165,7 @@
     {
      "name": "tests.daemon.test_daemon::test_s14_idempotency_and_versions",
      "status": "passed",
-     "detail": "suite, 8.0s",
+     "detail": "suite, 5.9s",
      "scenarios": [
       "S14"
      ],
@@ -1189,7 +1190,7 @@
     {
      "name": "tests.daemon.test_daemon::test_sse_one_client_killed_other_keeps_working",
      "status": "passed",
-     "detail": "suite, 4.5s",
+     "detail": "suite, 4.4s",
      "scenarios": [
       "S20"
      ],
@@ -1205,14 +1206,14 @@
     {
      "name": "tests.daemon.test_daemon::test_chat_and_reindex_through_daemon",
      "status": "passed",
-     "detail": "suite, 7.1s",
+     "detail": "suite, 5.6s",
      "scenarios": [],
      "component": "tests.daemon.test_daemon"
     },
     {
      "name": "tests.daemon.test_daemon::test_crash_is_recorded_and_daemon_restarts",
      "status": "passed",
-     "detail": "suite, 3.5s",
+     "detail": "suite, 4.1s",
      "scenarios": [],
      "component": "tests.daemon.test_daemon"
     },
@@ -1226,14 +1227,14 @@
     {
      "name": "tests.daemon.test_daemon::test_idle_clock_starts_when_the_daemon_can_serve",
      "status": "passed",
-     "detail": "suite, 34.8s",
+     "detail": "suite, 36.3s",
      "scenarios": [],
      "component": "tests.daemon.test_daemon"
     },
     {
      "name": "tests.daemon.test_daemon::test_idle_shutdown_stops_daemon_and_owned_neo4j",
      "status": "passed",
-     "detail": "suite, 50.9s",
+     "detail": "suite, 53.0s",
      "scenarios": [
       "S30"
      ],
@@ -1242,7 +1243,7 @@
     {
      "name": "tests.daemon.test_daemon::test_idle_shutdown_leaves_user_managed_neo4j",
      "status": "passed",
-     "detail": "suite, 44.4s",
+     "detail": "suite, 46.4s",
      "scenarios": [
       "S30"
      ],
@@ -1302,7 +1303,7 @@
     {
      "name": "tests.mcp.test_bridge_stack::test_m2_two_clients_one_daemon_end_to_end",
      "status": "passed",
-     "detail": "suite, 47.0s",
+     "detail": "suite, 43.7s",
      "scenarios": [
       "S20"
      ],
@@ -1311,7 +1312,7 @@
     {
      "name": "tests.mcp.test_bridge_stack::test_stopped_and_off_answer_disabled_and_start_nothing",
      "status": "passed",
-     "detail": "suite, 19.9s",
+     "detail": "suite, 18.3s",
      "scenarios": [
       "S29"
      ],
@@ -1320,7 +1321,7 @@
     {
      "name": "tests.mcp.test_bridge_stack::test_ten_simultaneous_calls_after_idle_stop_one_start",
      "status": "passed",
-     "detail": "suite, 82.3s",
+     "detail": "suite, 82.1s",
      "scenarios": [
       "S30"
      ],
@@ -1345,7 +1346,7 @@
     {
      "name": "tests.mcp.test_bridge_stack::test_on_demand_daemon_survives_client_job_kill",
      "status": "passed",
-     "detail": "suite, 40.6s",
+     "detail": "suite, 42.2s",
      "scenarios": [
       "S30"
      ],
@@ -1423,42 +1424,42 @@
     {
      "name": "tests.mcp.test_mcp_unit::test_stdout_is_protocol_only_even_when_code_prints",
      "status": "passed",
-     "detail": "suite, 0.5s",
+     "detail": "suite, 0.4s",
      "scenarios": [],
      "component": "tests.mcp.test_mcp_unit"
     },
     {
      "name": "tests.mcp.test_mcp_unit::test_breakaway_detection_inside_a_real_job[True]",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.3s",
      "scenarios": [],
      "component": "tests.mcp.test_mcp_unit"
     },
     {
      "name": "tests.mcp.test_mcp_unit::test_breakaway_detection_inside_a_real_job[False]",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.3s",
      "scenarios": [],
      "component": "tests.mcp.test_mcp_unit"
     },
     {
      "name": "tests.mcp.test_mcp_unit::test_child_process_while_client_keeps_stdin_open",
      "status": "passed",
-     "detail": "suite, 0.5s",
+     "detail": "suite, 0.4s",
      "scenarios": [],
      "component": "tests.mcp.test_mcp_unit"
     },
     {
      "name": "tests.mcp.test_register::test_register_merge_idempotent_foreign_and_unregister[claude_code]",
      "status": "passed",
-     "detail": "suite, 9.6s",
+     "detail": "suite, 6.4s",
      "scenarios": [],
      "component": "tests.mcp.test_register"
     },
     {
      "name": "tests.mcp.test_register::test_register_merge_idempotent_foreign_and_unregister[codex]",
      "status": "passed",
-     "detail": "suite, 2.9s",
+     "detail": "suite, 3.1s",
      "scenarios": [],
      "component": "tests.mcp.test_register"
     },
@@ -1579,7 +1580,7 @@
     {
      "name": "tests.lifecycle.test_lifecycle_unit::test_on_restores_mode_before_off[on]",
      "status": "passed",
-     "detail": "suite, 0.1s",
+     "detail": "suite, 0.0s",
      "scenarios": [],
      "component": "tests.lifecycle.test_lifecycle_unit"
     },
@@ -1600,7 +1601,7 @@
     {
      "name": "tests.lifecycle.test_lifecycle_unit::test_lock_is_exclusive_across_processes",
      "status": "passed",
-     "detail": "suite, 0.5s",
+     "detail": "suite, 0.7s",
      "scenarios": [],
      "component": "tests.lifecycle.test_lifecycle_unit"
     },
@@ -1663,7 +1664,7 @@
     {
      "name": "tests.lifecycle.test_native_lifecycle::test_native_lifecycle",
      "status": "passed",
-     "detail": "suite, 135.9s",
+     "detail": "suite, 129.1s",
      "scenarios": [
       "S19",
       "S22",
@@ -1681,7 +1682,7 @@
     {
      "name": "tests.lifecycle.test_start_failure::test_rejected_credentials_fail_fast_without_orphans",
      "status": "passed",
-     "detail": "suite, 24.3s",
+     "detail": "suite, 24.2s",
      "scenarios": [],
      "component": "tests.lifecycle.test_start_failure"
     },
@@ -1695,7 +1696,7 @@
     {
      "name": "tests.retention.test_backup_stack::test_backup_running_stack_then_isolated_restore_keeps_deletions",
      "status": "passed",
-     "detail": "suite, 176.9s",
+     "detail": "suite, 166.4s",
      "scenarios": [
       "S15"
      ],
@@ -1704,7 +1705,7 @@
     {
      "name": "tests.retention.test_retention_stack::test_controlled_clock_crosses_retention_boundaries_with_protections",
      "status": "passed",
-     "detail": "suite, 9.5s",
+     "detail": "suite, 9.1s",
      "scenarios": [
       "S24"
      ],
@@ -1722,7 +1723,7 @@
     {
      "name": "tests.retention.test_retention_stack::test_correction_and_deletion_mark_derivatives_stale",
      "status": "passed",
-     "detail": "suite, 2.6s",
+     "detail": "suite, 2.5s",
      "scenarios": [
       "S23"
      ],
@@ -1731,7 +1732,7 @@
     {
      "name": "tests.retention.test_retention_stack::test_raw_traces_expire_after_window_keeping_metadata",
      "status": "passed",
-     "detail": "suite, 1.2s",
+     "detail": "suite, 1.1s",
      "scenarios": [
       "S24"
      ],
@@ -1770,14 +1771,14 @@
     {
      "name": "tests.retention.test_retention_unit::test_deletion_ledgers_merge_by_id",
      "status": "passed",
-     "detail": "suite, 11.3s",
+     "detail": "suite, 10.8s",
      "scenarios": [],
      "component": "tests.retention.test_retention_unit"
     },
     {
      "name": "tests.reflection.test_reflection_stack::test_insufficient_evidence_preserves_the_question_without_a_model",
      "status": "passed",
-     "detail": "suite, 31.8s",
+     "detail": "suite, 33.2s",
      "scenarios": [
       "S7"
      ],
@@ -1837,7 +1838,7 @@
     {
      "name": "tests.reflection.test_reflection_unit::test_queued_idle_units_do_not_hold_the_stack",
      "status": "passed",
-     "detail": "suite, 11.0s",
+     "detail": "suite, 10.9s",
      "scenarios": [
       "S30"
      ],
@@ -1846,14 +1847,14 @@
     {
      "name": "tests.providers.claude.test_claude_stack::test_cli_and_http_resolve_only_as_operator",
      "status": "passed",
-     "detail": "suite, 32.0s",
+     "detail": "suite, 35.6s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_stack"
     },
     {
      "name": "tests.providers.claude.test_claude_stack::test_approve_resumes_and_expiry_rejects",
      "status": "passed",
-     "detail": "suite, 1.7s",
+     "detail": "suite, 2.4s",
      "scenarios": [
       "S11"
      ],
@@ -1862,7 +1863,7 @@
     {
      "name": "tests.providers.claude.test_claude_stack::test_worker_profile_cannot_start_orchestrator_jobs",
      "status": "passed",
-     "detail": "suite, 11.6s",
+     "detail": "suite, 11.8s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_stack"
     },
@@ -1911,28 +1912,28 @@
     {
      "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[reasoning]",
      "status": "passed",
-     "detail": "suite, 35.6s",
+     "detail": "suite, 36.0s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_unit"
     },
     {
      "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[execution]",
      "status": "passed",
-     "detail": "suite, 81.7s",
+     "detail": "suite, 82.9s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_unit"
     },
     {
      "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[approval]",
      "status": "passed",
-     "detail": "suite, 46.1s",
+     "detail": "suite, 46.8s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_unit"
     },
     {
      "name": "tests.providers.claude.test_claude_unit::test_truncated_at_every_offset_never_false_completed[max_turns]",
      "status": "passed",
-     "detail": "suite, 66.8s",
+     "detail": "suite, 63.5s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_unit"
     },
@@ -1988,7 +1989,7 @@
     {
      "name": "tests.providers.claude.test_claude_unit::test_only_the_egress_door_calls_transmit",
      "status": "passed",
-     "detail": "suite, 0.6s",
+     "detail": "suite, 0.5s",
      "scenarios": [],
      "component": "tests.providers.claude.test_claude_unit"
     },
@@ -2011,7 +2012,7 @@
     {
      "name": "tests.providers.codex.test_codex_stack::test_missing_codex_is_reported_and_memory_still_works",
      "status": "passed",
-     "detail": "suite, 52.0s",
+     "detail": "suite, 53.0s",
      "scenarios": [
       "S21"
      ],
@@ -2083,7 +2084,7 @@
     {
      "name": "tests.providers.codex.test_codex_unit::test_truncated_at_every_offset_never_false_completed[approval]",
      "status": "passed",
-     "detail": "suite, 63.9s",
+     "detail": "suite, 64.7s",
      "scenarios": [],
      "component": "tests.providers.codex.test_codex_unit"
     },
@@ -2209,28 +2210,28 @@
     {
      "name": "tests.ui.test_ui_stack::test_demo_dry_run_writes_nothing_then_import_preserves_everything_and_repeats_idempotently",
      "status": "passed",
-     "detail": "suite, 42.5s",
+     "detail": "suite, 43.2s",
      "scenarios": [],
      "component": "tests.ui.test_ui_stack"
     },
     {
      "name": "tests.ui.test_ui_stack::test_real_capture_history_exports_and_reimports_idempotently_and_conflicts_elsewhere",
      "status": "passed",
-     "detail": "suite, 4.5s",
+     "detail": "suite, 5.9s",
      "scenarios": [],
      "component": "tests.ui.test_ui_stack"
     },
     {
      "name": "tests.ui.test_ui_stack::test_ui_views_and_actions_go_through_the_daemon_api",
      "status": "passed",
-     "detail": "suite, 2.8s",
+     "detail": "suite, 4.0s",
      "scenarios": [],
      "component": "tests.ui.test_ui_stack"
     },
     {
      "name": "tests.ui.test_ui_stack::test_ui_answers_disabled_and_starts_nothing_while_off",
      "status": "passed",
-     "detail": "suite, 12.2s",
+     "detail": "suite, 12.9s",
      "scenarios": [],
      "component": "tests.ui.test_ui_stack"
     },
@@ -2300,7 +2301,7 @@
     {
      "name": "tests.extraction.test_extraction::test_submit_records_one_event_and_one_job_without_a_memory",
      "status": "passed",
-     "detail": "suite, 33.0s",
+     "detail": "suite, 33.2s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2349,7 +2350,7 @@
     {
      "name": "tests.extraction.test_extraction::test_job_stores_a_validated_preview_and_no_memory",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.6s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2363,49 +2364,49 @@
     {
      "name": "tests.extraction.test_extraction::test_an_empty_reply_is_a_completed_preview",
      "status": "passed",
-     "detail": "suite, 0.1s",
+     "detail": "suite, 0.2s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_malformed_output_stores_nothing",
      "status": "passed",
-     "detail": "suite, 0.1s",
+     "detail": "suite, 0.2s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_an_expired_source_sends_nothing",
      "status": "passed",
-     "detail": "suite, 0.6s",
+     "detail": "suite, 0.9s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_accepting_a_candidate_records_one_memory_against_the_original_event",
      "status": "passed",
-     "detail": "suite, 2.1s",
+     "detail": "suite, 2.7s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_a_reported_candidate_keeps_its_speaker",
      "status": "passed",
-     "detail": "suite, 0.6s",
+     "detail": "suite, 0.8s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_a_crash_after_the_commit_returns_the_original_memory",
      "status": "passed",
-     "detail": "suite, 0.4s",
+     "detail": "suite, 0.5s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_a_deleted_memory_stays_deleted_and_its_note_text_goes",
      "status": "passed",
-     "detail": "suite, 1.0s",
+     "detail": "suite, 1.5s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2440,35 +2441,35 @@
     {
      "name": "tests.extraction.test_extraction::test_expiry_racing_an_approval_is_caught_in_the_canonical_commit",
      "status": "passed",
-     "detail": "suite, 0.2s",
+     "detail": "suite, 0.1s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_cli_submit_returns_before_inference_and_reports_the_block",
      "status": "passed",
-     "detail": "suite, 36.3s",
+     "detail": "suite, 36.8s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_cli_review_promotes_one_memory_found_by_ordinary_search",
      "status": "passed",
-     "detail": "suite, 8.3s",
+     "detail": "suite, 7.6s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_the_prompt_carries_key_names_never_values_and_the_audit_names_them",
      "status": "passed",
-     "detail": "suite, 1.4s",
+     "detail": "suite, 1.2s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_a_conflict_is_shown_at_review_and_plain_accept_disputes_with_a_question",
      "status": "passed",
-     "detail": "suite, 1.2s",
+     "detail": "suite, 1.0s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2482,21 +2483,21 @@
     {
      "name": "tests.extraction.test_extraction::test_the_reviewer_may_supersede_and_history_is_kept[correction-correction]",
      "status": "passed",
-     "detail": "suite, 1.0s",
+     "detail": "suite, 0.8s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_the_same_value_is_a_duplicate_and_writes_nothing",
      "status": "passed",
-     "detail": "suite, 0.5s",
+     "detail": "suite, 0.4s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
     {
      "name": "tests.extraction.test_extraction::test_a_new_attribute_or_situation_coexists",
      "status": "passed",
-     "detail": "suite, 1.1s",
+     "detail": "suite, 0.9s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2510,7 +2511,7 @@
     {
      "name": "tests.extraction.test_extraction::test_the_source_guard_covers_a_superseding_commit",
      "status": "passed",
-     "detail": "suite, 0.6s",
+     "detail": "suite, 0.5s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2538,7 +2539,7 @@
     {
      "name": "tests.extraction.test_extraction::test_cli_accept_as_change_supersedes",
      "status": "passed",
-     "detail": "suite, 16.2s",
+     "detail": "suite, 15.6s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction"
     },
@@ -2741,9 +2742,121 @@
     {
      "name": "tests.extraction.test_extraction_unit::test_the_prompt_lists_key_names_only_and_only_safe_ones",
      "status": "passed",
-     "detail": "suite, 11.0s",
+     "detail": "suite, 10.9s",
      "scenarios": [],
      "component": "tests.extraction.test_extraction_unit"
+    },
+    {
+     "name": "tests.entity.test_entity::test_the_normal_form_meets_as_one_subject_and_keeps_the_text",
+     "status": "passed",
+     "detail": "suite, 35.6s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_the_migration_backfills_names_written_before_it",
+     "status": "passed",
+     "detail": "suite, 0.6s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_a_merge_dry_run_writes_nothing",
+     "status": "passed",
+     "detail": "suite, 1.5s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_merge_disputes_with_a_question_and_unmerge_restores",
+     "status": "passed",
+     "detail": "suite, 1.9s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_a_weaker_source_never_disputes_a_stronger_one",
+     "status": "passed",
+     "detail": "suite, 0.7s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_writes_after_a_merge_meet_and_unmerge_undoes_a_supersession",
+     "status": "passed",
+     "detail": "suite, 1.1s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_a_record_changed_since_is_listed_not_touched",
+     "status": "passed",
+     "detail": "suite, 1.5s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_a_deleted_memory_is_not_restored",
+     "status": "passed",
+     "detail": "suite, 1.8s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_the_merge_rules",
+     "status": "passed",
+     "detail": "suite, 0.9s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_a_keyless_record_can_still_be_corrected",
+     "status": "passed",
+     "detail": "suite, 0.5s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_writes_under_two_names_serialize",
+     "status": "passed",
+     "detail": "suite, 0.4s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_word_prefix_pairs_are_suggested_and_nothing_else",
+     "status": "passed",
+     "detail": "suite, 1.9s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_extraction_review_suggests_then_meets_after_a_merge",
+     "status": "passed",
+     "detail": "suite, 0.3s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_no_mcp_tool_merges",
+     "status": "passed",
+     "detail": "suite, 0.0s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_export_import_round_trip_keeps_the_merge_reversible",
+     "status": "passed",
+     "detail": "suite, 2.3s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
+    },
+    {
+     "name": "tests.entity.test_entity::test_cli_merge_and_unmerge_and_a_non_operator_is_refused",
+     "status": "passed",
+     "detail": "suite, 68.5s",
+     "scenarios": [],
+     "component": "tests.entity.test_entity"
     }
    ]
   },
@@ -2866,8 +2979,8 @@
      "q105 scope"
     ],
     "misses_with_all_synthetic_top5": 10,
-    "load_seconds": 218.4,
-    "seconds": 263.9,
+    "load_seconds": 73.5,
+    "seconds": 91.8,
     "checks": 3,
     "passed": 2
    },
@@ -3009,7 +3122,7 @@
     {
      "name": "restart 1 (stop -> start)",
      "status": "passed",
-     "detail": "quested (reason stop)\n  graceful stop request: neo4j pid 62436: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:61724, daemon:54320, neo4j:62436, neo4j-jvm:38568\n  force-terminated after timeout: -\n  memory released: 1612.7 MB\nowned processes remaining: 0\nowned ports listening: 0\nneo4j: ready in 15.7s, authenticated, bolt://127.0.0.1:56524 (owned pid 37592)\ndaemon: ready in 5.9s (pid 47176, loopback, authenticated)\n",
+     "detail": "requested (reason stop)\n  graceful stop request: neo4j pid 70632: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:66256, daemon:68308, neo4j:70632, neo4j-jvm:632\n  force-terminated after timeout: -\n  memory released: 1641.9 MB\nowned processes remaining: 0\nowned ports listening: 0\nneo4j: ready in 6.7s, authenticated, bolt://127.0.0.1:60869 (owned pid 49096)\ndaemon: ready in 2.9s (pid 70704, loopback, authenticated)\n",
      "scenarios": [
       "S1"
      ],
@@ -3018,7 +3131,7 @@
     {
      "name": "recall after restart with its original source",
      "status": "passed",
-     "detail": "items ['Send the weekly status summary to the te', 'For JavaScript projects I prefer pnpm ov', 'Running `-m pytest -q -p no:cacheprovide', 'Delivered commitment reminder (due, due)', 'Ran [\"C:\\\\\\\\dev\\\\\\\\humanai\\\\\\\\.venv\\\\\\\\Scripts\\\\\\\\']; source events ['1eefd906-7f74-4ca5-81d1-79a86c05d42c']",
+     "detail": "items ['Send the weekly status summary to the te', 'For JavaScript projects I prefer pnpm ov', 'Running `-m pytest -q -p no:cacheprovide', 'Delivered commitment reminder (due, due)', 'Procedure (candidate): run python-tests ']; source events ['a1be4422-2365-41b7-bd00-98343bbb5866']",
      "scenarios": [
       "S1"
      ],
@@ -3027,7 +3140,7 @@
     {
      "name": "correction is current; history explains the earlier value",
      "status": "passed",
-     "detail": "current ['add63759-0d3e-5a7a-b2a5-9c1da7bdd438', '8875a19b-282d-52b5-aebb-56d4b498e0be', 'b1bb5c57-1529-57da-8f61-eff015823ef1', '260ac0e2-6c62-58d7-8feb-f39453b33dc0', '3a61aad0-fa5e-581b-af67-ed2da1b8cd03']; history [{'contract_version': 2, 'id': '145620b0-474d-58f1-a13f-824772da9c35', 'schema_version': 1, 'record_version': 2, 'namespace': 'default', 'scope': 'project', 'kind': 'episodic', 'content': 'For JavaScript projects I prefer pnpm over npm.', 'summary': None, 'entity_refs': [], 'tags': [], 'event_time': '2026-12-10T19:36:09.012258Z', 'recorded_time': '2026-12-10T19:36:09.291637Z', 'v",
+     "detail": "current ['ecf4e917-86a5-5581-a367-1463c66b4c8c', 'f5af3528-b037-5bd7-8257-953a8078b8f5', '8a96f76a-137a-52b1-8f81-d9762bc5f8bd', '7f65c201-5f6b-56c9-bce8-58422d213920', '65f5e6c7-7a7f-5f0d-8c17-3ba510676679']; history [{'contract_version': 2, 'id': '079cd5bf-2600-56f6-998f-607e8bb75d6c', 'schema_version': 1, 'record_version': 2, 'namespace': 'default', 'scope': 'project', 'kind': 'episodic', 'content': 'For JavaScript projects I prefer pnpm over npm.', 'summary': None, 'entity_refs': [], 'tags': [], 'event_time': '2026-12-11T19:13:44.867186Z', 'recorded_time': '2026-12-11T19:13:45.008463Z', 'v",
      "scenarios": [
       "S2"
      ],
@@ -3045,7 +3158,7 @@
     {
      "name": "due commitment delivered once",
      "status": "passed",
-     "detail": "[{'id': 'c48c7280-b609-4b1e-a14b-b73e4688bbe2', 'kind': 'commitment', 'label': 'due', 'memory_id': 'add63759-0d3e-5a7a-b2a5-9c1da7bdd438', 'namespace': 'default', 'content': 'Send the weekly status summary to the team.', 'condition': 'due', 'due_at': '2026-12-10T19:36:49.012258+00:00', 'delivered_at': '2026-12-10T19:36:50.124010+00:00'}]",
+     "detail": "[{'id': '96212ac1-6cbd-4638-b281-03fd7203dae4', 'kind': 'commitment', 'label': 'due', 'memory_id': 'ecf4e917-86a5-5581-a367-1463c66b4c8c', 'namespace': 'default', 'content': 'Send the weekly status summary to the team.', 'condition': 'due', 'due_at': '2026-12-11T19:14:24.867186+00:00', 'delivered_at': '2026-12-11T19:14:25.336693+00:00'}]",
      "scenarios": [
       "S6"
      ],
@@ -3054,7 +3167,7 @@
     {
      "name": "restart 2 (stop -> start)",
      "status": "passed",
-     "detail": "quested (reason stop)\n  graceful stop request: neo4j pid 37592: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:49860, daemon:47176, neo4j:37592, neo4j-jvm:52316\n  force-terminated after timeout: -\n  memory released: 1502.0 MB\nowned processes remaining: 0\nowned ports listening: 0\nneo4j: ready in 15.7s, authenticated, bolt://127.0.0.1:56524 (owned pid 60656)\ndaemon: ready in 5.5s (pid 39716, loopback, authenticated)\n",
+     "detail": "quested (reason stop)\n  graceful stop request: neo4j pid 49096: console Ctrl-C helper exit 0\n  stopped gracefully: daemon-launcher:75232, daemon:70704, neo4j:49096, neo4j-jvm:72904\n  force-terminated after timeout: -\n  memory released: 1527.4 MB\nowned processes remaining: 0\nowned ports listening: 0\nneo4j: ready in 15.7s, authenticated, bolt://127.0.0.1:60869 (owned pid 56124)\ndaemon: ready in 6.5s (pid 76816, loopback, authenticated)\n",
      "scenarios": [
       "S1"
      ],
@@ -3063,7 +3176,7 @@
     {
      "name": "corrected preference survives the second restart",
      "status": "passed",
-     "detail": "['add63759-0d3e-5a7a-b2a5-9c1da7bdd438', '8875a19b-282d-52b5-aebb-56d4b498e0be', '260ac0e2-6c62-58d7-8feb-f39453b33dc0', '3a61aad0-fa5e-581b-af67-ed2da1b8cd03', '5f890c19-401d-5937-ab02-231ddbc38ba3']",
+     "detail": "['ecf4e917-86a5-5581-a367-1463c66b4c8c', 'f5af3528-b037-5bd7-8257-953a8078b8f5', '7f65c201-5f6b-56c9-bce8-58422d213920', '3208bbf2-115a-52f8-98d3-5494c68673f4', '1cc8215f-d2ac-5dc4-81ee-ce17bb1481c5']",
      "scenarios": [
       "S1",
       "S2"
@@ -3073,7 +3186,7 @@
     {
      "name": "commitment not repeated after restart",
      "status": "passed",
-     "detail": "[{'id': 'c48c7280-b609-4b1e-a14b-b73e4688bbe2', 'kind': 'commitment', 'label': 'due', 'memory_id': 'add63759-0d3e-5a7a-b2a5-9c1da7bdd438', 'namespace': 'default', 'content': 'Send the weekly status summary to the team.', 'condition': 'due', 'due_at': '2026-12-10T19:36:49.012258+00:00', 'delivered_at': '2026-12-10T19:36:50.124010+00:00'}]",
+     "detail": "[{'id': '96212ac1-6cbd-4638-b281-03fd7203dae4', 'kind': 'commitment', 'label': 'due', 'memory_id': 'ecf4e917-86a5-5581-a367-1463c66b4c8c', 'namespace': 'default', 'content': 'Send the weekly status summary to the team.', 'condition': 'due', 'due_at': '2026-12-11T19:14:24.867186+00:00', 'delivered_at': '2026-12-11T19:14:25.336693+00:00'}]",
      "scenarios": [
       "S6"
      ],
@@ -3082,7 +3195,7 @@
     {
      "name": "same application identity across sessions",
      "status": "passed",
-     "detail": "['70dc10ca-3b43-489b-853f-66e0a657c152', '70dc10ca-3b43-489b-853f-66e0a657c152', '70dc10ca-3b43-489b-853f-66e0a657c152']",
+     "detail": "['f8b90e6f-0e85-4a62-9b0f-346274907dc5', 'f8b90e6f-0e85-4a62-9b0f-346274907dc5', 'f8b90e6f-0e85-4a62-9b0f-346274907dc5']",
      "scenarios": [
       "S1"
      ],
@@ -3145,7 +3258,7 @@
     {
      "name": "tests.goals.test_goals_stack::test_compound_goal_failure_blocks_downstream_then_repair_resumes",
      "status": "passed",
-     "detail": "suite, 33.9s",
+     "detail": "suite, 35.7s",
      "scenarios": [
       "S25"
      ],
@@ -3154,7 +3267,7 @@
     {
      "name": "tests.goals.test_goals_stack::test_commitments_are_delivered_once_with_conditions",
      "status": "passed",
-     "detail": "suite, 2.3s",
+     "detail": "suite, 2.6s",
      "scenarios": [
       "S6"
      ],
@@ -3163,7 +3276,7 @@
     {
      "name": "tests.goals.test_goals_stack::test_daemon_goal_tools_and_missed_commitment_across_restart",
      "status": "passed",
-     "detail": "suite, 159.3s",
+     "detail": "suite, 149.7s",
      "scenarios": [
       "S6",
       "S29"
@@ -3226,7 +3339,7 @@
     {
      "name": "tests.goals.test_goals_unit::test_notification_file_is_written_once",
      "status": "passed",
-     "detail": "suite, 11.2s",
+     "detail": "suite, 10.9s",
      "scenarios": [],
      "component": "tests.goals.test_goals_unit"
     }
@@ -3248,7 +3361,7 @@
     {
      "name": "tests.learning.test_learning_stack::test_run_tests_from_the_project_root_is_learned_validated_and_scoped",
      "status": "passed",
-     "detail": "suite, 40.7s",
+     "detail": "suite, 41.2s",
      "scenarios": [
       "S9"
      ],
@@ -3257,7 +3370,7 @@
     {
      "name": "tests.learning.test_learning_stack::test_a_changed_command_is_never_learned_as_a_repair",
      "status": "passed",
-     "detail": "suite, 2.3s",
+     "detail": "suite, 2.4s",
      "scenarios": [
       "S9"
      ],
@@ -3266,7 +3379,7 @@
     {
      "name": "tests.learning.test_learning_stack::test_chapter_capability_pattern_and_staleness_and_no_trait_from_a_scoped_procedure",
      "status": "passed",
-     "detail": "suite, 6.7s",
+     "detail": "suite, 7.1s",
      "scenarios": [
       "S23"
      ],
@@ -3548,12 +3661,12 @@
    "metrics": {
     "queries": 162,
     "corpus_memories": 117,
-    "retrieval_p50_ms": 76.32610000291606,
-    "retrieval_p95_ms": 122.64004001117428,
-    "context_p50_ms": 80.62390000122832,
-    "context_p95_ms": 145.2890549931908,
-    "embedding_p95_ms": 13.819260001037037,
-    "context_plus_embedding_p95_ms": 159.10831499422784,
+    "retrieval_p50_ms": 29.729399990173988,
+    "retrieval_p95_ms": 31.45659000001615,
+    "context_p50_ms": 31.826250000449363,
+    "context_p95_ms": 34.25811999186408,
+    "embedding_p95_ms": 2.8210599899466615,
+    "context_plus_embedding_p95_ms": 37.07917998181074,
     "note": "warm, gate corpus size; the 10,000-memory measurement is the performance report (WP-19)",
     "checks": 2,
     "passed": 2
@@ -3568,14 +3681,14 @@
     {
      "name": "retrieval p95 (excl. embedding)",
      "status": "passed",
-     "detail": "122.6 ms vs 250 ms at 117 memories",
+     "detail": "31.5 ms vs 250 ms at 117 memories",
      "scenarios": [],
      "component": "retrieval"
     },
     {
      "name": "context assembly p95 (incl. embedding)",
      "status": "passed",
-     "detail": "159.1 ms vs 750 ms at 117 memories",
+     "detail": "37.1 ms vs 750 ms at 117 memories",
      "scenarios": [],
      "component": "retrieval"
     }

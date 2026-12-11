@@ -504,3 +504,16 @@ Decided: see decisions.md #65 (incident) and #66 (PROPOSED, operator to choose A
 Open: an isolated root made with `install` needs the embedding model (copied from the main install's `models\`, or `python -m humanai.embedding provision`) and `start`, not just `on`, before `doctor --live`. From the same review, not addressed: on Linux 2 non-integration tests fail (one Codex grant test uses Windows paths) and install fails with a Unicode data path; the reviewer's sandbox flagged unexplained Microsoft telemetry traffic during live checks (not investigated).
 Needs: operator: decide #66.
 Next: if #66 is decided, add a packet (cognition `check_claims`/`h_respond`, `eval/cases.py` CLAIM_TURNS) and start with the passive-voice regression test.
+
+## 2026-12-11 claude-opus-5-5 WP-25 verified (action status from receipts, decisions.md #66 A / #67)
+Did: `src/humanai/cognition/__init__.py`: `check_claims` now (1) on a turn with `record_memory`/`execute_authorized_task` acts removes every action-claim sentence from the model text (supported or not) and appends one status line per act from its `ActResult` (`_status_line`: operation, receipt kind and ref, exit status, uncertainty such as indexing pending; failed/waiting lines unchanged); (2) catches present-perfect passive (`has/have been`, `'s been`, `is/are now`); (3) leaves questions and more negations (`hasn't`, `is not`...) alone. `h_respond` prompt tells the model the system reports action status. `src/humanai/eval/cases.py`: 10 new designed turns (27 total) with an optional "must not be delivered" field. Tests: `tests/cognition/test_cognition_unit.py` passive-voice regression, action-turn rendering (wrong target, indexing pending, failed run exit 1, pending), receipt from an earlier turn (real tool run, then a respond turn). MANUAL "No silent claims" and audit.md row 7.3.4 updated.
+Evidence (Windows PowerShell):
+- before: the 3 new tests failed (passive claim delivered; supported claim kept on an action turn).
+- `uv run pytest tests/cognition -q -m "not live and not integration"` -> 23 passed, 8 deselected; `uv run pytest tests/e2e -q -m "not integration and not live"` -> 12 passed, 4 deselected.
+- `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0, gate: PASSED (scope all); Claim vs receipt passed (turns=27, failed_turns=0, with_failed_or_pending_acts=5); Deterministic invariants 376/376; `suite cognition [not live]` 31 passed; belief revision and false memory unchanged.
+- `doctor --live` on a started isolated root -> 33 pass, 0 fail, 1 warn (no gate run recorded on that root); `off` -> owned processes remaining: 0, owned ports listening: 0.
+- `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: see decisions.md #67. Past-tense passive ("was saved") deliberately not matched (recall of past events).
+Open: the phrase check remains best effort on turns without action acts (documented in MANUAL). Status lines name the receipt ref (memory id / command pid), not the memory content. Companion-mode replies (Claude Code, Codex) are not covered (non-goal). Scorecard temp paths scrubbed of the local username before commit.
+Needs: none
+Next: the operator picks the next packet (WP-22 stays blocked per #58); Linux test/install gaps from the Codex review are unrecorded in status.md if they matter.

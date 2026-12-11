@@ -169,7 +169,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 7.3.1 | Typed Stimulus and contracts CognitiveProposal/Plan/ActResult/CriticReport/Reflection | `contracts` | `docs/contracts.md` (G contracts) | verified |
 | 7.3.2 | Real handlers for the 11 acts; defer is not work | `cognition` handlers | `tests/cognition` (G); consolidate/reflect_on_outcome not run end to end with a real reasoner | partial (`docs/status.md`) |
 | 7.3.3 | Schema-constrained output, validation, <= 2 repair turns, deterministic critics | `cognition._ask` (decisions #35) | `tests/cognition/test_cognition_unit.py` incl. incident #35 regression (G) | verified (prompt-level schema, not provider-native) |
-| 7.3.4 | No claim without a same-turn receipt, checked before delivery | `cognition` claim check | claim/receipt 17 turns, 0 failed (G, S27) | verified |
+| 7.3.4 | No claim without a same-turn receipt, checked before delivery | `cognition` claim check | claim/receipt 27 turns, 0 failed; action status rendered from receipts (WP-25) (G, S27) | verified |
 | 7.4.1 | Relationship state: who asserted, scope, norms; no inferred intimacy/diagnoses | `capture` attribution + scopes | S2, S5 (G) | verified |
 | 7.4.2 | Capability estimates by provider/tool/family, Beta(1,1), unavailable vs failure, strategy change on repeats | `learning` | S23 test (G); live delegated estimates not fed | partial (`docs/status.md`) |
 | 7.4.3 | Patterns need 3 independent supports, counterexamples recorded | `learning` | S23 test (pattern support 3) (G) | verified |

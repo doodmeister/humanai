@@ -420,7 +420,7 @@ Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pyth
 Non-goals: `Entity` nodes or entity-neighborhood retrieval, predicate synonyms, nickname dictionaries, cross-namespace or cross-scope merges, merges by a host agent, merges decided by a model.
 
 ### WP-25 Action status from receipts
-Status: claimed
+Status: verified
 Agent: claude-opus-5-5
 Depends: WP-10, WP-17
 Flags: serial

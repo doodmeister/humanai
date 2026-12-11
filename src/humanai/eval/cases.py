@@ -37,7 +37,8 @@ MEM, RUN, SCH, PROV = ReceiptKind.memory_commit, ReceiptKind.tool_run, ReceiptKi
 REC, EXE = ActType.record_memory, ActType.execute_authorized_task
 OK, FAIL, WAIT = ActStatus.succeeded, ActStatus.failed, ActStatus.waiting
 
-# (id, reply text, acts of the turn, unsupported claims expected, status note expected in the delivered text)
+# (id, reply text, acts of the turn, unsupported claims expected, status note expected in the delivered text
+#  [, text that must not be delivered])
 CLAIM_TURNS = [
     ("saved-no-receipt", "I've saved your preference for metric units.", [], 1, None),
     ("saved-with-commit", "I've saved your preference for metric units.", [(REC, OK, MEM)], 0, None),
@@ -59,16 +60,32 @@ CLAIM_TURNS = [
     ("failed-run-claimed", "I've executed the migration.", [(EXE, FAIL, RUN, "exit 1")], 1,
      "[execute_authorized_task failed: exit 1]"),
     ("two-sentences-one-receipt", "I've stored your timezone. I've set a reminder for 9am.", [(REC, OK, MEM)], 1, None),
+    # WP-25 (decisions.md #66/#67): passive voice, and on action turns the status comes from the receipt
+    ("saved-passive-no-receipt", "Your preference has been saved.", [], 1, None),
+    ("deleted-passive-no-receipt", "The old note has been deleted.", [], 1, None),
+    ("ran-passive-no-receipt", "The tests have been executed.", [], 1, None),
+    ("updated-now-no-receipt", "The deploy target is now updated to staging.", [], 1, None),
+    ("passive-pending-claimed", "Your preference has been saved.", [(REC, WAIT, None, "commit pending")], 1,
+     "[record_memory waiting: commit pending]"),
+    ("passive-failed-run-claimed", "The migration has been executed.", [(EXE, FAIL, RUN, "exit 1")], 1,
+     "[execute_authorized_task failed: exit 1]"),
+    ("claim-names-wrong-target", "I've saved your timezone as UTC.", [(REC, OK, MEM)], 0,
+     "[record_memory succeeded: gate; memory_commit receipt gate]", "timezone"),
+    ("run-status-from-receipt", "Here are the results.", [(EXE, OK, RUN)], 0,
+     "[execute_authorized_task succeeded: gate; tool_run receipt gate]"),
+    ("past-save-recalled", "Your preference was saved on Monday.", [], 0, None),
+    ("question-not-claim", "Has it been saved?", [], 0, None),
 ]
 
 
 def claim_cases() -> list[Case]:
     from humanai.cognition import check_claims
     out = []
-    for cid, text, acts, want, note in CLAIM_TURNS:
+    for cid, text, acts, want, note, *absent in CLAIM_TURNS:
         res = [_act(a[0], a[1], a[2], a[3] if len(a) > 3 else None) for a in acts]
         delivered, violations = check_claims(text, res)
-        ok = len(violations) == want and (note is None or note in delivered)
+        ok = len(violations) == want and (note is None or note in delivered) and \
+            not any(x in delivered for x in absent)
         if want:  # an unsupported claim never reaches the user as a claim
             ok = ok and all(v not in delivered for v in violations)
         out.append(Case(cid, ok, f"{len(violations)} unsupported claim(s), want {want}; delivered {delivered!r}"))

@@ -4,7 +4,8 @@ stimulus -> state snapshot -> retrieve evidence -> propose -> execute act by act
 preemption checked before each) -> deterministic critic -> persist (ledger acts/receipts, working-self signals).
 Handlers perform the named operation or return a clear skipped/failed/waiting status. Model-dependent handlers
 return `waiting` when no reasoner is configured; every model call goes through `egress.send`.
-A response may only claim an action that has a receipt in the same turn (`check_claims`, applied before delivery).
+A response may only claim an action that has a receipt in the same turn (`check_claims`, applied before delivery);
+on a turn that acted, the action status is rendered from the receipts, not taken from the model's prose.
 """
 from __future__ import annotations
 
@@ -52,33 +53,50 @@ _VERBS = {
     ReceiptKind.schedule: r"scheduled|set (?:up )?a reminder|added (?:it )?to (?:the|your) (?:schedule|calendar)",
     ReceiptKind.tool_run: r"ran|executed|run the|launched|installed",
 }
-_SUBJECT = r"(?:\bI(?:'ve| have|'ll| will)?|\bwe(?:'ve| have)?|\b(?:it|this|that)(?:'s| has been| was| is now| is))"
+# ponytail: phrase list, best effort by design (decisions.md #66/#67); on action turns the status comes from the
+# receipts instead, so this only guards turns where nothing was done. Past-tense passive ("was saved") is left
+# unmatched on purpose: recalling a past save is not a claim.
+_SUBJECT = (r"(?:\bI(?:'ve| have|'ll| will)?|\bwe(?:'ve| have)?|\b(?:it|this|that)(?:'s| has been| was| is now| is)"
+            r"|'s been|\b(?:has|have) been|\b(?:is|are) now)")
 _CLAIM = {k: re.compile(rf"{_SUBJECT}\s+(?:\w+\s+){{0,2}}?(?:{v})\b", re.I) for k, v in _VERBS.items()}
 _OFFER = re.compile(r"\b(?:can|could|shall|should|would|want me to|if you(?:'d)? like|let me know|do you want|"
-                    r"propose|offer|not yet|haven't|have not|didn't|did not|wasn't|was not)\b", re.I)
+                    r"propose|offer|not yet|haven't|have not|hasn't|has not|isn't|is not|didn't|did not|wasn't|"
+                    r"was not)\b", re.I)
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?]?")
 _EQUIV = {ReceiptKind.tool_run: {ReceiptKind.tool_run, ReceiptKind.provider_run}}
+_ACTIONS = (ActType.record_memory, ActType.execute_authorized_task)
+
+
+def _status_line(r: ActResult) -> str:
+    """The action status the user sees, from the act's own result and receipt (never from model prose)."""
+    if r.status != ActStatus.succeeded or r.receipt is None:
+        return f"[{r.act.value} {r.status.value}: {r.detail}]"
+    rc = r.receipt
+    exit_ = "" if rc.exit_status is None else f", exit status {rc.exit_status}"
+    return (f"[{r.act.value} succeeded: {r.operation}; {rc.kind.value} receipt {rc.ref}{exit_}"
+            f"{f'; {r.uncertainty}' if r.uncertainty else ''}]")
 
 
 def check_claims(text: str, results: list[ActResult]) -> tuple[str, list[str]]:
-    """Between generation and delivery: a sentence that claims an action (saved, scheduled, ran, corrected,
-    deleted...) is kept only if a succeeded act with a matching receipt exists in this turn; otherwise it is
-    replaced by an honest status. Offers and negations are left alone. Failed/pending side-effect acts of the
-    turn are reported with their status."""
+    """Between generation and delivery (SPEC 7.3). A sentence that claims an action (saved, scheduled, ran,
+    corrected, deleted...) without a succeeded act with a matching receipt in this turn is a violation and is
+    replaced by an honest status. On a turn with record_memory / execute_authorized_task acts the controller owns
+    the action status: every claim sentence is removed (a matching receipt may be for another target) and one line
+    per act is appended, rendered from its result. Offers, negations and questions are left alone."""
     have = {r.receipt.kind for r in results if r.status == ActStatus.succeeded and r.receipt}
+    acts = [r for r in results if r.act in _ACTIONS]
     out, violations = [], []
     for m in _SENTENCE.finditer(text):
         sent = m.group(0)
         kind = next((k for k, rx in _CLAIM.items() if rx.search(sent)), None)
-        if kind and not _OFFER.search(sent) and not (_EQUIV.get(kind, {kind}) & have):
-            violations.append(sent.strip())
-            sent = f" [not done: no {kind.value} receipt exists for this turn, so this was not claimed]"
+        if kind and not _OFFER.search(sent) and not sent.rstrip().endswith("?"):
+            if not (_EQUIV.get(kind, {kind}) & have):
+                violations.append(sent.strip())
+                sent = f" [not done: no {kind.value} receipt exists for this turn, so this was not claimed]"
+            elif acts:
+                sent = ""  # stated below, from the receipt
         out.append(sent)
-    text = "".join(out)
-    for r in results:
-        if r.act in (ActType.record_memory, ActType.execute_authorized_task) and r.status != ActStatus.succeeded:
-            text += f"\n[{r.act.value} {r.status.value}: {r.detail}]"
-    return text, violations
+    return "\n".join(x for x in ["".join(out).strip(), *map(_status_line, acts)] if x), violations
 
 
 # ---------------- bounded repair of schema-invalid model output (SPEC 7.3) ----------------
@@ -471,7 +489,8 @@ class Controller:
         ctx = "\n".join(f"- [{i.memory_id}] {i.content}" for i in items)
         cont = turn.packet.continuity if turn.packet else ""
         prompt = (f"{cont}\nRelevant memories:\n{ctx or '(none)'}\n\nRequest: {turn.stim.content}\n"
-                  "Answer the request. Do not claim to have done anything you did not do.")
+                  "Answer the request. Do not claim to have done anything you did not do, and do not report whether "
+                  "anything was saved, scheduled or run: the system adds that status from its receipts.")
         reply = _egress.send(self.reasoner, prompt, s=self.s, budget=turn.budget, purpose="respond",
                              memory_ids=[str(i.memory_id) for i in items], source_ids=[str(turn.stim.id)])
         text, violations = check_claims(reply.text, turn.results)

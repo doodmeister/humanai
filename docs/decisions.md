@@ -461,3 +461,9 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
   3. Tests: the passive-voice example as the first regression test; wrong-target receipt; prior-turn receipt; pending and failed acts; each also added to `eval.cases.CLAIM_TURNS`, and the scorecard rerun.
 - Out of scope: Claude Code and Codex in companion mode write their own replies; this covers HumanAI's responses only.
 - Choices for the operator: (A, recommended) 1 + 2 + 3; (B) only 2 + 3 (widen the regex; smaller, still phrase-limited); (C) leave as is and state the limit in README and audit.md.
+
+## 67. 2026-12-11 #66 decided by the operator: A
+
+- On a turn with a `record_memory` or `execute_authorized_task` act, the controller owns the action status: every action-claim sentence the model wrote is removed (supported or not), and one status line per act is appended, rendered from its `ActResult`. Unsupported claims still count as violations; supported ones are replaced, not counted.
+- The phrase check stays as the backstop on other turns, widened to present-perfect passive (`has been`, `have been`, `'s been`, `is now`, `are now` + verb). Past-tense passive (`was saved`) stays unmatched on purpose: a memory assistant recalls past events ("it was recorded on Monday"), and on action turns rule 1 removes such sentences anyway.
+- New gate turns: passive with no receipt, claim naming the wrong target, pending and failed acts with claims; a controller test for a receipt from a prior turn. Implemented as WP-25.

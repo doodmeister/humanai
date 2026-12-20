@@ -52,7 +52,9 @@ def find_java(s: Settings) -> Path | None:
 def java_major(java: Path, timeout: float) -> tuple[int, str]:
     r = subprocess.run([str(java), "-version"], capture_output=True, text=True, timeout=timeout,
                        stdin=subprocess.DEVNULL)
-    first = (r.stderr or r.stdout).splitlines()[0] if (r.stderr or r.stdout) else ""
+    lines = (r.stderr or r.stdout or "").splitlines()
+    # The JVM may print "Picked up JAVA_TOOL_OPTIONS/_JAVA_OPTIONS: ..." before the version line.
+    first = next((ln for ln in lines if re.search(r'version "\d', ln)), lines[0] if lines else "")
     m = re.search(r'version "(\d+)(?:\.(\d+))?', first)
     if not m:
         raise Neo4jError(f"cannot parse `java -version`: {first!r}")

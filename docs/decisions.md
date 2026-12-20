@@ -445,3 +445,8 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 - 1A: only the name normal form (trim, case-fold, spaces and hyphens to `_`) matches without the operator; every other pair needs an operator merge.
 - 2A: suggestions are word-prefix pairs within a namespace and scope (`sam` / `sam lee`), at extraction review and in `humanai entity suggest`; no near-spelling suggestions.
 - 3A: no new egress; aliases resolve locally after the model answers, and the #60 key vocabulary is unchanged.
+
+## 65. 2026-12-20 incident: the eval gate did not run tests/entity
+
+- Found by `tests/e2e/test_e2e_unit.py::test_every_scenario_has_a_home_and_mapped_tests_exist`, which failed with `test directories not run by the gate: {'entity'}`. WP-24 added `tests/entity` but not a row in `humanai.eval.suites.DIRS`, so `humanai eval` never ran the entity suite and its results were missing from the scorecard.
+- Fix (WP-19's eval code): `("entity", "invariants")` added to `DIRS`. Entity matching is conservative, reversible resolution of who a memory is about, the same kind of invariant as `capture` and `graph`. The existing e2e test is the regression test.

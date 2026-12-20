@@ -491,3 +491,11 @@ Decided: MIT license, operator's choice.
 Open: none.
 Needs: none
 Next: the operator picks the next packet (WP-22 stays blocked per #58).
+
+## 2026-12-20 claude-opus-5-5 WP-24 incident fix, Windows checks pending (decisions #65)
+Did: `src/humanai/eval/suites.py` DIRS gains `("entity", "invariants")` so the gate runs tests/entity; decisions.md #65.
+Evidence: `uv run pytest tests/e2e/test_e2e_unit.py -q` -> 11 passed (was 1 failed: `test directories not run by the gate: {'entity'}`). Run in a Linux cloud container, not PowerShell. `tests/entity` itself errored here at setup (no Neo4j, model download blocked), so it was not run.
+Decided: category `invariants`, see decisions.md #65.
+Open: not yet run on Windows: `uv run pytest tests/entity -q -m "not live"`, `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` (the scorecard will now include the entity suite) and `uv run humanai doctor --live`.
+Needs: none
+Next: operator runs the Open commands in PowerShell and commits the refreshed scorecard.

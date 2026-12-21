@@ -185,3 +185,17 @@ def test_atomic_write_waits_out_a_briefly_held_target(tmp_path, monkeypatch):
     with open(path, encoding="utf-8"), pytest.raises(PermissionError):  # held past the budget: raised, never silent
         state.write_json_atomic(path, {"v": 3})
     assert json.loads(path.read_text(encoding="utf-8")) == {"v": 2}
+
+
+@pytest.mark.parametrize("out, major", [
+    ('openjdk version "21.0.12" 2026-07-21\nOpenJDK Runtime Environment', 21),
+    ("Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=127.0.0.1\nPicked up _JAVA_OPTIONS: -Xmx1g\n"
+     'openjdk version "21.0.13.1" 2026-11-17\nOpenJDK 64-Bit Server VM', 21),
+    ('java version "1.8.0_412"', 8),
+])
+def test_java_major_skips_picked_up_lines(monkeypatch, out, major):
+    # incident 2026-12-20 (Linux verification): the JVM prints "Picked up ..." before the version line
+    monkeypatch.setattr(neo4j.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=out))
+    got, raw = neo4j.java_major(Path("java"), 5)
+    assert got == major and 'version "' in raw

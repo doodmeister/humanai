@@ -421,8 +421,8 @@ Non-goals: `Entity` nodes or entity-neighborhood retrieval, predicate synonyms, 
 
 
 ### WP-25 Native Linux verification
-Status: todo
-Agent: -
+Status: claimed
+Agent: claude-opus-5-6
 Depends: WP-01, WP-08, WP-10
 Flags: serial
 Owns: `scripts/bootstrap.sh`, Linux branches in `src/humanai/lifecycle` (`neo4j.py` Java probe and path resolution, `procs.py`, `autostart.py`), platform-correct remediation and help text in `src/humanai/cli` and `src/humanai/doctor`, the Linux bootstrap branch of `tests/lifecycle/test_native_lifecycle.py`, portability fixes in `tests/providers/codex/test_codex_unit.py`, Linux rows of `docs/status.md`

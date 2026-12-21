@@ -27,6 +27,7 @@ class PathsS(_S):
     app_dir_windows: str
     app_dir_linux: str
     ascii_fallback_root: str
+    ascii_fallback_dir_linux: str
     log_keep_files: int
 
 
@@ -384,14 +385,17 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+def linux_data_home() -> Path:
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+
 def default_root() -> Path:
     if env := os.environ.get(ROOT_ENV):
         return Path(env)
     d = tomllib.loads(DEFAULTS.read_text(encoding="utf-8"))["paths"]
     if sys.platform == "win32":
         return Path(os.environ["LOCALAPPDATA"]) / d["app_dir_windows"]
-    xdg = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(xdg) / d["app_dir_linux"]
+    return linux_data_home() / d["app_dir_linux"]
 
 
 @dataclass(frozen=True)

@@ -23,6 +23,7 @@ import sqlite3
 import subprocess
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,6 +37,7 @@ DUMP_DIR = "neo4j"
 LEDGER_DB = "operations.sqlite3"
 DELETIONS = "deletions.jsonl"
 STAGING = ".staging-"
+TRANSFER = "admin-transfer"  # under the ASCII fallback root (Linux, non-ASCII backup paths)
 SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
 
 
@@ -155,11 +157,32 @@ def run_admin(s: Settings, layout: Layout, *args: str) -> str:
     return (r.stdout + r.stderr).strip()
 
 
-def _java_path(p: Path) -> str:
+@contextmanager
+def _admin_dir(s: Settings, layout: Layout, p: Path, *, load: bool):
+    """The ASCII path neo4j-admin uses for dump directory `p`. Linux has no 8.3 names, so there a non-ASCII `p` goes
+    through a user-only transfer directory under the ASCII fallback root: `p`'s files are copied in before a load,
+    the dump is moved into `p` after a successful dump, and the transfer directory is always removed."""
     safe = procs.java_safe_path(p)
-    if safe is None:
+    if safe is not None:
+        yield safe
+        return
+    if procs.WIN:
         raise BackupError(f"{p} has no ASCII (8.3) form for neo4j-admin; set backup.dir to an ASCII path")
-    return str(safe)
+    try:
+        tmp = neo4j.ascii_fallback_dir(s, layout) / TRANSFER
+    except neo4j.Neo4jError as e:
+        raise BackupError(str(e)) from None
+    shutil.rmtree(tmp, ignore_errors=True)  # left by a killed run
+    tmp.mkdir()
+    try:
+        if load:
+            shutil.copytree(p, tmp, dirs_exist_ok=True)
+        yield tmp
+        if not load:
+            for f in tmp.iterdir():
+                shutil.move(f, p / f.name)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ---------- backup ----------
@@ -205,8 +228,9 @@ def create(s: Settings, layout: Layout, say=print) -> Path:
                 say(f"backup: deletion ledger reconciled with graph tombstones ({n} entries)")
                 say("backup: stopping the app-owned Neo4j for an offline dump")
                 _stop(s, layout, [], say)
-            out = run_admin(s, layout, "database", "dump", s.neo4j.database,
-                            f"--to-path={_java_path(staging / DUMP_DIR)}", "--overwrite-destination=true")
+            with _admin_dir(s, layout, staging / DUMP_DIR, load=False) as to:
+                out = run_admin(s, layout, "database", "dump", s.neo4j.database,
+                                f"--to-path={to}", "--overwrite-destination=true")
             say(f"backup: neo4j-admin dump done ({out.splitlines()[-1] if out else 'ok'})")
             if layout.ledger.exists():
                 src = sqlite3.connect(str(layout.ledger))
@@ -288,8 +312,9 @@ def restore(s: Settings, layout: Layout, src: Path, deletions: Path | None = Non
     ledger = merge_ledgers(read_ledger(src / "data" / DELETIONS), read_ledger(newer))
     t0 = time.monotonic()
     with registry.lifecycle_lock(layout, s.lifecycle.lock_wait_seconds):
-        out = run_admin(s, layout, "database", "load", man["neo4j"]["database"],
-                        f"--from-path={_java_path(src / DUMP_DIR)}", "--overwrite-destination=true")
+        with _admin_dir(s, layout, src / DUMP_DIR, load=True) as frm:
+            out = run_admin(s, layout, "database", "load", man["neo4j"]["database"],
+                            f"--from-path={frm}", "--overwrite-destination=true")
         say(f"restore: neo4j-admin load done ({out.splitlines()[-1] if out else 'ok'})")
         layout.ensure()
         for f in (src / "data").iterdir():

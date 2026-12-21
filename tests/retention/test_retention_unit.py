@@ -83,3 +83,51 @@ def test_deletion_ledgers_merge_by_id(tmp_path):
     f = tmp_path / "d" / "deletions.jsonl"
     backup.write_ledger(f, merged)
     assert backup.read_ledger(f) == merged and backup.read_ledger(tmp_path / "missing") == []
+
+
+# ---------------- ASCII path for neo4j-admin (incident 2026-12-21: `backup` failed on a non-ASCII Linux root) ----------
+
+@pytest.fixture
+def ascii_free(tmp_path, monkeypatch):
+    """A non-ASCII root on a host without 8.3 names, with its own fallback root and one dump directory."""
+    root = tmp_path / "root ü"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "settings.toml").write_text(
+        f"[paths]\nascii_fallback_root = '{(tmp_path / 'fb').as_posix()}'\n", encoding="utf-8")
+    monkeypatch.setattr(backup.procs, "java_safe_path", lambda p: p if str(p).isascii() else None)
+    monkeypatch.setattr(backup.procs, "WIN", False)
+    d = root / "dump"
+    d.mkdir()
+    return *load(root), d
+
+
+def test_dump_goes_through_an_ascii_transfer_directory(ascii_free):
+    s, layout, d = ascii_free
+    with backup._admin_dir(s, layout, d, load=False) as to:
+        assert str(to).isascii() and list(to.iterdir()) == []
+        (to / "neo4j.dump").write_bytes(b"dump")
+    assert (d / "neo4j.dump").read_bytes() == b"dump" and not to.exists()
+
+
+def test_failed_dump_leaves_nothing_behind(ascii_free):
+    s, layout, d = ascii_free
+    with pytest.raises(backup.BackupError), backup._admin_dir(s, layout, d, load=False) as to:
+        (to / "neo4j.dump").write_bytes(b"part")
+        raise backup.BackupError("neo4j-admin failed")
+    assert not to.exists() and list(d.iterdir()) == []
+
+
+def test_load_reads_a_copy_and_keeps_the_backup(ascii_free):
+    s, layout, d = ascii_free
+    (d / "neo4j.dump").write_bytes(b"dump")
+    with backup._admin_dir(s, layout, d, load=True) as frm:
+        assert str(frm).isascii() and (frm / "neo4j.dump").read_bytes() == b"dump"
+    assert (d / "neo4j.dump").read_bytes() == b"dump" and not frm.exists()
+
+
+def test_windows_without_short_names_still_refuses(ascii_free, monkeypatch):
+    monkeypatch.setattr(backup.procs, "WIN", True)
+    s, layout, d = ascii_free
+    with pytest.raises(backup.BackupError, match="set backup.dir to an ASCII path"), \
+            backup._admin_dir(s, layout, d, load=False):
+        pass

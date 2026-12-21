@@ -294,7 +294,9 @@ Data lives **outside the source tree**, so you can upgrade or reinstall the code
 | Linux | `$XDG_DATA_HOME/humanai` |
 
 To use a different location, set `$env:HUMANAI_HOME`, or pass `--root <dir>` to every command (`-Root` to the
-scripts). Paths with spaces and non-ASCII characters work.
+scripts). Paths with spaces and non-ASCII characters work. On Linux, Neo4j cannot use a non-ASCII path, so for such a
+root the Neo4j copy **and its data** live in `$XDG_DATA_HOME/humanai-ascii/<hash of the root>` (`doctor` shows the
+path; `[paths] ascii_fallback_root` moves it).
 
 | Folder | Contents |
 | --- | --- |
@@ -1201,7 +1203,7 @@ uv run humanai off
 ```
 
 Then delete the source tree. Delete `%LOCALAPPDATA%\HumanAILocal` only if you also want the memory, the Neo4j copy
-and the model gone.
+and the model gone. On Linux with a non-ASCII root, also delete its `humanai-ascii/<hash>` directory (section 4.3).
 
 ---
 

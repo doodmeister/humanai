@@ -27,6 +27,7 @@ from conftest import cli
 
 pytestmark = pytest.mark.integration
 PY = sys.executable
+NOT_ALLOWED = ["cmd", "/c", "echo"] if sys.platform == "win32" else ["sh", "-c", "echo"]  # exists on the host
 CHILD = Path(__file__).with_name("kill_child.py")
 
 
@@ -56,7 +57,7 @@ def test_tool_executor_confines_runs_and_records_receipts(root, work, tmp_path):
     s, layout = load(root)
     g = T.Grant((str(work),), (PY,))
     for bad, why in (("python -c pass", "argument arrays"), ([], "argument arrays"),
-                     (["cmd", "/c", "echo"], "allowlist"), ([PY, "-c", "pass"], "working directory")):
+                     (NOT_ALLOWED, "allowlist"), ([PY, "-c", "pass"], "working directory")):
         with pytest.raises(T.ToolDenied, match=why):
             T.run(s, layout, bad, tmp_path if why == "working directory" else work, g)
     with pytest.raises(T.ToolDenied, match="exceeds the tools policy"):

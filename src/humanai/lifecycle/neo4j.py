@@ -25,7 +25,7 @@ from pathlib import Path
 import psutil
 
 from humanai.lifecycle import procs, registry, secrets
-from humanai.settings import Layout, Settings
+from humanai.settings import Layout, Settings, linux_data_home
 
 WIN = sys.platform == "win32"
 BOOT_MAIN = "org.neo4j.server.startup.Neo4jCommand"
@@ -76,8 +76,20 @@ class Paths:
 
 
 def _fallback_root(s: Settings, layout: Layout) -> Path:
-    base = Path(s.paths.ascii_fallback_root or (os.environ.get("SystemDrive", "C:") + "\\HumanAILocal-ascii"))
+    default = (os.environ.get("SystemDrive", "C:") + "\\HumanAILocal-ascii" if WIN
+               else linux_data_home() / s.paths.ascii_fallback_dir_linux)
+    base = Path(s.paths.ascii_fallback_root or default)
     return base / hashlib.sha256(str(layout.root.resolve()).encode()).hexdigest()[:12]
+
+
+def ascii_fallback_dir(s: Settings, layout: Layout) -> Path:
+    """This root's directory under the ASCII fallback location, created and restricted to the current user."""
+    fb = _fallback_root(s, layout)
+    if not str(fb).isascii():
+        raise Neo4jError(f"ASCII fallback root {fb} is not ASCII; set paths.ascii_fallback_root")
+    fb.mkdir(parents=True, exist_ok=True)
+    secrets.restrict_dir_to_user(fb)
+    return fb
 
 
 def resolve_paths(s: Settings, layout: Layout, safe=procs.java_safe_path) -> Paths:
@@ -101,11 +113,7 @@ def resolve_paths(s: Settings, layout: Layout, safe=procs.java_safe_path) -> Pat
         shorted = [k for k in want if got[k] != want[k]]
         note = f"8.3 short paths for {', '.join(shorted)}" if shorted else "all paths ASCII"
         return Paths(**got, fallback=False, note=note)
-    fb = _fallback_root(s, layout)
-    if not str(fb).isascii():
-        raise Neo4jError(f"ASCII fallback root {fb} is not ASCII; set paths.ascii_fallback_root")
-    fb.mkdir(parents=True, exist_ok=True)
-    secrets.restrict_dir_to_user(fb)
+    fb = ascii_fallback_dir(s, layout)
     paths = {k: fb / k for k in want}
     for p in paths.values():
         p.mkdir(parents=True, exist_ok=True)

@@ -421,7 +421,7 @@ Non-goals: `Entity` nodes or entity-neighborhood retrieval, predicate synonyms, 
 
 
 ### WP-25 Native Linux verification
-Status: claimed
+Status: in_progress
 Agent: claude-opus-5-6
 Depends: WP-01, WP-08, WP-10
 Flags: serial

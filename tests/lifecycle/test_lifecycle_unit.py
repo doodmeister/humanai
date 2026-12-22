@@ -9,7 +9,7 @@ import psutil
 import pydantic
 import pytest
 
-from humanai.lifecycle import autostart, neo4j, procs, registry, secrets
+from humanai.lifecycle import autostart, control, neo4j, procs, registry, secrets
 from humanai.lifecycle.state import Mode, Refused, StartKind, guard, read_state, update_state
 from humanai.settings import load
 
@@ -199,3 +199,40 @@ def test_java_major_skips_picked_up_lines(monkeypatch, out, major):
                         lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=out))
     got, raw = neo4j.java_major(Path("java"), 5)
     assert got == major and 'version "' in raw
+
+
+@pytest.mark.parametrize("win, role, stop", [(True, "daemon-launcher", "wait"), (False, "daemon", "http")])
+def test_launched_daemon_is_registered_by_what_its_pid_is(root, monkeypatch, win, role, stop):
+    """Incident 2026-12-21: only on Windows is the launched process a redirector in front of the daemon. On Linux it
+    is the daemon, and registering it as a launcher hid it from `start` and from the graceful HTTP stop."""
+    from humanai.daemon import client
+    s, layout = load(root)
+    layout.ensure()
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL)
+    try:
+        monkeypatch.setattr(procs, "WIN", win)
+        monkeypatch.setattr(procs, "launch_detached_console", lambda *a, **k: (child, []))
+        monkeypatch.setattr(client, "call", lambda *a, **k: {"pid": child.pid})
+        assert control.launch_daemon(s, layout)[0] == child.pid
+        assert [(e.role, e.stop, e.pid) for e in registry.load(layout)] == [(role, stop, child.pid)]
+    finally:
+        child.kill()
+        child.wait()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux default location")
+def test_default_ascii_fallback_is_an_absolute_xdg_path(root, tmp_path, monkeypatch):
+    """Incident 2026-12-21: the default was the relative directory `C:\\HumanAILocal-ascii` in the working directory."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    s, layout = load(root)
+    fb = neo4j.ascii_fallback_dir(s, layout)
+    assert fb.is_absolute() and fb.parent == tmp_path / "xdg" / s.paths.ascii_fallback_dir_linux and fb.is_dir()
+    ok, detail = secrets.user_only(fb)
+    assert ok, detail
+
+
+def test_ascii_fallback_that_is_not_ascii_is_refused(root, tmp_path):
+    write_settings(root, f"[paths]\nascii_fallback_root = '{(tmp_path / 'ü').as_posix()}'\n")
+    with pytest.raises(neo4j.Neo4jError, match="ascii_fallback_root"):
+        neo4j.ascii_fallback_dir(*load(root))
+    assert not (tmp_path / "ü").exists()

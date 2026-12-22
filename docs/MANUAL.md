@@ -294,7 +294,9 @@ Data lives **outside the source tree**, so you can upgrade or reinstall the code
 | Linux | `$XDG_DATA_HOME/humanai` |
 
 To use a different location, set `$env:HUMANAI_HOME`, or pass `--root <dir>` to every command (`-Root` to the
-scripts). Paths with spaces and non-ASCII characters work.
+scripts). Paths with spaces and non-ASCII characters work. On Linux, Neo4j cannot use a non-ASCII path, so for such a
+root the Neo4j copy **and its data** live in `$XDG_DATA_HOME/humanai-ascii/<hash of the root>` (`doctor` shows the
+path; `[paths] ascii_fallback_root` moves it).
 
 | Folder | Contents |
 | --- | --- |
@@ -1100,7 +1102,10 @@ neither launch nor stop that Neo4j. This path is implemented but has not been ex
 - **Data, not instructions.** Recalled and imported content cannot change permissions, tools or policy. Repository
   text and remembered plans never grant new permissions.
 - **No silent claims.** A reply may say an action happened (saved, ran, deleted...) only if a receipt for it exists
-  in the same turn. This is checked in code between generation and delivery.
+  in the same turn. This is checked in code between generation and delivery. On a turn that saved or ran
+  something, the status line (what, which record or command, the outcome) is written from the receipt and the
+  model's own wording about it is removed. On other turns a phrase check catches claims such as "I saved" or "it
+  has been saved"; it cannot know every phrasing, so it is a backstop, not a guarantee.
 - **Process ownership.** Every process the app starts is in the ownership registry. `off` stops exactly those
   processes.
 
@@ -1201,7 +1206,7 @@ uv run humanai off
 ```
 
 Then delete the source tree. Delete `%LOCALAPPDATA%\HumanAILocal` only if you also want the memory, the Neo4j copy
-and the model gone.
+and the model gone. On Linux with a non-ASCII root, also delete its `humanai-ascii/<hash>` directory (section 4.3).
 
 ---
 

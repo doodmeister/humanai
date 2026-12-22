@@ -6,7 +6,8 @@ settings_version = 1
 [paths]
 app_dir_windows = "HumanAILocal"          # %LOCALAPPDATA%\<this>
 app_dir_linux = "humanai"                 # $XDG_DATA_HOME/<this>
-ascii_fallback_root = ""                  # "" = %SystemDrive%\HumanAILocal-ascii (only used if 8.3 short names are unavailable)
+ascii_fallback_root = ""                  # "" = %SystemDrive%\HumanAILocal-ascii (only used if 8.3 short names are unavailable); Linux: next key
+ascii_fallback_dir_linux = "humanai-ascii"  # $XDG_DATA_HOME/<this>, used for non-ASCII roots (Linux has no 8.3 names)
 log_keep_files = 3                        # rotated console logs kept per process
 
 [lifecycle]

@@ -446,7 +446,37 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 - 2A: suggestions are word-prefix pairs within a namespace and scope (`sam` / `sam lee`), at extraction review and in `humanai entity suggest`; no near-spelling suggestions.
 - 3A: no new egress; aliases resolve locally after the model answers, and the #60 key vocabulary is unchanged.
 
-## 65. 2026-12-20 incident: the eval gate did not run tests/entity
+## 65. 2026-12-11 incident: the gate never ran tests/entity
+
+- Found by an external review (Codex). `src/humanai/eval/suites.py` `DIRS` had no `entity` entry, so `eval --fail-on-gate` never ran the 16 WP-24 tests; WP-24's recorded gate pass ("Deterministic invariants 357/357") did not include them. The check that catches this, `tests/e2e/test_e2e_unit.py::test_every_scenario_has_a_home_and_mapped_tests_exist`, failed, but it lives in `tests/e2e`, which the gate skips (it would recurse), and WP-24's exit command did not run it.
+- Fix (WP-17's code, under WP-24): `("entity", "invariants")` added to `DIRS`. `suites.unlisted()` lists test directories on disk that `DIRS` does not run, and `suites.run()` adds a failed check `tests/<dir> [not in suites.DIRS]` for each, so the gate itself fails an unlisted directory. Regression test: `tests/e2e/test_e2e_unit.py::test_gate_fails_a_test_directory_it_does_not_run`.
+- Not added: failing a directory whose suite collects zero tests (pytest exit 5). No directory is empty today; add it if one ever is.
+
+## 66. 2026-12-11 PROPOSED: action status rendered from receipts, not detected in prose (SPEC 7.3, scenario 27)
+
+- Context: found by an external review (Codex), reproduced in code. `cognition.check_claims` detects a claim with a phrase regex whose subject must be `I/we/it/this/that`, so with no receipt "I've saved your preference" is replaced but "Your preference has been saved" is delivered as written. It also matches receipts by kind only, so a reply that names the wrong memory passes on any `memory_commit` receipt. Receipts from earlier turns are already excluded (`turn.results` is per turn). The published "0 unsupported claims over 17 designed turns" holds only for phrasings the regex knows. SPEC 7.3 asks for a check between generation and delivery; a phrase list cannot cover all wording.
+- Proposal (new packet, cognition + eval cases):
+  1. On a turn with a side-effect act (`record_memory`, schedule, `execute_authorized_task`, provider run), the controller owns the action status: every action-claim sentence in the model text is removed, supported or not, and one status line per act is appended, rendered from its `ActResult` (operation, target id, status, indexing state, exit code). Examples: "Saved memory <id>; search indexing is pending." / "The reminder is waiting for approval." / "The command ran and failed with exit code 1." The wrong-target case becomes visible because the line names the target.
+  2. The regex stays as the backstop for turns with no side-effect act, widened to passive voice (any noun phrase + `has been|have been|was|were|is now` + verb). It remains best-effort, and docs say so.
+  3. Tests: the passive-voice example as the first regression test; wrong-target receipt; prior-turn receipt; pending and failed acts; each also added to `eval.cases.CLAIM_TURNS`, and the scorecard rerun.
+- Out of scope: Claude Code and Codex in companion mode write their own replies; this covers HumanAI's responses only.
+- Choices for the operator: (A, recommended) 1 + 2 + 3; (B) only 2 + 3 (widen the regex; smaller, still phrase-limited); (C) leave as is and state the limit in README and audit.md.
+
+## 67. 2026-12-11 #66 decided by the operator: A
+
+- On a turn with a `record_memory` or `execute_authorized_task` act, the controller owns the action status: every action-claim sentence the model wrote is removed (supported or not), and one status line per act is appended, rendered from its `ActResult`. Unsupported claims still count as violations; supported ones are replaced, not counted.
+- The phrase check stays as the backstop on other turns, widened to present-perfect passive (`has been`, `have been`, `'s been`, `is now`, `are now` + verb). Past-tense passive (`was saved`) stays unmatched on purpose: a memory assistant recalls past events ("it was recorded on Monday"), and on action turns rule 1 removes such sentences anyway.
+- New gate turns: passive with no receipt, claim naming the wrong target, pending and failed acts with claims; a controller test for a receipt from a prior turn. Implemented as WP-25.
+
+## 68. 2026-12-20 incident: the eval gate did not run tests/entity (same finding as #65; numbered 65 before the merge)
 
 - Found by `tests/e2e/test_e2e_unit.py::test_every_scenario_has_a_home_and_mapped_tests_exist`, which failed with `test directories not run by the gate: {'entity'}`. WP-24 added `tests/entity` but not a row in `humanai.eval.suites.DIRS`, so `humanai eval` never ran the entity suite and its results were missing from the scorecard.
 - Fix (WP-19's eval code): `("entity", "invariants")` added to `DIRS`. Entity matching is conservative, reversible resolution of who a memory is about, the same kind of invariant as `capture` and `graph`. The existing e2e test is the regression test.
+
+## 69. 2026-12-21 incident: Linux daemon registration and non-ASCII paths (WP-26; numbered 66, WP-25 before the merge)
+
+- Found by the native Linux run with real Neo4j. SPEC is unchanged and Windows takes the same branches as before.
+- Daemon registration (WP-07's `lifecycle/control.py`): the launched PID was always registered as `daemon-launcher` with `stop = "wait"`. That fits Windows, where the venv `python.exe` is a redirector in front of the daemon. On Linux the launched process is the daemon, and it skips self-registration when its PID is already listed. So `stop` never sent the HTTP shutdown and force-killed it after 60 s, and `start` did not see a running daemon. Fix: on Linux it is registered as `daemon` with `stop = "http"`. Test: `tests/lifecycle/test_lifecycle_unit.py::test_launched_daemon_is_registered_by_what_its_pid_is` (both platforms).
+- ASCII fallback (#11): Neo4j's Unix launcher also fails on non-ASCII paths (`ü` became a literal `u00FC` directory), so Linux keeps the fallback. Its default was the relative directory `C:\HumanAILocal-ascii`; on Linux it is now `$XDG_DATA_HOME/<paths.ascii_fallback_dir_linux>/<hash of root>`, mode 0700. The data there is not removed with the root (MANUAL 4.3).
+- Backup and restore (WP-12's `backup`): Linux has no 8.3 names, so `neo4j-admin` could not use a dump directory under a non-ASCII root. The dump now goes through `admin-transfer` under the same fallback root: moved into the backup after a dump, copied in before a load, removed either way. This needs temporary space for one dump. Windows without short names still refuses and names `backup.dir`.
+- Tests: the two integration tests that called `cmd` and `icacls` use `sh` and `chmod 0644` on Linux instead of being skipped whole, because the rest of each test (process-group kill, the other doctor faults) is Linux evidence WP-26 needs.

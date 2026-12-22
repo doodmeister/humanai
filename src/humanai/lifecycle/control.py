@@ -90,9 +90,10 @@ def launch_daemon(s: Settings, layout: Layout) -> tuple[int, float]:
     argv = [sys.executable, "-m", "humanai", "--root", str(layout.root), "serve", "--spawned"]
     t0 = time.monotonic()
     proc, _warns = procs.launch_detached_console(argv, layout.root, dict(os.environ, PYTHONIOENCODING="utf-8"), log)
-    # a venv python.exe is a redirector whose child is the real daemon; the daemon registers itself as `daemon`
-    registry.add(layout, registry.owned_from(psutil.Process(proc.pid), "daemon-launcher", stop="wait",
-                                             argv0="humanai serve"))
+    # Windows: a venv python.exe is a redirector whose child is the real daemon, which registers itself as `daemon`.
+    # Linux: the launched process is the daemon, so it is registered as that (it skips a PID already listed).
+    role, how = ("daemon-launcher", "wait") if procs.WIN else ("daemon", "http")
+    registry.add(layout, registry.owned_from(psutil.Process(proc.pid), role, stop=how, argv0="humanai serve"))
     while True:
         try:
             st = call(layout, "GET", "/v1/status", timeout=2)

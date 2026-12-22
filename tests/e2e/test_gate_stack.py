@@ -128,7 +128,10 @@ def test_doctor_live_passes_healthy_and_diagnoses_each_fault(stack, monkeypatch)
     s, layout = load(stack)
     store = ProfileStore(s, layout)
     tok = store.token_file(store.cli_profile().profile_id)
-    subprocess.run(["icacls", str(tok), "/grant", "*S-1-1-0:R"], check=True, capture_output=True)  # Everyone: read
+    if procs.WIN:
+        subprocess.run(["icacls", str(tok), "/grant", "*S-1-1-0:R"], check=True, capture_output=True)  # Everyone: read
+    else:
+        tok.chmod(0o644)
     try:
         rc, lines = run_doctor(stack)
         assert rc == 1 and any(tok.name in x for x in failing(lines, "client token file permissions")), lines

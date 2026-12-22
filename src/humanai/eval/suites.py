@@ -113,10 +113,16 @@ DIRS: list[tuple[str, str]] = [
     ("vector", "invariants"), ("retrieval", "invariants"), ("cognition", "invariants"), ("daemon", "invariants"),
     ("mcp", "invariants"), ("lifecycle", "invariants"), ("goals", "executive"), ("retention", "invariants"),
     ("learning", "procedure"), ("reflection", "invariants"), ("providers/claude", "invariants"),
-    ("providers/codex", "invariants"), ("ui", "invariants"), ("extraction", "invariants"), ("entity", "invariants"),
-    ("e2e", "invariants"),
+    ("providers/codex", "invariants"), ("ui", "invariants"), ("extraction", "invariants"),
+    ("entity", "invariants"), ("e2e", "invariants"),
 ]
 SKIP = {"e2e"}  # the gate's own tests start the gate: running them inside it would recurse
+
+
+def unlisted() -> list[str]:
+    """Test directories on disk that DIRS does not run (each one fails the gate)."""
+    on_disk = {p.parent.relative_to(TESTS).as_posix() for p in TESTS.rglob("test_*.py")}
+    return sorted(on_disk - {d for d, _ in DIRS})
 
 
 def _parse(xml: Path, category: str, kind: str) -> list[tuple[str, Check]]:
@@ -139,8 +145,10 @@ def _parse(xml: Path, category: str, kind: str) -> list[tuple[str, Check]]:
 
 def run(work: Path, live: bool, say=print, only: set[str] | None = None) -> tuple[list[tuple[str, Check]], dict]:
     """Run every suite directory; returns ([(category, check)], {dir: summary})."""
-    checks, summary = [], {}
-    passes = [("not live", "suite")] + ([("live", "live")] if live else [])
+    checks = [("invariants", Check(f"tests/{d} [not in suites.DIRS]", FAILED, "test directory the gate does not run"))
+              for d in unlisted()]
+    summary = {}
+    passes =[("not live", "suite")] + ([("live", "live")] if live else [])
     for d, cat in DIRS:
         if d in SKIP or (only and d not in only):
             continue

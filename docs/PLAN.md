@@ -419,8 +419,19 @@ Deliver: [the enhancement proposal](proposals/entity-matching.md) as decided in 
 Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run python -m humanai.contracts.gen --check`; `uv run pytest tests/entity -q -m "not live"`, `uv run pytest tests/extraction -q -m "not live"`, `uv run pytest tests/ui -q -m "not live"` , `uv run pytest tests/learning -q -m "not live"` and `uv run pytest tests/contracts tests/capture tests/graph -q -m "not live"` (separate runs: these suites import their own `conftest`), 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with belief revision and false memory unchanged; `uv run humanai doctor --live` on the started isolated stack with 0 fail (new check: merge and unmerge probe in its own namespace, no egress); `off` leaves 0 owned processes.
 Non-goals: `Entity` nodes or entity-neighborhood retrieval, predicate synonyms, nickname dictionaries, cross-namespace or cross-scope merges, merges by a host agent, merges decided by a model.
 
+### WP-25 Action status from receipts
+Status: verified
+Agent: claude-opus-5-5
+Depends: WP-10, WP-17
+Flags: serial
+Owns: `src/humanai/cognition` (`check_claims`, `h_respond` prompt), `src/humanai/eval/cases.py` (new `CLAIM_TURNS`), `tests/cognition`, `tests/e2e` (claim cases), `README.md`, `docs/MANUAL.md`
+Spec: 7.3, 11.2
+Scenarios: 27 (a response claims an action only with a same-turn receipt; failed or pending reported as such)
+Deliver: decisions.md #66 option A as decided in #67: controller-rendered action status on action turns, passive-voice backstop, new designed turns.
+Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pytest tests/cognition -q -m "not live and not integration"` and `uv run pytest tests/e2e -q -m "not integration and not live"`, 0 failed; `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` exit 0 with Claim vs receipt passed over the larger turn set; `uv run humanai doctor --live` on the started isolated stack with 0 fail; `off` leaves 0 owned processes.
+Non-goals: wording of Claude Code or Codex replies in companion mode; a model-based claim classifier; structured reply contracts.
 
-### WP-25 Native Linux verification
+### WP-26 Native Linux verification
 Status: in_progress
 Agent: claude-opus-5-6
 Depends: WP-01, WP-08, WP-10

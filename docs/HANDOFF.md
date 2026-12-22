@@ -492,6 +492,48 @@ Open: none.
 Needs: none
 Next: the operator picks the next packet (WP-22 stays blocked per #58).
 
+## 2026-12-11 claude-opus-5-5 WP-24 verified (incident #65: gate did not run tests/entity; #66 PROPOSED)
+Did: external review (Codex) found two gaps; both confirmed in code. (1) `src/humanai/eval/suites.py`: `("entity", "invariants")` added to `DIRS`; `suites.unlisted()` + a failed check `tests/<dir> [not in suites.DIRS]` in `suites.run()` so the gate itself fails a test directory it does not run (the old check lived in skipped `tests/e2e`). Regression test `tests/e2e/test_e2e_unit.py::test_gate_fails_a_test_directory_it_does_not_run`; the existing coverage test now uses `suites.unlisted()`. (2) Claim checker misses passive voice ("Your preference has been saved" passes with no receipt) and matches receipts by kind only: written up as decisions.md #66 PROPOSED, no code.
+Evidence (Windows PowerShell):
+- before: `uv run pytest tests/e2e/test_e2e_unit.py -k home_and_mapped` -> 1 failed (test directories not run by the gate).
+- `uv run pytest tests/e2e -q -m "not integration and not live"` -> 12 passed, 4 deselected.
+- `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0, gate: PASSED (scope all); `suite entity [not live]` -> 16 passed; Deterministic invariants 373/373 (was 357 without entity); Claim vs receipt passed (turns=17); belief revision and false memory unchanged.
+- `doctor --live` on a started isolated root -> 33 pass, 0 fail, 1 warn (no gate run recorded on that root); `off` -> owned processes remaining: 0, owned ports listening: 0.
+- `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: see decisions.md #65 (incident) and #66 (PROPOSED, operator to choose A/B/C). Scorecard temp paths scrubbed of the local username before commit, as in 72abe96.
+Open: an isolated root made with `install` needs the embedding model (copied from the main install's `models\`, or `python -m humanai.embedding provision`) and `start`, not just `on`, before `doctor --live`. From the same review, not addressed: on Linux 2 non-integration tests fail (one Codex grant test uses Windows paths) and install fails with a Unicode data path; the reviewer's sandbox flagged unexplained Microsoft telemetry traffic during live checks (not investigated).
+Needs: operator: decide #66.
+Next: if #66 is decided, add a packet (cognition `check_claims`/`h_respond`, `eval/cases.py` CLAIM_TURNS) and start with the passive-voice regression test.
+
+## 2026-12-11 claude-opus-5-5 WP-25 verified (action status from receipts, decisions.md #66 A / #67)
+Did: `src/humanai/cognition/__init__.py`: `check_claims` now (1) on a turn with `record_memory`/`execute_authorized_task` acts removes every action-claim sentence from the model text (supported or not) and appends one status line per act from its `ActResult` (`_status_line`: operation, receipt kind and ref, exit status, uncertainty such as indexing pending; failed/waiting lines unchanged); (2) catches present-perfect passive (`has/have been`, `'s been`, `is/are now`); (3) leaves questions and more negations (`hasn't`, `is not`...) alone. `h_respond` prompt tells the model the system reports action status. `src/humanai/eval/cases.py`: 10 new designed turns (27 total) with an optional "must not be delivered" field. Tests: `tests/cognition/test_cognition_unit.py` passive-voice regression, action-turn rendering (wrong target, indexing pending, failed run exit 1, pending), receipt from an earlier turn (real tool run, then a respond turn). MANUAL "No silent claims" and audit.md row 7.3.4 updated.
+Evidence (Windows PowerShell):
+- before: the 3 new tests failed (passive claim delivered; supported claim kept on an action turn).
+- `uv run pytest tests/cognition -q -m "not live and not integration"` -> 23 passed, 8 deselected; `uv run pytest tests/e2e -q -m "not integration and not live"` -> 12 passed, 4 deselected.
+- `uv run humanai eval --fail-on-gate --out docs/eval/scorecard.json` -> exit 0, gate: PASSED (scope all); Claim vs receipt passed (turns=27, failed_turns=0, with_failed_or_pending_acts=5); Deterministic invariants 376/376; `suite cognition [not live]` 31 passed; belief revision and false memory unchanged.
+- `doctor --live` on a started isolated root -> 33 pass, 0 fail, 1 warn (no gate run recorded on that root); `off` -> owned processes remaining: 0, owned ports listening: 0.
+- `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: see decisions.md #67. Past-tense passive ("was saved") deliberately not matched (recall of past events).
+Open: the phrase check remains best effort on turns without action acts (documented in MANUAL). Status lines name the receipt ref (memory id / command pid), not the memory content. Companion-mode replies (Claude Code, Codex) are not covered (non-goal). Scorecard temp paths scrubbed of the local username before commit.
+Needs: none
+Next: the operator picks the next packet (WP-22 stays blocked per #58); Linux test/install gaps from the Codex review are unrecorded in status.md if they matter.
+
+## 2026-12-11 claude-opus-5-5 WP-25 verified (docs: status.md rows for the rest of the Codex review)
+Did: three Unverified rows at the end of `docs/status.md`: Linux non-integration test failures (242 passed, 2 failed, 3 skipped as reported), Linux install under a non-ASCII data path, unexplained outbound "Microsoft telemetry" flagged by the reviewer's sandbox. Each with the command that would verify it. None reproduced here.
+Evidence: `uv run python scripts/check_plan.py --status docs/status.md` -> check_plan: OK. doctor --live not rerun (docs only).
+Decided: recorded as unverified (reported by an external review), not as gaps or risks: no owner packet yet.
+Open: all three rows.
+Needs: none
+Next: the operator picks the next packet; the telemetry row is the cheapest to settle (Windows, one command during `doctor --live`).
+
+## 2026-12-11 claude-opus-5-5 WP-25 verified (docs: outbound-traffic check run on Windows)
+Did: ran the status.md outbound-traffic check on Windows. Every established non-loopback TCP connection on the machine was sampled every 0.5 s (script in the session scratchpad) from before `start` through `doctor --live` to `off`, on an isolated root, and attributed by process tree and ownership registry. Updated that status.md row with the result, and added a row for the bolt-port collision between two installs.
+Evidence: isolated root with `[neo4j] bolt_port = 7797`: `doctor --live` -> 33 pass, 0 fail, 1 warn; `off` -> owned processes remaining: 0. Outbound from our tree: only `claude.exe` and `codex.exe` (the doctor provider probe). None from python or java. The Microsoft endpoints came from OS processes already connected before `start`. `check_plan.py --status` -> OK.
+Decided: none.
+Open: no coverage for sub-0.5 s connections, UDP/DNS, or Linux. Port-collision misdiagnosis (WP-01 lifecycle) recorded in status.md, not fixed. The first attempt failed on that collision because the operator's own stack was running (started on demand by a HumanAI MCP call in this session); it was left running.
+Needs: WP-01 owner: on `start`, report a bolt port held by a process that is not ours, instead of a password mismatch.
+Next: the operator picks the next packet.
+
 ## 2026-12-20 claude-opus-5-5 WP-24 incident fix, Windows checks pending (decisions #65)
 Did: `src/humanai/eval/suites.py` DIRS gains `("entity", "invariants")` so the gate runs tests/entity; decisions.md #65.
 Evidence: `uv run pytest tests/e2e/test_e2e_unit.py -q` -> 11 passed (was 1 failed: `test directories not run by the gate: {'entity'}`). Run in a Linux cloud container, not PowerShell. `tests/entity` itself errored here at setup (no Neo4j, model download blocked), so it was not run.
@@ -515,3 +557,11 @@ Decided: see decisions.md #66.
 Open: not run on Windows (this container is Linux): in PowerShell `uv run pytest tests/lifecycle -q -m "not live"`, `uv run pytest tests/daemon -q -m "not live"`, `uv run pytest tests/retention -q -m "not live"`, `uv run pytest tests/cognition -q -m "not live"`, `uv run pytest tests/e2e -q -m "not live"`, then `uv run humanai start`, `uv run humanai doctor --live`, `uv run humanai off`. Files changed outside WP-25's Owns, under the incident rule: `src/humanai/lifecycle/control.py`, `src/humanai/settings`, `src/humanai/backup`, `tests/retention/test_retention_unit.py`, the two integration tests, `docs/MANUAL.md`. Still failing on Linux: `tests/lifecycle/test_native_lifecycle.py` calls `powershell` (Deliver 3); `tests/mcp/test_register.py[claude_code]` gets "folder not trusted" from the installed Claude Code (version drift, not Linux). The paid live gate was not run. Fallback directories of deleted test roots stay in `humanai-ascii`.
 Needs: none
 Next: Deliver items 2 to 6 of WP-25 (bootstrap.sh model provisioning, the Linux branch of test_native_lifecycle, help text, codex grant test, `.desktop` quoting).
+
+## 2026-12-22 claude-opus-5-6 WP-26 in_progress (merge of the Windows main commits into the Linux branch)
+Did: merged local `main` (5 unpushed commits, b3a2ca5..7d36555) into the PR 4 branch. Both sides had used the same numbers, so the Linux side was renumbered: packet "Native Linux verification" is WP-26 (WP-25 is "Action status from receipts"); its decisions are #68 (gate and tests/entity, same finding as #65) and #69 (Linux daemon registration and non-ASCII paths). In the three entries just above (2026-12-20 and 2026-12-21) read WP-25 as WP-26, #65 as #68 and #66 as #69; those entries are left as written. `src/humanai/eval/suites.py`: both sides added the same `entity` row, kept once, with main's `unlisted()` check. `docs/status.md`: the non-ASCII Linux install row now names the fix (#69).
+Evidence (Windows PowerShell, on the merged tree): `uv run pytest tests/cognition -q -m "not live"` -> 31 passed; `uv run pytest tests/e2e -q -m "not live"` -> 16 passed; `uv run python scripts/check_plan.py` -> check_plan: OK; `--status docs/status.md` -> check_plan: OK.
+Decided: Linux side renumbered because the Windows numbers are cited in code, tests and audit.md.
+Open: doctor --live and the full `eval --fail-on-gate` were not rerun on the merged tree (the operator's stack was running and was left alone). The Linux items open in the 2026-12-21 entry stay open.
+Needs: none
+Next: operator merges PR 4 with a merge commit; then WP-26 Deliver items 2 to 6.

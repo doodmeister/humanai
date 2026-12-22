@@ -67,9 +67,16 @@ def test_every_scenario_has_a_home_and_mapped_tests_exist():
     assert missing == [], f"scenario map names tests that do not exist: {missing}"
     homed = set(CORE_SCENARIOS) | {s for v in suites.SCENARIO_TESTS.values() for s in v}
     assert {f"S{i}" for i in range(1, 31)} <= homed
-    dirs = {d for d, _ in suites.DIRS}
-    on_disk = {p.parent.relative_to(TESTS).as_posix() for p in TESTS.rglob("test_*.py")}
-    assert on_disk <= dirs, f"test directories not run by the gate: {on_disk - dirs}"
+    assert suites.unlisted() == [], f"test directories not run by the gate: {suites.unlisted()}"
+
+
+def test_gate_fails_a_test_directory_it_does_not_run(tmp_path, monkeypatch):
+    # incident (decisions.md #65): tests/entity existed but the gate never ran it, and the check above is in
+    # tests/e2e, which the gate skips. The gate itself must fail an unlisted directory.
+    monkeypatch.setattr(suites, "DIRS", [d for d in suites.DIRS if d[0] != "entity"])
+    checks, _ = suites.run(tmp_path, live=False, say=lambda *_: None, only={"(none)"})
+    bad = [c for _, c in checks if c.status == SC.FAILED]
+    assert [c.name for c in bad] == ["tests/entity [not in suites.DIRS]"]
 
 
 def test_scenarios_report_each_outcome_separately():

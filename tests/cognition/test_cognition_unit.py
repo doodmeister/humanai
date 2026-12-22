@@ -175,6 +175,56 @@ def test_claims_need_a_same_turn_receipt():
     assert v and "[record_memory waiting: commit pending]" in text
 
 
+def test_passive_voice_claim_without_a_receipt_is_not_delivered():
+    # WP-25 regression (decisions.md #66): the subject list missed passive voice
+    for claim in ("Your preference has been saved.", "The note has been deleted.", "The tests have been executed.",
+                  "Your reminder's been scheduled for Friday.", "The deploy target is now updated to staging."):
+        text, v = check_claims(claim, [])
+        assert v == [claim] and claim not in text, claim
+    for fine in ("Your preference was saved on Monday.", "Has it been saved? I can check.",
+                 "Your preference has not been saved yet."):
+        assert check_claims(fine, [])[1] == [], fine
+
+
+def test_action_turn_status_is_rendered_from_the_act_results():
+    # WP-25 (#67): on a turn with record_memory / execute_authorized_task acts the controller owns the status;
+    # the model's own claim sentences are removed even when a receipt of that kind exists (it may name the wrong
+    # target), and one line per act names the receipt
+    saved = act(ActType.record_memory, ActStatus.succeeded, ReceiptKind.memory_commit).model_copy(
+        update={"operation": "memory committed (created, v1, indexing pending)", "uncertainty": "indexing pending"})
+    text, v = check_claims("I've saved your timezone as UTC. Anything else?", [saved])
+    assert v == [] and "timezone" not in text and "Anything else?" in text
+    assert "[record_memory succeeded: memory committed (created, v1, indexing pending); memory_commit receipt ref; " \
+           "indexing pending]" in text
+    ran = act(ActType.execute_authorized_task, ActStatus.failed, ReceiptKind.tool_run, detail="exit status 1")
+    ran = ran.model_copy(update={"receipt": ran.receipt.model_copy(update={"exit_status": 1})})
+    text, v = check_claims("The migration has been executed.", [ran])
+    assert v == ["The migration has been executed."] and "migration" not in text
+    assert "[execute_authorized_task failed: exit status 1]" in text
+    pending = act(ActType.record_memory, ActStatus.waiting, detail="commit pending")
+    text, v = check_claims("Your preference has been saved.", [pending])
+    assert v and "has been saved" not in text and "[record_memory waiting: commit pending]" in text
+    retrieved = act(ActType.retrieve_context, ActStatus.succeeded, ReceiptKind.retrieval)
+    assert check_claims("Here is what I found.", [retrieved]) == ("Here is what I found.", [])  # not an action turn
+
+
+def test_a_receipt_from_an_earlier_turn_does_not_support_a_claim(env, tmp_path):
+    s, layout, led = env
+    work = tmp_path / "work"
+    work.mkdir()
+    import sys
+    s = with_(s, "tools", allowed_roots=[str(work)], allowlist=[sys.executable])
+    run = {"act": "execute_authorized_task", "argv": [sys.executable, "-c", "pass"], "cwd": str(work),
+           "grant": {"roots": [str(work)], "allowlist": [sys.executable]}}
+    t1 = task(led, steps=[run])
+    assert Controller(s, layout, led).run(t1, OWNER) == TaskState.succeeded
+    assert led.acts(t1["id"])[0]["result"].receipt.kind == ReceiptKind.tool_run
+    t2 = task(led, steps=[{"act": "respond"}])
+    Controller(s, layout, led, reasoner=Scripted("I ran the tests and they passed.")).run(t2, OWNER)
+    got = led.get(t2["id"])["summary"]
+    assert "ran the tests" not in got and "no tool_run receipt" in got
+
+
 def test_response_claim_is_corrected_before_delivery(env):
     s, layout, led = env
     t = task(led, steps=[{"act": "respond"}])

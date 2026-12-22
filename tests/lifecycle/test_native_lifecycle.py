@@ -143,7 +143,8 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
 
     # a registered Job-Object child, and an enabled login entry, then `off` with the daemon absent (dead)
     procs.force_kill(registry.alive(layout, "daemon"))  # by registry PID + start time
-    child = procs.ChildJob().spawn(layout, [sys.executable, "-c", "import time; time.sleep(600)"])
+    job = procs.ChildJob()  # keep the reference: on Windows the job closes, and kills the child, when it is collected
+    child = job.spawn(layout, [sys.executable, "-c", "import time; time.sleep(600)"])
     name = autostart.entry_name(s, layout)
     autostart.install(name, autostart.command(layout))
     assert autostart.status(name) == "enabled"

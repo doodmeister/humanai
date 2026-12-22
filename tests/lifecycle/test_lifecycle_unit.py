@@ -100,7 +100,8 @@ def test_off_counts_a_child_its_parent_has_not_reaped_as_stopped(root, ignore_si
     _, layout = load(root)
     code = ("import signal, time; " + ("signal.signal(signal.SIGTERM, signal.SIG_IGN); " if ignore_sigterm else "")
             + "print('up', flush=True); time.sleep(600)")
-    child = procs.ChildJob().spawn(layout, [sys.executable, "-c", code], stdout=subprocess.PIPE)
+    job = procs.ChildJob()  # keep the reference: on Windows the job closes, and kills the child, when it is collected
+    child = job.spawn(layout, [sys.executable, "-c", code], stdout=subprocess.PIPE)
     try:
         assert child.stdout.readline().strip() == b"up"
         r = subprocess.run([sys.executable, "-m", "humanai", "--root", str(root), "off"], capture_output=True,

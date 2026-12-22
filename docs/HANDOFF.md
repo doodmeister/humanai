@@ -573,3 +573,11 @@ Decided: see decisions.md #70.
 Open: the packet is not `verified`: (1) Windows not run. In PowerShell: `uv run pytest tests/lifecycle -q -m "not live"`, `uv run pytest tests/providers/codex/test_codex_unit.py -q`, then `uv run humanai stop`, `uv run humanai start`, `uv run humanai doctor --live`, `uv run humanai off`. (2) `tests/mcp/test_register.py[claude_code]` fails in this container because it sets `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`, which makes Claude Code ignore the trust the test writes; the setting was left alone. Needs an ordinary Linux terminal (status.md row). Not run on Linux: the rest of `tests/e2e`, the full and the paid eval gate, `-m live` tests, a real desktop login start. Changed outside Owns: `tests/lifecycle/test_lifecycle_unit.py`, `src/humanai/lifecycle/control.py` and `registry.py` (incident rule), README, MANUAL, audit.md.
 Needs: none
 Next: the operator runs the PowerShell commands in Open (1), then `uv run pytest tests/mcp -q -m "not live"` on an ordinary Linux machine when one is available.
+
+## 2026-12-22 claude-opus-5-6 WP-26 in_progress (test fix from the Windows run)
+Did: the operator's Windows run failed `tests/lifecycle/test_lifecycle_unit.py::test_off_counts_a_child_its_parent_has_not_reaped_as_stopped[False]`: the test kept no reference to its `ChildJob`, so the Job Object closed on collection and killed the child before it printed "up". The test now keeps the reference. `test_native_lifecycle.py` had the same pattern (its child was probably already dead when `off` ran on Windows) and got the same change. No product code changed.
+Evidence (bash, Linux): `uv run pytest tests/lifecycle/test_lifecycle_unit.py -q` -> 46 passed, 1 skipped; `uv run pytest tests/lifecycle/test_native_lifecycle.py -q` -> 1 passed. doctor --live not rerun (tests only).
+Decided: none.
+Open: Windows rerun of `uv run pytest tests/lifecycle -q -m "not live"` in PowerShell; the other items in the entry above.
+Needs: none
+Next: rerun the lifecycle suite on Windows.

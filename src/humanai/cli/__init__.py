@@ -20,7 +20,8 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(prog="humanai")
-    ap.add_argument("--root", type=Path, help="data root (default: %%LOCALAPPDATA%%\\HumanAILocal or $HUMANAI_HOME)")
+    default = r"%%LOCALAPPDATA%%\HumanAILocal" if sys.platform == "win32" else "$XDG_DATA_HOME/humanai"
+    ap.add_argument("--root", type=Path, help=f"data root (default: {default} or $HUMANAI_HOME)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("install", help="provision Neo4j (pinned, checksummed), config, credentials")
     st = sub.add_parser("start", help="start the stack in the background (Neo4j, then the daemon)")

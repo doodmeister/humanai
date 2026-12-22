@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from humanai.settings import Layout, Settings, default_root
 WIN = sys.platform == "win32"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+EXEC_RESERVED = re.compile(r"""[\s"'\\><~|&;$*?#()`]""")  # Desktop Entry spec: arguments that must be quoted
 ENABLED, DISABLED = b"\x02" + b"\x00" * 11, b"\x03" + b"\x00" * 11
 
 
@@ -34,6 +36,17 @@ def command(layout: Layout) -> list[str]:
 def _desktop(name: str) -> Path:
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return base / "autostart" / f"{name}.desktop"
+
+
+def _desktop_exec(argv: list[str]) -> str:
+    """Desktop Entry spec `Exec` value: only double quotes quote, `%` is doubled (field codes), and the
+    string-value escaping applies on top, so every backslash is written twice."""
+    def quote(a: str) -> str:
+        a = a.replace("%", "%%")
+        if a and not EXEC_RESERVED.search(a):
+            return a
+        return ('"' + re.sub(r'(["`$\\])', r"\\\1", a) + '"').replace("\\", "\\\\").replace("\n", "\\n")
+    return " ".join(map(quote, argv))
 
 
 def status(name: str) -> str:
@@ -72,8 +85,7 @@ def install(name: str, argv: list[str]) -> None:
     if not WIN:
         f = _desktop(name)
         f.parent.mkdir(parents=True, exist_ok=True)
-        import shlex
-        f.write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={shlex.join(argv)}\nHidden=false\n", encoding="utf-8")
+        f.write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={_desktop_exec(argv)}\nHidden=false\n", encoding="utf-8")
         return
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:

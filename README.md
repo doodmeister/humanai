@@ -247,11 +247,11 @@ fails it (decisions.md #52). A search whose date window was too wide to prefilte
 `time_filter_after_cap` in `degraded` (from `memory_search` and `context_get`), because in-range results may be
 missing.
 
-## Linux (secondary, not verified)
+## Linux (secondary)
 
-The code has Linux branches (process groups, `fcntl` lock, XDG paths, `bin/neo4j console`), but they have not run
-on a Linux machine (`docs/status.md`). The commands are the same with `sh scripts/bootstrap.sh` in place of the
-PowerShell script.
+The install, lifecycle, daemon and MCP bridge were verified on Ubuntu 24.04 in December 2026 (`docs/status.md`, WP-26).
+Provider runs (Claude, Codex) and the UI in a browser were not. The commands are the same with
+`sh scripts/bootstrap.sh` in place of the PowerShell script.
 
 ## Documentation
 

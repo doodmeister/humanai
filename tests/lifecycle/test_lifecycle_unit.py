@@ -1,5 +1,6 @@
 """Unit tests for WP-01 building blocks (no Neo4j)."""
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -9,6 +10,7 @@ import psutil
 import pydantic
 import pytest
 
+from humanai import cli
 from humanai.lifecycle import autostart, control, neo4j, procs, registry, secrets
 from humanai.lifecycle.state import Mode, Refused, StartKind, guard, read_state, update_state
 from humanai.settings import load
@@ -89,6 +91,30 @@ def test_registry_requires_matching_start_time(root):
     assert [e.create_time for e in registry.prune(layout)] == [good.create_time]
 
 
+@pytest.mark.parametrize("ignore_sigterm", [False, pytest.param(True, marks=pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has no SIGTERM to ignore"))])
+def test_off_counts_a_child_its_parent_has_not_reaped_as_stopped(root, ignore_sigterm):
+    """On Linux an exited process stays a zombie until its parent reaps it. This test is that parent and does not
+    reap before `off` returns; `off` must not wait for the timeout and then report the child as remaining."""
+    write_settings(root, "[lifecycle]\noff_timeout_seconds = 3\n")
+    _, layout = load(root)
+    code = ("import signal, time; " + ("signal.signal(signal.SIGTERM, signal.SIG_IGN); " if ignore_sigterm else "")
+            + "print('up', flush=True); time.sleep(600)")
+    child = procs.ChildJob().spawn(layout, [sys.executable, "-c", code], stdout=subprocess.PIPE)
+    try:
+        assert child.stdout.readline().strip() == b"up"
+        r = subprocess.run([sys.executable, "-m", "humanai", "--root", str(root), "off"], capture_output=True,
+                           timeout=60, encoding="utf-8", errors="replace")
+        assert r.returncode == 0 and "owned processes remaining: 0" in r.stdout, r.stdout + r.stderr
+        how = "force-terminated after timeout" if ignore_sigterm else "stopped gracefully"
+        assert f"{how}: child:{child.pid}" in r.stdout, r.stdout
+        assert child.poll() is not None and not registry.alive(layout)
+    finally:
+        child.kill()
+        child.wait(timeout=10)
+        child.stdout.close()
+
+
 def test_lock_is_exclusive_across_processes(root):
     _, layout = load(root)
     code = ("import sys; from pathlib import Path; from humanai.settings import load; from humanai.lifecycle import registry\n"
@@ -157,6 +183,43 @@ def test_autostart_disable_keeps_entry(root):
     finally:
         autostart.remove(name)
     assert autostart.status(name) == "absent"
+
+
+@pytest.mark.parametrize("arg,written", [
+    ("/opt/py/bin/python3", "/opt/py/bin/python3"),
+    ("--root", "--root"),
+    ("/home/me/my data ü", '"/home/me/my data ü"'),
+    ("it's", '"it\'s"'),
+    ("100%", "100%%"),
+    ('a"b', r'"a\\"b"'),
+    ("a$b", r'"a\\$b"'),
+    ("a`b", r'"a\\`b"'),
+    ("a\\b", r'"a\\\\b"'),
+    ("", '""'),
+])
+def test_desktop_exec_uses_desktop_entry_quoting(tmp_path, monkeypatch, arg, written):
+    """Desktop Entry spec, Exec key: only double quotes quote; \" ` $ \\ are backslash-escaped inside them, and the
+    string-value rule then doubles every backslash; a literal % is %%."""
+    monkeypatch.setattr(autostart, "WIN", False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    autostart.install("entry", ["cmd", arg])
+    lines = (tmp_path / "autostart" / "entry.desktop").read_text(encoding="utf-8").splitlines()
+    assert f"Exec=cmd {written}" in lines
+
+
+def test_help_and_remediation_name_this_platforms_paths(tmp_path, capsys):
+    script, data = ((r"scripts\bootstrap.ps1", r"%LOCALAPPDATA%\HumanAILocal") if sys.platform == "win32"
+                    else ("sh scripts/bootstrap.sh", "$XDG_DATA_HOME/humanai"))
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert data in " ".join(capsys.readouterr().out.split())
+    assert cli.main(["--root", str(tmp_path), "doctor"]) == 1  # nothing installed
+    out = capsys.readouterr().out
+    assert out.count(f"run {script}") == 3, out  # Neo4j, its config, secrets
+    s, layout = load(tmp_path)
+    if neo4j.find_java(s):
+        with pytest.raises(neo4j.Neo4jError, match=re.escape(f"run {script}")):
+            neo4j.launch(s, layout)
 
 
 def test_rotate_log_bounded(tmp_path):

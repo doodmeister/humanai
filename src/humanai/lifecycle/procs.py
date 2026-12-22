@@ -8,6 +8,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import psutil
@@ -18,6 +19,7 @@ from humanai.settings import Layout
 WIN = sys.platform == "win32"
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 ERROR_ACCESS_DENIED = 5
+ZOMBIE_POLL_SECONDS = 0.2                # Linux: how often wait_exit looks for exited, unreaped processes
 
 # Runs in a throwaway helper so our own process never receives the Ctrl-C:
 # detach from our console, attach to the target's private console, ignore the event ourselves, send it.
@@ -125,6 +127,21 @@ def send_console_interrupt(pid: int, timeout: float) -> tuple[bool, str]:
     return r.returncode == 0, f"console Ctrl-C helper exit {r.returncode}"
 
 
+def wait_exit(procs: list[psutil.Process], timeout: float) -> list[psutil.Process]:
+    """Wait for `procs` to exit; returns those still running. Unlike psutil.wait_procs, a Linux process that
+    exited but was not reaped by its parent yet counts as exited."""
+    if WIN:
+        return psutil.wait_procs(procs, timeout=timeout)[1]
+    deadline = time.monotonic() + timeout
+    while procs:
+        left = max(0.0, deadline - time.monotonic())
+        _, procs = psutil.wait_procs(procs, timeout=min(ZOMBIE_POLL_SECONDS, left))
+        procs = [p for p in procs if not registry.exited(p)]
+        if not left:
+            break
+    return procs
+
+
 def force_kill(entries: list[registry.Owned], timeout: float = 10.0) -> list[registry.Owned]:
     """Terminate only processes whose PID AND start time match the registry. Returns survivors."""
     procs = [p for e in entries if (p := e.process())]
@@ -133,8 +150,7 @@ def force_kill(entries: list[registry.Owned], timeout: float = 10.0) -> list[reg
             p.kill()
         except psutil.Error:
             pass
-    _, still = psutil.wait_procs(procs, timeout=timeout)
-    left = {p.pid for p in still}
+    left = {p.pid for p in wait_exit(procs, timeout)}
     return [e for e in entries if e.pid in left]
 
 

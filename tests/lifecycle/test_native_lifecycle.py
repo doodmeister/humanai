@@ -1,6 +1,7 @@
 """WP-01 exit scenario on a real native Neo4j in an isolated install whose root has a space, `ü` and `漢`.
 
-Real components only (SPEC 11.1): bootstrap script, Neo4j Community, Java, Job Objects, HKCU autostart.
+Real components only (SPEC 11.1): bootstrap script, Neo4j Community, Java, Job Objects and HKCU autostart
+(Linux: process groups and XDG autostart).
 The pinned Neo4j archive is reused from the user download cache when present (its SHA-256 is still verified).
 """
 import os
@@ -20,6 +21,13 @@ from humanai.settings import load
 
 pytestmark = pytest.mark.integration
 WS = Path(__file__).resolve().parents[2]
+if sys.platform == "win32":
+    BOOTSTRAP = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                 str(WS / "scripts" / "bootstrap.ps1"), "-Root"]
+    GRACEFUL = "console Ctrl-C helper exit 0"
+else:
+    BOOTSTRAP = ["sh", str(WS / "scripts" / "bootstrap.sh"), "--root"]
+    GRACEFUL = "SIGTERM to process group"
 SLEEP_JAVA = "public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(600000); } }\n"
 
 
@@ -81,13 +89,12 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
     s, layout = load(root)
 
     # bootstrap from a clean data root, then static doctor green for Python, Java, Neo4j
-    b = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(WS / "scripts" / "bootstrap.ps1"), "-Root", str(root)],
-                       capture_output=True, timeout=900, encoding="utf-8", errors="replace")
+    b = subprocess.run(BOOTSTRAP + [str(root)], capture_output=True, timeout=900, encoding="utf-8", errors="replace")
     out = b.stdout + b.stderr
     assert b.returncode == 0, out
     for line in ("✓ python:", "✓ java:", "✓ neo4j install:", "✓ neo4j config hardened:", "✓ secrets file permissions:", " 0 fail"):
         assert line in out, out
+    assert model_dir(layout, s.embedding.models[s.embedding.active]).exists(), out  # the model step ran
 
     assert unrelated_java.poll() is None
     before = java_pids()
@@ -112,10 +119,10 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
     assert "✓ neo4j authenticated" in out and "✓ daemon up, source hash matches" in out, out
     assert "✓ memory store/retrieve/delete" in out and " 0 fail" in out, out  # built by WP-05
 
-    # stop: graceful by console control event, never forced; unrelated java untouched
+    # stop: graceful by console control event (Linux: SIGTERM to the process group), never forced; unrelated java untouched
     rc, out = cli(root, "stop")
     assert rc == 0, out
-    assert "console Ctrl-C helper exit 0" in out and "force-terminated after timeout: -" in out, out
+    assert GRACEFUL in out and "force-terminated after timeout: -" in out, out
     assert "owned processes remaining: 0" in out and "owned ports listening: 0" in out, out
     assert not any(e.process() for e in owned)
     assert unrelated_java.poll() is None
@@ -145,7 +152,7 @@ def test_native_lifecycle(root: Path, unrelated_java: subprocess.Popen):
 
     rc, out = cli(root, "off")
     assert rc == 0, out
-    assert "console Ctrl-C helper exit 0" in out and "force-terminated after timeout: -" in out, out
+    assert GRACEFUL in out and "force-terminated after timeout: -" in out, out
     assert "owned processes remaining: 0" in out and "owned ports listening: 0" in out, out
     assert child.poll() is not None
     assert not any(e.process() for e in neo)

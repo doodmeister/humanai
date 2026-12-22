@@ -39,7 +39,7 @@ cognitive controller. Your memory, the assistant's identity and its learned proc
 not to a provider session. They survive restarts, new sessions, and switching between Claude and Codex.
 
 It runs natively on a Windows 11 workstation. It does not use Docker, WSL, containers or virtual machines. Linux
-code paths exist but have not been verified ([§21](#21-known-limitations)).
+is a secondary platform, verified in part ([§21](#21-known-limitations)).
 
 ### Two modes
 
@@ -281,6 +281,8 @@ uv run humanai install                            # Neo4j download + checksum, h
 uv run python -m humanai.embedding provision      # pinned embedding model (checksummed)
 uv run humanai doctor                             # static checks; exit 0 = ready
 ```
+
+On Linux, `sh scripts/bootstrap.sh` runs the same steps (`--root <dir>` for another data root).
 
 Always use `uv run ...`. The interpreter is pinned by `.python-version`, so never pass `--python`.
 
@@ -1214,7 +1216,8 @@ and the model gone. On Linux with a non-ASCII root, also delete its `humanai-asc
 
 From [`docs/status.md`](status.md) and [`docs/audit.md`](audit.md):
 
-- **Linux** code paths exist but have not run on a Linux machine.
+- **Linux** is verified for install, lifecycle, daemon and MCP on Ubuntu 24.04. Claude and Codex provider runs, the UI
+  in a browser and a real desktop login start have not been tested there.
 - **Retrieval quality at scale** drops: recall@5 is 0.931 at 117 memories, about 0.74 at 10k and about 0.69 at
   100k. The diagnosis is in `docs/perf.md`. It is not fixed yet.
 - **The live gate** (`eval --fail-on-gate --live`) has not been run on the reference install, because it needs an

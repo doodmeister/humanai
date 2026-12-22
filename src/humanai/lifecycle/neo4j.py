@@ -29,6 +29,7 @@ from humanai.settings import Layout, Settings, linux_data_home
 
 WIN = sys.platform == "win32"
 BOOT_MAIN = "org.neo4j.server.startup.Neo4jCommand"
+BOOTSTRAP = r"scripts\bootstrap.ps1" if WIN else "sh scripts/bootstrap.sh"
 ADMIN_MAIN = "org.neo4j.server.startup.Neo4jAdminCommand"
 SECRET_KEY = "neo4j_password"
 CONSOLE_LOG = "neo4j-console.log"
@@ -319,7 +320,7 @@ def launch(s: Settings, layout: Layout, say=print) -> tuple[subprocess.Popen, li
         raise Neo4jError("no Java found")
     p = resolve_paths(s, layout)
     if installed_version(p.home) != s.neo4j.version:
-        raise Neo4jError(f"Neo4j {s.neo4j.version} not installed at {p.home}; run scripts\\bootstrap.ps1")
+        raise Neo4jError(f"Neo4j {s.neo4j.version} not installed at {p.home}; run {BOOTSTRAP}")
     write_config(s, p)
     log = layout.logs / CONSOLE_LOG
     procs.rotate_log(log, s.paths.log_keep_files)

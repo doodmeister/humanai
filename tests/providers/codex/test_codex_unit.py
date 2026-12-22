@@ -404,19 +404,20 @@ def test_grant_rules(tmp_path):
     assert grant_tools(s, ["read", "edit"]) == ("read", "edit")
     with pytest.raises(GrantDenied):
         grant_tools(s, ["shell"])
-    sp = RunSpec(kind="execution", prompt="p", cwd="C:/w", roots=("C:/w",), allowed_tools=("read",))
-    rd = {"cwd": "C:/w", "commandActions": [{"type": "read", "path": "C:/w/a.txt", "command": "cat a.txt"}]}
+    w, w2, secret = (str(tmp_path / n) for n in ("w", "w2", "secret"))  # absolute on every platform
+    sp = RunSpec(kind="execution", prompt="p", cwd=w, roots=(w,), allowed_tools=("read",))
+    rd = {"cwd": w, "commandActions": [{"type": "read", "path": f"{w}/a.txt", "command": "cat a.txt"}]}
     assert granted("command", rd, {}, sp)
     assert not granted("command", {**rd, "commandActions": rd["commandActions"] + [{"type": "unknown",
                                                                                      "command": "rm x"}]}, {}, sp)
-    assert not granted("command", {"cwd": "C:/w", "commandActions": [{"type": "read", "path": "C:/secret"}]}, {}, sp)
-    assert not granted("command", {"cwd": "C:/w", "commandActions": []}, {}, sp)
-    items = {"i": {"changes": [{"path": "C:/w/x.py"}]}}
+    assert not granted("command", {"cwd": w, "commandActions": [{"type": "read", "path": secret}]}, {}, sp)
+    assert not granted("command", {"cwd": w, "commandActions": []}, {}, sp)
+    items = {"i": {"changes": [{"path": f"{w}/x.py"}]}}
     assert not granted("file_change", {"itemId": "i"}, items, sp)  # no `edit` grant
     sp.allowed_tools = ("edit",)
     assert granted("file_change", {"itemId": "i"}, items, sp)
-    assert not granted("file_change", {"itemId": "i", "grantRoot": "C:/"}, items, sp)  # asks to widen the sandbox
-    assert not granted("file_change", {"itemId": "i"}, {"i": {"changes": [{"path": "C:/w2/x"}]}}, sp)
+    assert not granted("file_change", {"itemId": "i", "grantRoot": str(tmp_path)}, items, sp)  # asks to widen the sandbox
+    assert not granted("file_change", {"itemId": "i"}, {"i": {"changes": [{"path": f"{w2}/x"}]}}, sp)
 
 
 def test_depth_and_missing_binary(env, tmp_path):

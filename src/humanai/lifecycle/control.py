@@ -140,8 +140,7 @@ def shutdown(s: Settings, layout: Layout, timeout: float, say=print, exclude_pid
                     p.terminate()
                 except psutil.Error:
                     pass
-        _, alive = psutil.wait_procs(list(procs_by_pid.values()), timeout=timeout)
-        still = {p.pid for p in alive}
+        still = {p.pid for p in procs.wait_exit(list(procs_by_pid.values()), timeout)}
         report["graceful"] += [f"{e.role}:{e.pid}" for e in phase if e.pid not in still]
         if still:
             survivors = procs.force_kill([e for e in phase if e.pid in still])

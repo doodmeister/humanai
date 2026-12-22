@@ -33,11 +33,19 @@ class Owned:
         """The live process if it is still the one we started, else None."""
         try:
             p = psutil.Process(self.pid)
-            if abs(p.create_time() - self.create_time) <= CREATE_TIME_TOLERANCE:
+            if abs(p.create_time() - self.create_time) <= CREATE_TIME_TOLERANCE and not exited(p):
                 return p
         except psutil.Error:
             pass
         return None
+
+
+def exited(p: psutil.Process) -> bool:
+    """A Linux zombie has exited; only its parent, which may be another program, can clear the PID."""
+    try:
+        return sys.platform != "win32" and p.status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
 
 
 def owned_from(proc: psutil.Process, role: str, **kw) -> Owned:

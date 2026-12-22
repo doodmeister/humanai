@@ -22,7 +22,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | # | Requirement | Implemented in | Evidence | Status |
 | --- | --- | --- | --- | --- |
 | 1.1 | Persistent local AI with identity, relationships, experience, goals, procedures | `selfstate`, `capture`, `goals`, `learning`, `reflection` | G: longitudinal 11/11 checkpoints over 2 restarts; S1, S6, S9, S18, S23 passed | verified |
-| 1.2 | Windows 11 x64 + PowerShell primary; Linux where practical | `lifecycle` (Windows + Linux branches), `scripts/*.ps1`, `scripts/bootstrap.sh` | Windows: G, R. Linux: no native Linux host (VMs/WSL forbidden) | partial: Linux untested (`docs/status.md`) |
+| 1.2 | Windows 11 x64 + PowerShell primary; Linux where practical | `lifecycle` (Windows + Linux branches), `scripts/*.ps1`, `scripts/bootstrap.sh` | Windows: G, R. Linux: R on Ubuntu 24.04 (WP-26) | partial: Linux verified in part, WP-26 (`docs/status.md`) |
 | 1.3 | Install with one provider; the other shown unavailable; local memory never blocked | `providers` diagnosis, `doctor` provider check | `tests/mcp/test_bridge_stack.py::test_missing_client_is_reported_not_faked`, `tests/providers/codex/test_codex_stack.py::test_missing_codex_is_reported_and_memory_still_works` (G, S21) | verified |
 | 1.4 | No Docker/WSL/VM/containers/cloud DB anywhere | whole tree | R: clean clone has no container/VM definition; the stack is native processes (Neo4j JVM, Python daemon) in the ownership registry | verified |
 | 1.5 | Companion mode via MCP | `mcp` bridge, `api` | M2 exit (`docs/status.md`); `tests/mcp` (G, S20); live Claude Code records, Codex recalls (H-WP-08) | verified |
@@ -54,7 +54,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 3.5 | SQLite for jobs/leases/receipts, not a belief store | `ledger` | `tests/cognition` (G, S12) | verified |
 | 3.6 | Local CPU embedding model behind one provider; MiniLM baseline vs one alternative; license/revision; one shared instance, bounded worker | `embedding` (ONNX Runtime), `[embedding.models.bge_small]` comparison | decisions #17 (comparison on the dev split); `test_embedding_provider_is_shared_normalized_and_pinned` (G); P: model load time, RSS | verified |
 | 3.7 | No LangChain/queues/Redis/K8s | `pyproject.toml` dependency list | dependency list (13 direct deps) | verified |
-| 3.8 | PowerShell install/start/test scripts; Linux shell instructions | `scripts/*.ps1`, `scripts/bootstrap.sh`, README | R (PowerShell); Linux not run | partial: Linux untested |
+| 3.8 | PowerShell install/start/test scripts; Linux shell instructions | `scripts/*.ps1`, `scripts/bootstrap.sh`, README | R (PowerShell); Linux bootstrap run (WP-26) | verified |
 | 3.9 | One daemon owns the runtime; CLI/MCP are clients; duplicate ownership detected | `daemon` (OS lock), `daemon.client` | `test_second_daemon_fails_cleanly`, `test_start_status_two_clients_one_daemon` (G, S20) | verified |
 | 3.10 | Entrypoints doctor, serve, chat, mcp, status, pause, resume, off, on, backup, restore, reindex, eval | `cli` | `uv run humanai --help` lists each; each exercised by its packet's tests (G) | verified |
 | 3.11 | `mcp` stdout protocol only; loopback; authenticated endpoint; secrets out of configs/logs; namespaces | `mcp`, `api`, `auth` | doctor --live checks "MCP stdout protocol only", "loopback only", token file ACL (R, G S28) | verified |
@@ -96,7 +96,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 3.3.1 | `off`: graceful then forced (30 s), all owned processes incl. provider runs and login entry; verifies 0 processes/ports; prints memory released | `lifecycle/control.py` | `test_native_lifecycle`, provider-run kill tests (H-WP-13/14), every exit run "owned processes remaining 0, ports 0" | verified |
 | 3.3.2 | `on` restores previous mode and login entry | `lifecycle/control.py` | `test_native_lifecycle` (G) | verified |
 | 3.3.3 | Off/stopped persistent and respected by start/serve/login/scheduled/MCP (`disabled`) | `lifecycle`, `mcp`, `daemon.client` | S29 tests (G) | verified |
-| 3.3.4 | Ownership by PID + start time; Job Objects for short-lived children; Neo4j graceful by console control event | `registry`, `procs` | `tests/lifecycle` (G); Linux process groups untested | partial: Linux branch untested |
+| 3.3.4 | Ownership by PID + start time; Job Objects for short-lived children; Neo4j graceful by console control event | `registry`, `procs` | `tests/lifecycle` (G); Linux process groups run (WP-26) | verified |
 | 3.3.5 | Works with the daemon hung or dead | `off` reads the registry | `test_native_lifecycle` hung daemon + orphaned Neo4j (G, S29) | verified |
 | 3.3.6 | Data safety: drain or record in-flight work; reconcile on start | `daemon` drain, `scheduler.startup` | `test_kill_and_restart_reconciles_without_duplicates` (G, S12) | verified |
 | 3.3.7 | Commitments due while off/stopped delivered once, labeled missed; authorized check runs once, late | `goals` | `test_daemon_goal_tools_and_missed_commitment_across_restart` (G, S29) | verified |
@@ -178,7 +178,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 7.5.2 | Defaults 60 s check, 1 task, 1 model cycle/15 min, 4 calls, 10 tools, 120 s, 8,000/cycle, 32,000/day; preemption; reserve then reconcile; model calls off until enabled | `[scheduler]`, `[budgets]`, `[egress]` | S16 tests (G) + S16 live (H-WP-16) | verified |
 | 7.5.3 | Task states, leases, heartbeats, retries, dedup, crash reconciliation, cancellation | `ledger`, `scheduler` | `tests/cognition` (G, S12) | verified |
 | 7.5.4 | Authorization policy; grants confined to roots; reading instructions grants nothing | `[tools]`, provider grants | S17 (G); provider approval tests (H-WP-13/14) | verified |
-| 7.5.5 | Production local tool executor (argv, cwd/allowlist in roots, timeout/cancel, registered children, receipt with exit + hash) | `cognition` tool executor | `tests/cognition` (G); P goal execution | verified (Linux kill path untested) |
+| 7.5.5 | Production local tool executor (argv, cwd/allowlist in roots, timeout/cancel, registered children, receipt with exit + hash) | `cognition` tool executor | `tests/cognition` (G); P goal execution | verified (Linux kill path verified, WP-26) |
 | 7.6 | Versioned Goal, statuses, dependency graph, cycle detection, parent succeeds on verified children, replanning without rerunning non-idempotent steps, pause/cancel/reprioritize | `goals` | executive 11/11 (G), S25 | verified |
 
 ## 8. Learning loop
@@ -252,7 +252,7 @@ Evidence sources: the gate scorecard `docs/eval/scorecard.json` (`humanai eval -
 | 12.3 | M3 cognitive continuity | WP-09..12 | H-WP-09..12, G | verified |
 | 12.4 | M4 execution integration (real adapters, approvals, streaming/cancel, receipts, task through each provider) | WP-13, WP-14 | H-WP-13, H-WP-14 live | verified (live, earlier) |
 | 12.5 | M5 learning | WP-15, WP-16 | H-WP-15/16, G | verified |
-| 12.6 | M6 UI, import/export, backup/restore, perf, Windows setup + Linux instructions, upgrade/uninstall, final report | WP-12, WP-18, WP-19 | `tests/ui`, `tests/retention`, P, R, this audit | verified (Linux instructions untested) |
+| 12.6 | M6 UI, import/export, backup/restore, perf, Windows setup + Linux instructions, upgrade/uninstall, final report | WP-12, WP-18, WP-19 | `tests/ui`, `tests/retention`, P, R, this audit | verified (Linux instructions run, WP-26) |
 | 12.7 | New install empty and neutral; demo data only by explicit command | `humanai demo` | R: fresh install has 0 memories before `demo`; `docs/demo.md` | verified |
 | 12.8 | Versioned JSON export/import keeping ids, provenance, times, scope, revisions, deletions; dry-run; idempotent; explicit input only | `importexport` | `tests/ui` (H-WP-18); doctor import/export check (R) | partial: no move between two installs (status.md) |
 

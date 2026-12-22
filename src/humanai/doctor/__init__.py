@@ -120,7 +120,7 @@ def _neo4j_install(ctx: Ctx) -> Result:
     p = neo4j.resolve_paths(ctx.s, ctx.layout)
     v = neo4j.installed_version(p.home)
     if v != ctx.s.neo4j.version:
-        return FAIL, f"Neo4j {ctx.s.neo4j.version} not installed at {p.home} (found {v}); run scripts\\bootstrap.ps1"
+        return FAIL, f"Neo4j {ctx.s.neo4j.version} not installed at {p.home} (found {v}); run {neo4j.BOOTSTRAP}"
     if v != ctx.s.neo4j.verified_launch_release:
         return FAIL, (f"direct-JVM launch verified for {ctx.s.neo4j.verified_launch_release}, installed {v}: "
                       "re-verify the launch command and update decisions.md before use")
@@ -134,7 +134,7 @@ def _neo4j_conf(ctx: Ctx) -> Result:
     p = neo4j.resolve_paths(ctx.s, ctx.layout)
     conf = p.conf / "neo4j.conf"
     if not conf.exists():
-        return FAIL, f"{conf} missing; run scripts\\bootstrap.ps1"
+        return FAIL, f"{conf} missing; run {neo4j.BOOTSTRAP}"
     lines = set(conf.read_text(encoding="utf-8").splitlines())
     missing = [f"{k}={v}" for k, v in neo4j.hardening(ctx.s, p).items() if f"{k}={v}" not in lines]
     return (FAIL, f"not applied: {missing}") if missing else (PASS, "loopback-only, HTTP/HTTPS/routing off, no usage report/fleet/discovery, query log off")
@@ -144,7 +144,7 @@ def _neo4j_conf(ctx: Ctx) -> Result:
 def _secrets(ctx: Ctx) -> Result:
     f = ctx.layout.secrets_file
     if not f.exists():
-        return (WARN if ctx.s.neo4j.mode == "external" else FAIL), f"{f} missing; run scripts\\bootstrap.ps1"
+        return (WARN if ctx.s.neo4j.mode == "external" else FAIL), f"{f} missing; run {neo4j.BOOTSTRAP}"
     ok, detail = secrets.user_only(f)
     return (PASS if ok else FAIL), f"{f}: {detail}"
 

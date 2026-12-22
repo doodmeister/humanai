@@ -581,3 +581,11 @@ Decided: none.
 Open: Windows rerun of `uv run pytest tests/lifecycle -q -m "not live"` in PowerShell; the other items in the entry above.
 Needs: none
 Next: rerun the lifecycle suite on Windows.
+
+## 2026-12-22 claude-opus-5-6 WP-26 in_progress (Windows exit recorded; Linux tests/mcp pending)
+Did: docs only. Recorded the Windows results for PR 5, which the two entries above list as open. They were run on the operator's Windows PC earlier today by other sessions, not by this one, and are copied from their reports.
+Evidence (Windows PowerShell, PR 5 branch): `uv run pytest tests/lifecycle -q -m "not live"` -> first run 1 failed, 48 passed, 2 skipped (the `ChildJob` reference); after 701fc66 -> 49 passed, 0 failed, 2 skipped (Linux-only). `uv run pytest tests/providers/codex/test_codex_unit.py -q` -> 27 passed. `stop`, `start`, `doctor --live` -> 34 pass, 0 fail, 0 warn. `off` -> owned processes remaining: 0. The codex, doctor and `off` runs were before 701fc66, which changed tests only. PR 5 is merged.
+Decided: none.
+Open: `uv run pytest tests/mcp -q -m "not live"` in an ordinary Linux terminal with Claude Code (status.md row). The operator's PC has WSL2 Ubuntu 24.04 with Claude Code 2.0.42, but no uv and no Java 21 or 25. The packet stays `in_progress` until that run passes.
+Needs: none
+Next: run tests/mcp in WSL from a separate clone, then close the status.md row and mark the packet `verified`.

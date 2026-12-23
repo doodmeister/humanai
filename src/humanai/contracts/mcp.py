@@ -140,12 +140,25 @@ class ExperienceRecordOut(Contract):
     replayed: bool  # idempotency key seen before; original result returned
 
 
+class CommitmentClose(StrEnum):
+    completed = "completed"
+    cancelled = "cancelled"
+
+
 class MemoryCorrectIn(Contract):
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     memory_id: UUID
     correction: NonEmpty
     evidence: str | None = None
     expected_version: int = Field(ge=1)
+    close: CommitmentClose | None = None  # commitment only: it is done or dropped; `correction` says how it ended
+    due_at: UtcDatetime | None = None  # commitment only: move it; None keeps the current due time
+
+    @model_validator(mode="after")
+    def _close_or_move(self) -> MemoryCorrectIn:
+        if self.close is not None and self.due_at is not None:
+            raise ValueError("a closed commitment has no due_at")
+        return self
 
 
 class MemoryCorrectOut(Contract):

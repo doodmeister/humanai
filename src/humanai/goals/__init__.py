@@ -395,10 +395,23 @@ class GoalService:
                     return f"goal {gid} is {want}"
         return None
 
+    def _delivered_before(self, rec: MemoryRecord) -> bool:
+        """An earlier wording of this commitment, with the same due time, was already delivered (once only)."""
+        cur = rec
+        while cur.revision.supersedes:
+            prev = self.store.get_memory(rec.namespace, [rec.scope], str(cur.revision.supersedes[0]))
+            if prev is None or prev.kind != rec.kind or prev.valid_from != rec.valid_from:
+                return False
+            t = self.ledger.find(f"commitment:{prev.id}")
+            if t is not None and t["state"] != TaskState.queued.value:
+                return True
+            cur = prev
+        return False
+
     def check_commitments(self) -> list[dict]:
         now, out = self.clock(), []
         for rec in self._commitments():
-            if (why := self._condition(rec, now)) is not None:
+            if (why := self._condition(rec, now)) is not None and not self._delivered_before(rec):
                 if (note := self._deliver(rec, why)) is not None:
                     out.append(note)
         return out
@@ -480,7 +493,7 @@ class GoalService:
         for r in self._commitments():
             if r.valid_from is not None and r.valid_from <= by:
                 t = self.ledger.find(f"commitment:{r.id}")
-                if t is None or t["state"] == TaskState.queued.value:
+                if (t is None or t["state"] == TaskState.queued.value) and not self._delivered_before(r):
                     out.append(f"commitment {r.id}")
         out += [f"goal {g.id}" for g in self.store.goals_by_status([GoalStatus.active.value], self.s.goals.max_goals_per_pass)
                 if g.due_at is not None and g.due_at <= by and g.step is not None and not g.run_ids]

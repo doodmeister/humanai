@@ -31,7 +31,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
 | `experience_record` | `ExperienceRecordIn` (3) | `ExperienceRecordOut` (1) |
-| `memory_correct` | `MemoryCorrectIn` (1) | `MemoryCorrectOut` (1) |
+| `memory_correct` | `MemoryCorrectIn` (2) | `MemoryCorrectOut` (1) |
 | `goal_upsert` | `GoalUpsertIn` (1) | `GoalUpsertOut` (1) |
 | `goal_status` | `GoalStatusIn` (1) | `GoalStatusOut` (1) |
 | `outcome_record` | `OutcomeRecordIn` (1) | `OutcomeRecordOut` (1) |
@@ -5499,11 +5499,32 @@ Input `MemoryCorrectIn`:
 
 ```json
 {
+  "$defs": {
+    "CommitmentClose": {
+      "enum": [
+        "completed",
+        "cancelled"
+      ],
+      "title": "CommitmentClose",
+      "type": "string"
+    }
+  },
   "additionalProperties": false,
   "properties": {
+    "close": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitmentClose"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -5511,6 +5532,19 @@ Input `MemoryCorrectIn`:
       "minLength": 1,
       "title": "Correction",
       "type": "string"
+    },
+    "due_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Due At"
     },
     "evidence": {
       "anyOf": [

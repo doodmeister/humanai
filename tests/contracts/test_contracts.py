@@ -248,3 +248,13 @@ def test_client_profile_requires_a_scope_and_has_no_token():
 
 def test_docs_contracts_md_matches_code():
     assert gen.DOC.read_text(encoding="utf-8") == gen.render(), "run: uv run python -m humanai.contracts.gen"
+
+
+def test_a_correction_closes_or_moves_a_commitment_not_both():
+    base = {"memory_id": uuid4(), "correction": "x", "expected_version": 1}
+    assert c.MemoryCorrectIn(**base).close is None
+    assert c.MemoryCorrectIn(**base, close="cancelled").close == "cancelled"
+    with pytest.raises(ValidationError):
+        c.MemoryCorrectIn(**base, close="completed", due_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    with pytest.raises(ValidationError):
+        c.MemoryCorrectIn(**base, close="forgotten")

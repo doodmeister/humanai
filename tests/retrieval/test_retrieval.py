@@ -9,6 +9,7 @@ import pytest
 
 from humanai.capture import Statement
 from humanai.contracts import AssertionKey, Attribution
+from humanai.projector import project_once
 from humanai.retrieval import MODES, Query, RetrievalService, View
 from humanai.vector import VectorIndex
 
@@ -227,6 +228,27 @@ def test_degraded_vector_store_reports_lexical_only(env, tmp_path):
         assert dense.hits == [] and dense.degraded and dense.mode == "none"
     finally:
         svc.close()
+
+
+@pytest.mark.parametrize("how", ["archived", "superseded"])
+def test_dead_records_never_crowd_out_a_live_answer(env, how):
+    """WP-27: archived and superseded rows are filtered before the dense cap, not after it."""
+    n, near = ns(), "The database that keeps our purchases was moved to storage volume {}."
+    good = remember(env, n, "We persist customer orders in a Postgres cluster hosted in Frankfurt.").memory_id
+    dead = env.s.retrieval.dense_k + 2
+    if how == "archived":
+        for j in range(dead):
+            m = remember(env, n, near.format(j)).memory_id
+            env.cap.archive(n, m, 1, "test", m)
+    else:
+        m = remember(env, n, near.format(0)).memory_id
+        for j in range(1, dead + 1):
+            text = near.format(j) if j < dead else "Cats like fish."
+            m = env.cap.correct(n, ["project"], m, text, 1, uuid.uuid4().hex).memory_id
+    while env.store.outbox_pending_count():
+        project_once(env.s, env.store, env.idx, env.emb)
+    res = env.svc.search(Query("Which database keeps our purchases?", View(n, ("project",)), mode="dense"))
+    assert good in ids(res) and res.stats["dense_rejected_stale"] == 0
 
 
 def test_due_commitment_reserves_space(env):

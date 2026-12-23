@@ -163,6 +163,21 @@ def test_loopback_classification():
     assert not neo4j._loopback("192.168.1.5") and not neo4j._loopback("0.0.0.0")
 
 
+def test_network_report_names_an_ipv4_mapped_listener_by_its_ipv4_address():
+    """With IPv6 enabled, Linux lists Java's 127.0.0.1 listener as ::ffff:127.0.0.1 (decisions.md #71)."""
+    import socket
+    try:
+        sock = socket.socket(socket.AF_INET6)
+        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        sock.bind(("::ffff:127.0.0.1", 0))
+    except OSError as e:
+        pytest.skip(f"no IPv6 here: {e}")
+    with sock:
+        sock.listen()
+        listening, bad = neo4j.network_report([registry.owned_from(psutil.Process(), "neo4j")])
+        assert f"127.0.0.1:{sock.getsockname()[1]}" in listening and not bad, (listening, bad)
+
+
 def test_secrets_user_only(root):
     f = root / "config" / "secrets.json"
     secrets.write(f, {"k": "v"})

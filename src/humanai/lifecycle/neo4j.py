@@ -370,7 +370,8 @@ def network_report(entries: list[registry.Owned]) -> tuple[list[str], list[str]]
         if c.pid not in pids:
             continue
         if c.status == psutil.CONN_LISTEN:
-            listening.append(f"{c.laddr.ip}:{c.laddr.port}")
+            # with IPv6 enabled, Linux lists Java's IPv4 listener as ::ffff:127.0.0.1 (decisions.md #71)
+            listening.append(f"{c.laddr.ip.removeprefix('::ffff:')}:{c.laddr.port}")
             if not _loopback(c.laddr.ip):
                 bad.append(f"listening on non-loopback {c.laddr.ip}:{c.laddr.port} (pid {c.pid})")
         elif c.raddr and not _loopback(c.raddr.ip):

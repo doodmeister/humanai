@@ -487,3 +487,9 @@ All tuning was on the dev split. It now has 104 queries: the 52 new dev-only que
 - Fix in the lifecycle code: `registry.Owned.process()` treats a zombie as gone, and `procs.wait_exit` replaces the two `psutil.wait_procs` calls in `shutdown` and `force_kill`. Windows has no zombies and keeps the same `wait_procs` call.
 - Test: `tests/lifecycle/test_lifecycle_unit.py::test_off_counts_a_child_its_parent_has_not_reaped_as_stopped` (graceful and forced).
 - `.desktop` `Exec=` (Deliver 6): written with Desktop Entry quoting instead of `shlex`. GLib parsed a path with spaces, `$`, backticks, quotes, `%`, a backslash and `ü` back to the same arguments.
+
+## 71. 2026-12-23 incident: `doctor --live` failed its network check on Linux with IPv6 enabled (WP-26)
+
+- Found by the first run on an ordinary Linux host (WSL2 Ubuntu 24.04): `✗ neo4j local-only network: Bolt not listening on 127.0.0.1:7697; listening: ['::ffff:127.0.0.1:7697']`. Neo4j was correctly on loopback. With IPv6 enabled, Java binds an IPv4 address through a dual-stack socket and Linux lists it in the IPv4-mapped form. The mapped form already counted as loopback; only the comparison with the configured address missed it.
+- Fix: `neo4j.network_report` lists a mapped listener by its IPv4 address. The loopback rule is unchanged. Test: `tests/lifecycle/test_lifecycle_unit.py::test_network_report_names_an_ipv4_mapped_listener_by_its_ipv4_address` (failed before the fix).
+- `tests/lifecycle/test_native_lifecycle.py` started its unrelated Java process from a `.java` source file, which needs a full JDK. The application needs only a runtime, so the test now runs the runtime's own file server (`java -m jdk.httpserver`). What it asserts is unchanged.

@@ -28,7 +28,6 @@ if sys.platform == "win32":
 else:
     BOOTSTRAP = ["sh", str(WS / "scripts" / "bootstrap.sh"), "--root"]
     GRACEFUL = "SIGTERM to process group"
-SLEEP_JAVA = "public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(600000); } }\n"
 
 
 def free_port() -> int:
@@ -70,9 +69,9 @@ def root(tmp_path_factory) -> Path:
 @pytest.fixture(scope="module")
 def unrelated_java(tmp_path_factory):
     s, _ = load(tmp_path_factory.getbasetemp())
-    src = tmp_path_factory.mktemp("unrelated") / "Sleep.java"
-    src.write_text(SLEEP_JAVA, encoding="ascii")
-    p = subprocess.Popen([str(find_java(s)), str(src)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    # the JRE's own file server on an empty directory: running a .java source file would need a full JDK
+    p = subprocess.Popen([str(find_java(s)), "-m", "jdk.httpserver", "-b", "127.0.0.1", "-p", "0",
+                          "-d", str(tmp_path_factory.mktemp("unrelated"))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     yield p
     p.kill()  # by our own handle, never by name

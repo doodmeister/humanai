@@ -432,7 +432,7 @@ Exit: In Windows PowerShell: `uv run python scripts/check_plan.py`; `uv run pyte
 Non-goals: wording of Claude Code or Codex replies in companion mode; a model-based claim classifier; structured reply contracts.
 
 ### WP-26 Native Linux verification
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-01, WP-08, WP-10
 Flags: serial

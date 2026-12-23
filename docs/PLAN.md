@@ -444,7 +444,7 @@ Exit: On native Linux (bash): `sh scripts/bootstrap.sh --root <tmp>` exit 0 with
 Non-goals: packaging (deb, rpm, systemd units), macOS, live paid provider runs on Linux (they stay `unverified-external` until the operator enables a provider), Windows behavior changes beyond the shared Java probe fix.
 
 ### WP-27 Commitment closing, live-only candidates, key reuse
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-05, WP-06, WP-08, WP-11
 Flags: serial
@@ -452,5 +452,5 @@ Owns: `src/humanai/capture` (`remember`, `correct`), `src/humanai/retrieval` (`_
 Spec: 3.2, 4, 6, 9
 Scenarios: S14 (idempotency), S25 (commitments), S1 (recall)
 Deliver: decisions.md #72: a companion can complete, cancel or move a commitment and rewording keeps its due time; archived and superseded rows never use up the dense candidate cap; a client key reused for different text is refused.
-Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for capture, retrieval, goals, daemon, mcp, retention and contracts; `uv run humanai stop`, `uv run humanai start`, `uv run humanai doctor --live` 0 fail; `uv run python scripts/check_plan.py` OK.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for capture, retrieval, goals, daemon, mcp, retention and contracts; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: the other findings of the review (stale structured value after a correction, archiving of decisions, daemon log, correction authorship, purge of deleted text, project separation).

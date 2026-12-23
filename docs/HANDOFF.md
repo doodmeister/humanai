@@ -605,3 +605,11 @@ Decided: see decisions.md #72.
 Open: Windows not run (the PowerShell commands are the packet's Exit). tests/e2e, tests/lifecycle and `eval --fail-on-gate` not rerun. A commitment tagged `when:goal:` with no due time still shows as due in packets before its condition is met. Contract change affects WP-08 and WP-13 clients only through the optional fields; a client that sends `contract_version: 1` to `memory_correct` is refused. Files outside a single packet's Owns: see WP-27 Owns.
 Needs: none
 Next: the operator runs the WP-27 Exit commands in PowerShell, then merges.
+
+## 2026-12-23 claude-opus-5-6 WP-27 verified (Windows exit)
+Did: docs only. Ran the packet's Windows exit on the operator's PC from a separate clone at da88cbc, on isolated roots; the operator's running stack was left alone (same pids before and after). The Exit line now names an isolated root instead of restarting the operator's stack.
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; capture -> 16 passed; retrieval -> 18 passed; goals -> 12 passed; daemon -> 21 passed; mcp -> 22 passed, 2 live deselected; retention -> 14 passed; lifecycle -> 50 passed, 2 skipped (Linux-only). `doctor --live` on the isolated root -> 33 pass, 0 fail, 1 warn (no gate run recorded); `off` -> 0 owned processes, 0 ports listening. `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: none.
+Open: tests/mcp first gave 4 failed, 18 passed from an agent's background shell, whose job object forbids breakaway (on-demand start refuses there by design); the whole folder passes in an ordinary terminal. `doctor --live` made one small model call per installed provider (Claude and Codex) although no provider was enabled in that root. tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator reviews and merges PR 7, then restarts the stack (`uv run humanai stop`, `uv run humanai start`).

@@ -653,3 +653,11 @@ Decided: none.
 Open: `doctor --live` and `tests/lifecycle/test_native_lifecycle.py` (which runs it) not run on Windows: they make small paid model calls per signed-in provider, so they wait for the operator's OK. On Linux both pass.
 Needs: none
 Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.
+
+## 2026-12-24 claude-opus-5-6 WP-29 verified (Windows doctor --live)
+Did: docs only. Ran `doctor --live` once on the operator's PC with the operator's OK, on an isolated root from a separate clone at 4e1bbc8; the running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 34 pass, 0 fail, 1 warn (no gate run recorded); `daemon log: ...\logs\daemon.log: 0 error(s) logged since this start`. That log holds the `ready` and `stopping` lines; the root's earlier logs, from before this packet, are 0 bytes. `off` -> owned processes remaining: 0, owned ports listening: 0. The Windows test folders passed in the entry above, including the forced indexing failure that is still in the log after a restart.
+Decided: none.
+Open: `tests/lifecycle/test_native_lifecycle.py` not run on Windows (it runs `doctor --live` again); it passes on Linux. tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator merges PR 9, then restarts the stack (`uv run humanai stop`, `uv run humanai start`).

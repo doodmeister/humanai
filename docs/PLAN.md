@@ -468,7 +468,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: the other open findings of the review; permanent deletion; the archive rule for episodes the service records by itself.
 
 ### WP-29 Background errors reach the daemon log
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-07, WP-12
 Flags: serial

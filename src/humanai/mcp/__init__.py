@@ -33,7 +33,10 @@ DESCRIPTIONS = {
     "memory_search": "Search memories by meaning and keywords, optionally filtered by kind, scope and time range.",
     "memory_get": "Canonical memory records with provenance, by id. Unknown or out-of-scope ids are not_found.",
     "experience_record": "Record an experience or statement (validated, idempotent by idempotency_key). Returns "
-                         "event and memory ids and indexing status. A key already used for other text is refused.",
+                         "event and memory ids and indexing status. Set kind_hint to semantic for a fact, "
+                         "preference or decision that stays true; an episode says what happened. Rate a passing "
+                         "note's importance below 0.5 so it can be archived later. A key "
+                         "already used for other text is refused.",
     "memory_correct": "Correct a memory: writes a superseding version (history kept). Needs the current "
                       "record version; a stale one returns version_conflict with the current version. When a "
                       "commitment (open item, reminder) is done or dropped, set close to completed or cancelled; "

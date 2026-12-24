@@ -454,3 +454,15 @@ Scenarios: S14 (idempotency), S25 (commitments), S1 (recall)
 Deliver: decisions.md #72: a companion can complete, cancel or move a commitment and rewording keeps its due time; archived and superseded rows never use up the dense candidate cap; a client key reused for different text is refused.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for capture, retrieval, goals, daemon, mcp, retention and contracts; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: the other findings of the review (stale structured value after a correction, archiving of decisions, daemon log, correction authorship, purge of deleted text, project separation).
+
+### WP-28 Saved notes stay in recall; archived notes can come back
+Status: verified
+Agent: claude-opus-5-6
+Depends: WP-08, WP-12, WP-27
+Flags: serial
+Owns: `src/humanai/retention`, `src/humanai/settings` (`[retention]` `saved_*`), `src/humanai/capture` (`archived`, `unarchive`), `src/humanai/graph/store.py` (`unarchive_memory`, `archived_memories`), `src/humanai/contracts/mcp.py` (`ExperienceRecordIn` v4), `src/humanai/api` and `src/humanai/cli` (retention, unarchive, `importance`), `src/humanai/mcp` (description, snippet), the retention check in `src/humanai/doctor`, their tests, `docs/MANUAL.md`
+Spec: 3.2, 4, 5.1, 9
+Scenarios: S1 (recall)
+Deliver: decisions.md #73: a note saved on purpose is archived by age only when the client rated it low; age counts from recording, not only from the event date; an archived note can be listed and brought back; a dry run can forecast a later day.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for retention, capture, goals, daemon, mcp and contracts; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: the other open findings of the review; permanent deletion; the archive rule for episodes the service records by itself.

@@ -50,13 +50,17 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("pause", help="pause scheduled cognition (memory keeps serving)")
     sub.add_parser("resume", help="resume scheduled cognition")
     sub.add_parser("reindex", help="rebuild the vector index into a new directory; switch after validation")
-    rt = sub.add_parser("retention", help="selective forgetting: policy/status, dry run with reasons, or run now")
-    rt.add_argument("action", choices=["status", "dry-run", "run"])
-    rt.add_argument("--limit", type=int, default=None, help="dry-run: at most this many decisions")
+    rt = sub.add_parser("retention", help="selective forgetting: policy/status, dry run with reasons, run now, or list archived")
+    rt.add_argument("action", choices=["status", "dry-run", "run", "archived"])
+    rt.add_argument("--limit", type=int, default=None, help="dry-run, archived: at most this many rows")
+    rt.add_argument("--days", type=float, default=0, help="dry-run: forecast for this many days from now")
     pn = sub.add_parser("pin", help="pin a memory (protected from automatic archive/expiry; deletion still wins)")
     pn.add_argument("memory_id")
     pn.add_argument("--version", type=int, required=True, help="the record version you are pinning")
     pn.add_argument("--off", action="store_true", help="unpin")
+    ua = sub.add_parser("unarchive", help="bring an archived memory back into recall (`retention archived` lists them)")
+    ua.add_argument("memory_id")
+    ua.add_argument("--version", type=int, required=True, help="the record version you are bringing back")
     bk = sub.add_parser("backup", help="offline native backup (quiesce, neo4j-admin dump, ledger, manifest)")
     bk.add_argument("action", choices=["create", "list", "verify"], nargs="?", default="create")
     bk.add_argument("path", nargs="?", type=Path, help="verify: the backup directory")
@@ -213,7 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "reindex":
         return _client(s, layout, "POST", "/v1/reindex", timeout=s.daemon.reindex_timeout_seconds)
     if args.cmd == "retention":
-        return _client(s, layout, "POST", "/v1/retention", {"action": args.action.replace("-", "_"), "limit": args.limit},
+        return _client(s, layout, "POST", "/v1/retention", {"action": args.action.replace("-", "_"), "limit": args.limit,
+                                                              "days_ahead": args.days},
                        timeout=s.daemon.reindex_timeout_seconds)
     if args.cmd == "extract":
         if args.action == "submit":
@@ -242,6 +247,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "pin":
         return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
                                                              "expected_version": args.version, "pinned": not args.off})
+    if args.cmd == "unarchive":
+        return _client(s, layout, "POST", "/v1/memory/unarchive", {"memory_id": args.memory_id,
+                                                                   "expected_version": args.version})
     if args.cmd in ("export", "import", "demo"):
         return _importexport(s, layout, args)
     if args.cmd == "ui":

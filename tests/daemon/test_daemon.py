@@ -207,6 +207,29 @@ def test_reused_key_is_refused_and_a_commitment_can_be_closed_by_a_companion(roo
     assert rc == 1 and e["error"]["code"] == "invalid_argument", e
 
 
+def test_saved_notes_outlive_the_archive_age_and_archived_ones_can_be_listed(roots):
+    """WP-28 over the tool surface and the CLI."""
+    root, cwd1, _ = roots
+    ev = {"content": "Decision: ship the importer on Fridays", "occurred_at": "2020-01-01T00:00:00Z", "source_actor": "user"}
+    ids = {}
+    for key, extra in (("unrated", {}), ("passing", {"content": "The lift was slow today", "importance": 0.2})):
+        rc, w = tool(root, "experience_record", {"event": {**ev, **extra}, "idempotency_key": f"wp28-{key}"}, cwd=cwd1)
+        assert rc == 0, w
+        ids[key] = w["memory_ids"][0]
+
+    def plan(*args):
+        rc, out = cli(root, "retention", "dry-run", *args)
+        assert rc == 0, out
+        return {d["id"]: d["action"] for d in json.loads(out)["decisions"]}
+    now, later = plan(), plan("--days", "61")
+    assert now[ids["unrated"]] == now[ids["passing"]] == "keep"  # backdated, but recorded today
+    assert (later[ids["unrated"]], later[ids["passing"]]) == ("keep", "archive")
+    rc, out = cli(root, "retention", "archived")
+    assert rc == 0 and json.loads(out)["archived"] == [], out
+    rc, out = cli(root, "unarchive", ids["passing"], "--version", "1")
+    assert rc == 1 and "not archived" in out, out
+
+
 def test_profiles_revocation_and_scope(roots):
     root, _, _ = roots
     s, layout = load(root)

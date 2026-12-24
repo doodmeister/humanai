@@ -30,7 +30,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `context_get` | `ContextGetIn` (1) | `ContextGetOut` (1) |
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
-| `experience_record` | `ExperienceRecordIn` (3) | `ExperienceRecordOut` (1) |
+| `experience_record` | `ExperienceRecordIn` (4) | `ExperienceRecordOut` (1) |
 | `memory_correct` | `MemoryCorrectIn` (2) | `MemoryCorrectOut` (1) |
 | `goal_upsert` | `GoalUpsertIn` (1) | `GoalUpsertOut` (1) |
 | `goal_status` | `GoalStatusIn` (1) | `GoalStatusOut` (1) |
@@ -5323,6 +5323,21 @@ Input `ExperienceRecordIn`:
           "default": null,
           "title": "Evidence"
         },
+        "importance": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "0 to 1. Leave out for an ordinary note, which is kept. Below 0.5: a passing note that may be archived after about two unused months.",
+          "title": "Importance"
+        },
         "kind_hint": {
           "anyOf": [
             {
@@ -5409,8 +5424,8 @@ Input `ExperienceRecordIn`:
   "additionalProperties": false,
   "properties": {
     "contract_version": {
-      "const": 3,
-      "default": 3,
+      "const": 4,
+      "default": 4,
       "title": "Contract Version",
       "type": "integer"
     },

@@ -663,28 +663,31 @@ def _live_extraction(ctx: Ctx) -> Result:
 @check("retention and backup", live=True)
 def _live_retention(ctx: Ctx) -> Result:
     """WP-12 through the daemon: the policy is visible; a dry run over the probe namespace gives a reason for each
-    item (an old low-value episode -> archive; the same, pinned -> protected) and commits nothing; every completed
-    backup under the backup directory is intact (an interrupted staging directory is never counted as one)."""
+    item (three half-lives on: a low-value episode -> archive; the same, pinned -> protected; an unrated note a
+    client saved -> keep) and commits nothing; every completed backup under
+    the backup directory is intact (an interrupted staging directory is never counted as one)."""
     from humanai import backup
     pol = _api(ctx, "POST", "/v1/retention", {"action": "status"})["policy"]
     if pol != ctx.s.retention.model_dump():
         return FAIL, f"daemon retention policy {pol} differs from settings"
     ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
     ids: list[str] = []
+    ahead = 3 * pol["episode_half_life_days"]  # age counts from recording: look past the archive age
     try:
-        for key in ("old", "pinned"):
+        for key, rated in (("old", {"importance": 0.1}), ("pinned", {"importance": 0.1}), ("saved", {})):
             a = _api(ctx, "POST", "/v1/tools/experience_record", {"idempotency_key": f"doctor-retention-{key}", "event": {
                 "content": f"doctor probe: an old low-value episode ({key})", "occurred_at": "2020-01-01T00:00:00Z",
-                "source_actor": "system", "scope": "session"}})
+                "source_actor": "system", "scope": "session", **rated}})
             ids += a["memory_ids"]
         _api(ctx, "POST", "/v1/memory/pin", {"memory_id": ids[1], "expected_version": 1})
-        by = {d["id"]: d for d in _api(ctx, "POST", "/v1/retention", {"action": "dry_run", "namespace_only": True})[
-            "decisions"]}
-        old, pinned = by.get(ids[0], {}), by.get(ids[1], {})
-        if old.get("action") != "archive" or pinned.get("reason") != "protected: user-pinned":
-            return FAIL, f"dry run decisions wrong: old={old} pinned={pinned}"
+        by = {d["id"]: d for d in _api(ctx, "POST", "/v1/retention", {"action": "dry_run", "namespace_only": True,
+                                                                        "days_ahead": ahead})["decisions"]}
+        old, pinned, saved = (by.get(i, {}) for i in ids)
+        if old.get("action") != "archive" or pinned.get("reason") != "protected: user-pinned" \
+                or saved.get("action") != "keep":
+            return FAIL, f"dry run decisions wrong: old={old} pinned={pinned} saved={saved}"
         recs = _api(ctx, "POST", "/v1/tools/memory_get", {"ids": ids})["records"]
-        if sorted((r["lifecycle"], r["record_version"]) for r in recs) != [("active", 1), ("active", 2)]:
+        if sorted((r["lifecycle"], r["record_version"]) for r in recs) != [("active", 1), ("active", 1), ("active", 2)]:
             return FAIL, f"the dry run changed records: {[(r['lifecycle'], r['record_version']) for r in recs]}"
     finally:
         for mid in ids:
@@ -696,8 +699,9 @@ def _live_retention(ctx: Ctx) -> Result:
     valid = [b for b in listed if b["valid"]]
     last = f"{len(valid)} intact, latest {Path(valid[-1]['path']).name}" if valid else "none yet (`humanai backup`)"
     return PASS, (f"half-life {pol['episode_half_life_days']:g}d, raw traces {pol['raw_trace_days']:g}d, logs "
-                  f"{pol['diagnostic_log_days']:g}d; dry run: old episode -> archive ({old['reason'][:40]}...), pinned "
-                  f"-> protected, nothing committed; backups: {last}")
+                  f"{pol['diagnostic_log_days']:g}d; dry run {ahead:g}d ahead: low-value episode -> archive "
+                  f"({old['reason'][:40]}...), pinned "
+                  f"-> protected, saved note -> keep, nothing committed; backups: {last}")
 
 
 @check("learning", live=True)

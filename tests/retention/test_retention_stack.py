@@ -14,7 +14,7 @@ from humanai.capture import CaptureService, Statement
 from humanai.contracts import (Access, AssertionKey, Authorization, EpistemicStatus, Goal, GoalStatus, Lifecycle, MemoryKind,
                                Revision, Scope, SourceActor)
 from humanai.embedding import shared
-from humanai.graph import GraphStore, Protected
+from humanai.graph import GraphStore, NotFound, Protected, VersionConflict
 from humanai.retention import RetentionService, activation
 from humanai.retrieval import Query, RetrievalService, View
 from humanai.settings import load
@@ -225,3 +225,47 @@ def test_interrupted_run_resumes_from_its_durable_cursor(e):
     for i in ids:
         r = get(e, i)
         assert r.lifecycle == Lifecycle.archived and r.record_version == 2, (i, r.record_version)  # once, none missed
+
+
+def test_archived_note_can_be_brought_back_and_stays(e):
+    x = remember(e, "the staging password rotates on the first of the month")
+    e.clock.now = T0 + 90 * DAY
+    e.ret.run_to_end()
+    assert get(e, x).lifecycle == Lifecycle.archived and x not in found(e, "staging password rotation")
+    listed = [r for r in e.cap.archived(e.ns, list(Scope), 10)]
+    assert [str(r.id) for r in listed] == [x] and listed[0].retention.policy.startswith("archived: activation")
+
+    with pytest.raises(VersionConflict):
+        e.cap.unarchive(e.ns, list(Scope), x, 1, "stale", at=e.clock.now)
+    with pytest.raises(NotFound):
+        e.cap.unarchive("another-namespace", list(Scope), x, 2, "foreign", at=e.clock.now)
+    ack = e.cap.unarchive(e.ns, list(Scope), x, 2, "back", at=e.clock.now)
+    again = e.cap.unarchive(e.ns, list(Scope), x, 2, "back", at=e.clock.now)  # a retried request
+    assert (ack.resolution, ack.version, again.resolution) == ("unarchived", 3, "replayed")
+    r = get(e, x)
+    assert r.lifecycle == Lifecycle.active and r.retention.policy is None and r.record_version == 3
+    assert r.content == "the staging password rotates on the first of the month"
+    assert x in found(e, "staging password rotation") and e.cap.archived(e.ns, list(Scope), 10) == []
+    e.clock.now += 30 * DAY  # its age restarts: the next runs leave it alone
+    e.ret.run_to_end()
+    assert get(e, x).lifecycle == Lifecycle.active
+    with pytest.raises(Protected):
+        e.cap.unarchive(e.ns, list(Scope), x, 3, "not-archived", at=e.clock.now)
+
+
+def test_an_archived_assertion_does_not_come_back_over_a_newer_one(e):
+    old = remember(e, "the api port is 8000", assertion=AssertionKey(subject="api", predicate="port", value="8000"))
+    e.clock.now = T0 + 90 * DAY
+    e.ret.run_to_end()
+    assert get(e, old).lifecycle == Lifecycle.archived
+    new = remember(e, "the api port is 9000", assertion=AssertionKey(subject="api", predicate="port", value="9000"))
+    with pytest.raises(Protected, match=new):
+        e.cap.unarchive(e.ns, list(Scope), old, 2, "over", at=e.clock.now)
+    assert get(e, old).lifecycle == Lifecycle.archived and get(e, new).lifecycle == Lifecycle.active
+
+
+def test_forecast_shows_a_later_day_without_moving_the_clock(e):
+    x = remember(e, "a passing remark about the weather")
+    assert {d.id: d.action for d in e.ret.dry_run(namespace=e.ns)}[x] == "keep"
+    assert {d.id: d.action for d in e.ret.dry_run(namespace=e.ns, days_ahead=61)}[x] == "archive"
+    assert get(e, x).record_version == 1

@@ -260,6 +260,8 @@ class RetentionS(_S):
     archive_kinds: list[str]
     archive_activation: float
     significant_importance: float
+    saved_sources: list[str]
+    saved_importance: float
     batch_size: int
     stale_max_depth: int
     interval_minutes: float

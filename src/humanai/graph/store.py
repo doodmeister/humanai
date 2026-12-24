@@ -619,6 +619,36 @@ class GraphStore:
             return "memory", rid, new.record_version, "upsert"
         return self._write(namespace, idempotency_key, op)
 
+    def unarchive_memory(self, namespace: str, record_id: str, expected_version: int, at: datetime,
+                         idempotency_key: str | None = None) -> WriteResult:
+        """archived -> active, the inverse of `archive_memory`; last access becomes `at` so its age restarts."""
+        rid = str(record_id)
+
+        def op(tx):
+            if self._tombstoned(tx, rid):
+                raise NotFound(rid)
+            cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
+            if cur["v"] != expected_version:
+                raise VersionConflict(rid, cur["v"])
+            rec = MemoryRecord.model_validate_json(
+                tx.run("MATCH (m:Memory {id: $id}) RETURN m.doc AS d", id=rid).single()["d"])
+            if rec.lifecycle != Lifecycle.archived:
+                raise Protected(rid, [f"lifecycle is {rec.lifecycle.value}, not archived"])
+            new = _valid(rec.model_copy(update={
+                "lifecycle": Lifecycle.active, "record_version": cur["v"] + 1,
+                "access": rec.access.model_copy(update={"last_access": at}),
+                "retention": rec.retention.model_copy(update={"policy": None})}))
+            tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=rid, p=_memory_props(new)).consume()
+            return "memory", rid, new.record_version, "upsert"
+        return self._write(namespace, idempotency_key, op)
+
+    def archived_memories(self, namespace: str, scopes: Collection[Scope], limit: int) -> list[MemoryRecord]:
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns, lifecycle: 'archived'}) WHERE m.scope IN $sc "
+            "RETURN m.doc AS doc ORDER BY m.event_time DESC, m.id LIMIT $n",
+            ns=namespace, sc=[Scope(x).value for x in scopes], n=limit).data(), write=False)
+        return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
     def touch_access(self, namespaces: Collection[str], ids: Collection[str], at: datetime) -> int:
         """Recall metadata only (last access, count): no version, no outbox, never confidence or support (SPEC 5.1).
         ponytail: a concurrent full-record write may drop one increment; access is metadata, not canonical truth."""

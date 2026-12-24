@@ -645,3 +645,11 @@ Decided: see decisions.md #74.
 Open: Windows not run (the packet's Exit). tests/e2e and `eval --fail-on-gate` not run. Provider run errors stay in their run records and are not repeated in the log.
 Needs: none
 Next: run the WP-29 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-24 claude-opus-5-6 WP-29 in_progress (Windows tests pass; Windows doctor --live pending)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at c3f3187; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): daemon -> 33 passed; retention -> 22 passed; capture -> 16 passed; retrieval -> 18 passed; vector -> 12 passed; lifecycle (`test_lifecycle_unit.py`, `test_start_failure.py`) -> 49 passed, 2 skipped. `uv run python scripts/check_plan.py` -> check_plan: OK. Linux, since the entry above: `tests/providers -m unit` -> 47 passed (in four parts); selfstate -> 14 passed.
+Decided: none.
+Open: `doctor --live` and `tests/lifecycle/test_native_lifecycle.py` (which runs it) not run on Windows: they make small paid model calls per signed-in provider, so they wait for the operator's OK. On Linux both pass.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.

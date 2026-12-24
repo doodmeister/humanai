@@ -314,6 +314,36 @@ def test_chat_and_reindex_through_daemon(roots):
     assert rc == 0 and "Kestrel" in json.dumps(pkt["items"]), pkt
 
 
+def test_a_failed_indexing_step_is_in_the_log_after_a_restart(roots):
+    """WP-29: the log says what failed and where, never what the note said."""
+    root, cwd1, _ = roots
+    layout = load(root)[1]
+    log = layout.logs / "daemon.log"
+    assert f"pid {status_json(root)['pid']}" in log.read_text(encoding="utf-8")  # a healthy daemon's log is not empty
+    table = next((layout.vector / status_json(root)["vector_generation"]).glob("*.lance"))
+    aside = table.with_name(table.name + ".aside")
+    table.rename(aside)  # the index cannot be read or written
+    table.write_text("not a table", encoding="utf-8")
+    try:
+        rc, w = tool(root, "experience_record", {"event": {"content": "zebra-note: the spare key is under the fern",
+                                                          "occurred_at": "2026-11-30T09:20:00Z", "source_actor": "user"},
+                                                "idempotency_key": "wp29"}, cwd=cwd1)
+        assert rc == 0 and w["indexing_status"] == "failed", w  # the note itself is safe
+        wait_until(lambda: "background pass failed" in log.read_text(encoding="utf-8"), 60, "the projector's failure")
+    finally:
+        table.unlink()
+        aside.rename(table)
+    wait_until(lambda: status_json(root)["projection_lag"] == 0, 60, "the projector to catch up")
+    assert cli(root, "stop")[0] == 0
+    rc, out = cli(root, "start")
+    assert rc == 0, out
+    old = log.with_name("daemon.log.1").read_text(encoding="utf-8")
+    assert "ERROR" in old and "Traceback" in old and "humanai.capture: indexing of" in old, old
+    assert "humanai.daemon: background pass failed" in old and "in project_once" in old, old
+    assert "humanai.daemon: stopping: reason stop" in old, old
+    assert "zebra" not in old, old
+
+
 def test_crash_is_recorded_and_daemon_restarts(roots):
     root, _, _ = roots
     layout = load(root)[1]

@@ -110,3 +110,109 @@ def test_cli_profile_is_created_once(store):
     a = store.cli_profile()
     assert store.cli_profile() == a
     assert "operator" in a.roles and set(a.allowed_scopes) == set(Scope)
+
+
+# ---------- diagnostic log (WP-29) ----------
+
+NOTE = "zebra-note: the user's bank PIN hint is a blue bicycle"
+
+
+@pytest.fixture
+def dlog():
+    """The daemon's log setup on a string stream, with everything it changes put back."""
+    import io
+    import logging
+    import sys
+    import threading
+
+    from humanai.daemon import logs
+    names = [None, *logs.OWN]
+    before = [(logging.getLogger(n), logging.getLogger(n).level, list(logging.getLogger(n).handlers)) for n in names]
+    hooks, clock, out = (sys.excepthook, threading.excepthook), Clock(), io.StringIO()
+    logs.setup(60, stream=out, clock=clock)
+    yield out, clock
+    sys.excepthook, threading.excepthook = hooks
+    for lg, level, handlers in before:
+        lg.setLevel(level)
+        lg.handlers[:] = handlers
+
+
+def _fail(e: Exception, cause: Exception | None = None, text: str = "work failed"):
+    import logging
+    try:
+        raise e from cause
+    except Exception:
+        logging.getLogger("humanai.test").exception(text)
+
+
+def test_log_names_the_error_and_where_it_happened_without_note_text(dlog):
+    out, _ = dlog
+    _fail(ValueError(f"cannot embed {NOTE!r}"), cause=RuntimeError(NOTE))
+    got = out.getvalue()
+    assert "work failed" in got and "ValueError" in got and "RuntimeError" in got and "in _fail" in got, got
+    assert "zebra" not in got and "message withheld" in got, got
+
+
+@pytest.mark.parametrize("e", [PermissionError(13, "Access is denied", "C:/data/vector"),
+                               AttributeError("'NoneType' object has no attribute 'embed'")])
+def test_log_keeps_messages_that_cannot_hold_note_text(dlog, e):
+    _fail(e)
+    assert str(e) in dlog[0].getvalue()
+
+
+def test_log_withholds_other_libraries_text(dlog):
+    import logging
+    logging.getLogger("some_sdk.client").warning("sending prompt: %s", NOTE)
+    got = dlog[0].getvalue()
+    assert "some_sdk.client" in got and "zebra" not in got, got
+
+
+def test_a_repeating_error_is_written_once_per_window_with_its_count(dlog):
+    out, clock = dlog
+    for _ in range(5):
+        _fail(ValueError("x"))
+        clock.t += 10
+    assert out.getvalue().count("work failed") == 1
+    _fail(KeyError("y"))  # another error is not a repeat
+    assert out.getvalue().count("work failed") == 2
+    clock.t += 60
+    _fail(ValueError("x"))
+    assert out.getvalue().count("work failed") == 3 and "repeated 4 times" in out.getvalue(), out.getvalue()
+
+
+def test_an_error_that_ends_a_worker_thread_is_logged(dlog):
+    import threading
+
+    def work():
+        raise ValueError(NOTE)
+    th = threading.Thread(target=work, name="bg-1234")
+    th.start()
+    th.join()
+    got = dlog[0].getvalue()
+    assert "bg-1234" in got and "ValueError" in got and "in work" in got and "zebra" not in got, got
+
+
+@pytest.mark.parametrize("part", ["background_pass", "goals", "provider_tick", "scheduler"])
+def test_every_background_step_that_fails_reaches_the_log(dlog, tmp_path, monkeypatch, part):
+    import asyncio
+    from types import SimpleNamespace
+
+    from humanai.daemon import Daemon
+    s, layout = load(tmp_path / "root")
+    d = Daemon(s.model_copy(update={"daemon": s.daemon.model_copy(update={"tick_seconds": 0})}), layout)
+
+    def boom(*a):
+        raise ValueError(NOTE)
+
+    def fine(*a):
+        return None
+    d.goals, d.scheduler = SimpleNamespace(tick=fine, last={}), SimpleNamespace(tick=fine, last_check={})
+    d.retention = SimpleNamespace(state=dict)
+    monkeypatch.setattr(d, "background_pass", boom if part == "background_pass" else fine)
+    monkeypatch.setattr(d, "provider_tick", boom if part == "provider_tick" else fine)
+    if part in ("goals", "scheduler"):
+        getattr(d, part).tick = boom
+    monkeypatch.setattr(d.idle, "decide", lambda holds: (True, []))  # one round, then stop
+    asyncio.run(d.background_loop())
+    got = dlog[0].getvalue()
+    assert "ValueError" in got and "in boom" in got and "zebra" not in got, got

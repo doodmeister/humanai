@@ -637,3 +637,11 @@ Decided: none.
 Open: tests/lifecycle, tests/e2e and `eval --fail-on-gate` not run. `reindex` with exact duplicate texts (first WP-28 entry).
 Needs: none
 Next: the operator merges PR 8, then restarts the stack (`uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-24 claude-opus-5-6 WP-29 in_progress (background errors reach daemon.log; Windows exit pending)
+Did: operator-requested fix for finding 6 of the 2026-12-23 review (decisions.md #74). New `src/humanai/daemon/logs.py` (safe formatter, one entry per window for a repeating error, thread and process hooks); log calls in the daemon loop, projector, capture, retrieval, vector and api; `[daemon] log_repeat_seconds`; `status` reports `log_to_file`; new doctor live check `daemon log`; log expiry leaves live `*.log` files alone. MANUAL 16, 18.1 and 21 updated.
+Evidence (bash, Ubuntu 24.04 cloud container, real Neo4j 2026.10.2 and MiniLM; one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): daemon -> 33 passed, including a real daemon whose vector table is made unreadable: the note is saved, `daemon.log` names the failure with its stack, the entry is in `daemon.log.1` after `stop` and `start`, and the note text is in neither. retention -> 22 passed; capture -> 16 passed; retrieval -> 18 passed; vector -> 11 passed, 1 skipped; graph -> 13 passed; goals -> 12 passed; contracts -> 39 passed; cognition -> 31 passed; ui -> 13 passed; extraction -> 64 passed; entity -> 16 passed; learning -> 14 passed; reflection -> 9 passed; lifecycle -> 50 passed, 2 skipped; mcp -> 1 failed, 16 passed, 5 skipped (`test_register.py[claude_code]`: this container ignores persisted folder trust, see the 2026-12-22 entry). `doctor --live` -> 33 pass, 0 fail, 2 warn (no provider logged in, no gate run); `off` -> 0 owned processes. `check_plan.py` -> check_plan: OK.
+Decided: see decisions.md #74.
+Open: Windows not run (the packet's Exit). tests/e2e and `eval --fail-on-gate` not run. Provider run errors stay in their run records and are not repeated in the log.
+Needs: none
+Next: run the WP-29 Exit commands in PowerShell, then the operator merges and restarts the stack.

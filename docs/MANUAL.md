@@ -1074,7 +1074,7 @@ the daemon after editing.
 | `[embedding]` | `active` (`minilm`), `chunk_chars`, `max_chunks`, `intra_op_threads` |
 | `[vector]` | `ann_min_rows` (20,000: exact search below), `nprobes`, `refine_factor` |
 | `[retrieval]` | `dense_k`, `lexical_k` (30), `graph_hops` (2), `max_items` (12), `max_tokens` (2,000), fusion weights |
-| `[daemon]` | `host` (loopback only), `port` (0 = free port), `chat_wait_seconds` (180) |
+| `[daemon]` | `host` (loopback only), `port` (0 = free port), `chat_wait_seconds` (180), `log_repeat_seconds` (3600: a repeating error is logged once per hour with a count) |
 | `[auth]` | `default_namespace` (`default`), `user_namespace` |
 | `[mcp]` | `server_name` (`humanai`), `claude_code_exe`, `codex_exe` |
 | `[selfstate]`, `[selfstate.identity]` | thresholds, `display_name`, `values`, `traits` |
@@ -1142,7 +1142,10 @@ neither launch nor stop that Neo4j. This path is implemented but has not been ex
 | `humanai status` | State, owned processes with CPU/RAM, budgets, holds, retrieval latency p50/p95, degraded capabilities |
 | `humanai status --pending` | Approvals and input requests waiting for you |
 | `humanai diagnose claude_code` / `codex` | Client executable, version, MCP entry, profile, daemon, a real bridge handshake |
-| `<root>\logs\` | Per-process logs |
+| `<root>\logs\` | Per-process logs. `daemon.log` holds each start and stop and every background error with its stack; the previous three runs are `daemon.log.1` to `.3` |
+
+`daemon.log` never holds note text. An error message that could quote a note is replaced by "message withheld"; the
+error type and the stack still show what failed and where. Times are UTC.
 
 ### 18.2 Common problems
 
@@ -1246,7 +1249,8 @@ From [`docs/status.md`](status.md) and [`docs/audit.md`](audit.md):
 - **External Neo4j reuse** is implemented but not exercised.
 - **Codex as the background reasoner** may exceed the 8,000-token background cycle cap.
 - **No offline local model.** `no_egress = true` gives a memory-only profile, and model-needing work stays pending.
-- **One long-running daemon's log file** has no size cap. Logs rotate only at each start.
+- **One long-running daemon's log file** has no size cap. Logs rotate only at each start. A repeating error is written
+  once an hour, so the file grows slowly.
 - **Registration into your real client configs** was tested only in isolated config homes.
 
 ---

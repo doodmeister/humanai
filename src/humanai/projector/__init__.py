@@ -8,6 +8,7 @@ between re-delivers them and the version guard turns the replay into a no-op.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from collections import defaultdict
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from humanai.graph import GraphStore
 from humanai.settings import Settings
 from humanai.vector import VectorIndex, rows_for
 
+log = logging.getLogger(__name__)
 PROJECTION_LOCK = threading.Lock()  # one projection pass or reindex at a time per process
 ALL_SCOPES = [x.value for x in Scope]
 
@@ -82,11 +84,13 @@ def project_once(s: Settings, store: GraphStore, index: VectorIndex, embedder,
                         st.truncated += cut
                     done.append((ns, rid))
                 except Exception as e:  # ponytail: no attempt counter; a poison record retries every pass
+                    log.exception("projection: memory %s could not be embedded; retried next pass", rid)
                     st.failed[rid] = f"{type(e).__name__}: {e}"
         try:
             st.deleted_rows = index.delete_many(deletes)
             result = index.upsert_many(upserts)
         except Exception as e:  # nothing acked: the whole pass is retried
+            log.exception("projection: vector write failed for %d records; retried next pass", len(done))
             for _, rid in done:
                 st.failed[rid] = f"vector write failed: {type(e).__name__}: {e}"
             done = []

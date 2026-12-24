@@ -466,3 +466,15 @@ Scenarios: S1 (recall)
 Deliver: decisions.md #73: a note saved on purpose is archived by age only when the client rated it low; age counts from recording, not only from the event date; an archived note can be listed and brought back; a dry run can forecast a later day.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for retention, capture, goals, daemon, mcp and contracts; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: the other open findings of the review; permanent deletion; the archive rule for episodes the service records by itself.
+
+### WP-29 Background errors reach the daemon log
+Status: in_progress
+Agent: claude-opus-5-6
+Depends: WP-07, WP-12
+Flags: serial
+Owns: `src/humanai/daemon` (`logs.py`, log calls, `log_to_file`), the log calls in `src/humanai/capture`, `projector`, `retrieval`, `vector` and `api`, `src/humanai/settings` (`[daemon]` `log_repeat_seconds`), `src/humanai/retention` (`_expire_logs`), the daemon log check in `src/humanai/doctor`, their tests, `docs/MANUAL.md`
+Spec: 3.2, 5.1 (diagnostic logs), 10
+Scenarios: none
+Deliver: decisions.md #74: every background error is in `logs/daemon.log` with its stack, survives a restart, never holds note text, and cannot fill the disk by repeating.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for daemon, retention, capture, retrieval, vector and lifecycle; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: the other open findings of the review; request logging; a size cap within one run; metrics.

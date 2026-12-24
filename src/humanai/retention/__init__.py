@@ -199,12 +199,13 @@ class RetentionService:
                 return {**out, "decisions": decisions}
 
     def _expire_logs(self, now: datetime) -> int:
-        """Rotated diagnostic logs past their window; a file still open (Windows) is skipped, retried next run."""
+        """Rotated diagnostic logs past their window; a file still open (Windows) is skipped, retried next run.
+        `*.log` is a process's live log: a quiet one can be older than the window and must stay."""
         cutoff = (now - timedelta(days=self.s.retention.diagnostic_log_days)).timestamp()
         n = 0
         for f in self.layout.logs.rglob("*"):
             try:
-                if f.is_file() and f.stat().st_mtime < cutoff:
+                if f.suffix != ".log" and f.is_file() and f.stat().st_mtime < cutoff:
                     f.unlink()
                     n += 1
             except OSError:

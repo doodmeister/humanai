@@ -140,6 +140,7 @@ chat_wait_seconds = 180                  # `humanai chat` waits this long for a 
 reindex_timeout_seconds = 3600            # CLI waits this long for `reindex`
 sse_keepalive_seconds = 15                # SSE comment line period for idle subscribers
 sse_queue_size = 256                      # per-subscriber event buffer; a slow subscriber drops oldest events
+log_repeat_seconds = 3600                 # WP-29: the same error is written to daemon.log once per this window, with a count
 
 [auth]                                    # WP-07 (SPEC 9): client profiles and revocable bearer tokens
 default_namespace = "default"             # namespace of the local CLI profile

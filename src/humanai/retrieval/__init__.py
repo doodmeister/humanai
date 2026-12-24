@@ -11,6 +11,7 @@ after expansion. Retrieved content is evidence text: nothing here interprets it.
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 import statistics
@@ -26,6 +27,7 @@ from humanai.contracts import (AttributionMode, Conflict, ContextGetOut, Context
 from humanai.settings import Settings
 from humanai.vector import reject_stale
 
+log = logging.getLogger(__name__)
 CURRENT = (Lifecycle.active.value, Lifecycle.disputed.value)
 # ponytail: a cheap lexical cue for historical lookups; a reasoner-based planner can replace it
 HISTORY_RE = re.compile(r"\b(before|previous(ly)?|earlier|used to|former(ly)?|originally|at first|history|past)\b",
@@ -232,6 +234,7 @@ class RetrievalService:
             except Exception as e:  # the vector store is derived: report degraded, never pretend semantic health
                 if name == "lexical":
                     raise
+                log.warning("semantic search failed; answered from keywords only", exc_info=True)
                 degraded.append(f"semantic_search: {type(e).__name__}: {e}")
                 continue
             if name in ("dense", "task"):

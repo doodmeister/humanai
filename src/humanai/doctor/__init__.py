@@ -202,6 +202,23 @@ def _live_graph(ctx: Ctx) -> Result:
     return PASS, f"schema v{v}: all constraints and indexes present"
 
 
+@check("daemon log", live=True)
+def _live_log(ctx: Ctx) -> Result:
+    """WP-29: a daemon launched by `start` writes to logs/daemon.log (it was always empty before)."""
+    from humanai.daemon.client import ApiCallError, DaemonDown, call
+    try:
+        st = call(ctx.layout, "GET", "/v1/status", timeout=ctx.s.daemon.client_timeout_seconds)
+    except (DaemonDown, ApiCallError) as e:
+        return FAIL, f"{e}; run `humanai start`"
+    if not st.get("log_to_file"):
+        return PASS, "foreground `serve`: the log goes to its terminal"
+    f = ctx.layout.logs / "daemon.log"
+    text = f.read_text(encoding="utf-8", errors="replace") if f.exists() else ""
+    if f"ready: pid {st['pid']}," not in text:
+        return FAIL, f"{f} has no entry from the running daemon (pid {st['pid']}): background errors would be lost"
+    return PASS, f"{f}: {sum(' ERROR ' in x for x in text.splitlines())} error(s) logged since this start"
+
+
 @check("daemon up, source hash matches", live=True)
 def _live_daemon(ctx: Ctx) -> Result:
     from humanai.daemon.client import ApiCallError, DaemonDown, call

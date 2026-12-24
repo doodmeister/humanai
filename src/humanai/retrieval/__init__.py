@@ -180,7 +180,8 @@ class RetrievalService:
                 window, info["time_filter"] = None, "after_cap"  # wide window: post-filter, reported in stats
         for ns, scopes in q.view.groups():
             res = self.index.search(vec, ns, scopes, self.r.dense_k,
-                                    kinds=[k.value for k in q.kinds] if q.kinds else None, ids=window)
+                                    kinds=[k.value for k in q.kinds] if q.kinds else None, ids=window,
+                                    lifecycles=lifecycles)  # before the cap: dead rows must not use it up
             info["mode"] = res.mode if res.mode == "ann" else info["mode"]
             info["probed_fraction"] = res.probed_fraction
             v = reject_stale(self.store, ns, scopes, res.candidates, lifecycles)

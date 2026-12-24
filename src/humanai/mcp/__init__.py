@@ -33,9 +33,11 @@ DESCRIPTIONS = {
     "memory_search": "Search memories by meaning and keywords, optionally filtered by kind, scope and time range.",
     "memory_get": "Canonical memory records with provenance, by id. Unknown or out-of-scope ids are not_found.",
     "experience_record": "Record an experience or statement (validated, idempotent by idempotency_key). Returns "
-                         "event and memory ids and indexing status.",
+                         "event and memory ids and indexing status. A key already used for other text is refused.",
     "memory_correct": "Correct a memory: writes a superseding version (history kept). Needs the current "
-                      "record version; a stale one returns version_conflict with the current version.",
+                      "record version; a stale one returns version_conflict with the current version. When a "
+                      "commitment (open item, reminder) is done or dropped, set close to completed or cancelled; "
+                      "due_at moves it.",
     "goal_upsert": "Create or update a goal (optimistic concurrency via expected_version).",
     "goal_status": "A goal's state, readiness, blockers and unblock hints.",
     "outcome_record": "Record the outcome of a run with evidence (idempotent).",

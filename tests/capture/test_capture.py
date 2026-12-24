@@ -4,12 +4,12 @@ Real components only: isolated native Neo4j, pinned MiniLM via ONNX Runtime, emb
 """
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from conftest import open_env, run_cli
-from humanai.capture import Statement, is_fact_about_user
+from humanai.capture import Statement, SubmissionConflict, is_fact_about_user
 from humanai.contracts import AssertionKey, Attribution
 from humanai.graph import VersionConflict
 from humanai.projector import project_once
@@ -319,3 +319,45 @@ def test_simultaneous_corrections_resolve_via_versions(env):
     wins = [r for r in results if not isinstance(r, VersionConflict)]
     assert len(wins) == 1 and all(r.current_version == 2 for r in results if isinstance(r, VersionConflict))
     assert len(cap.current(n, "project", "user", "standup")) == 1
+
+
+# ---------------- WP-27: reused keys, reworded and closed commitments ----------------
+
+def test_a_reused_client_key_with_other_text_is_refused_not_dropped(env):
+    cap, store, n = env[5], env[2], ns()
+    a = cap.remember(n, st("Builds use ninja."), "task-end", client_key=True)
+    again = cap.remember(n, st("Builds use ninja.", occurred_at=NOW + timedelta(minutes=1)), "task-end", client_key=True)
+    assert again.committed and again.event_replayed and again.memory_id == a.memory_id  # an honest retry still replays
+    for other in (st("Deploys happen on Tuesdays."), st("Builds use ninja.", scope="session")):
+        with pytest.raises(SubmissionConflict):
+            cap.remember(n, other, "task-end", client_key=True)
+    assert [r.content for r in store.iter_memories(100) if r.namespace == n] == ["Builds use ninja."]
+    # an internal key names a task step: a retry with regenerated text keeps replaying the first result
+    assert cap.remember(n, st("Builds use make."), "task-end").memory_id == a.memory_id
+
+
+def test_a_reworded_commitment_keeps_its_due_date_and_can_be_moved(env):
+    cap, store, n, due = env[5], env[2], ns(), datetime.now(timezone.utc) + timedelta(days=30)
+    a = cap.remember(n, st("Renew the certificate.", kind="prospective", valid_from=due), key())
+    b = cap.correct(n, ["project"], a.memory_id, "Renew the API certificate.", 1, key())
+    assert store.get_memory(n, ["project"], b.memory_id).valid_from == due
+    assert store.commitments([[n, "project"]], datetime.now(timezone.utc), 10) == []  # not shown as due today
+    c = cap.correct(n, ["project"], b.memory_id, "Renew it next week.", 1, key(), due_at=due + timedelta(days=7))
+    assert store.get_memory(n, ["project"], c.memory_id).valid_from == due + timedelta(days=7)
+
+
+@pytest.mark.parametrize("close", ["completed", "cancelled"])
+def test_closing_a_commitment_ends_it_and_keeps_its_history(env, close):
+    cap, store, n = env[5], env[2], ns()
+    a = cap.remember(n, st("Ship the importer.", kind="prospective", tags=["importer"]), key())
+    pairs, k = [[n, "project"]], key()
+    assert [str(r.id) for r in store.commitments(pairs, NOW, 10)] == [a.memory_id]
+    b = cap.correct(n, ["project"], a.memory_id, "The importer shipped.", 1, k, close=close)
+    assert cap.correct(n, ["project"], a.memory_id, "The importer shipped.", 1, k, close=close).memory_id == b.memory_id
+    new, old = (store.get_memory(n, ["project"], i) for i in (b.memory_id, a.memory_id))
+    assert store.commitments(pairs, NOW, 10) == [] and new.kind == "episodic" and new.lifecycle == "active"
+    assert new.tags == ["importer", f"commitment:{close}"] and new.valid_from is None
+    assert old.lifecycle == "superseded" and str(old.revision.superseded_by) == b.memory_id
+    for extra in ({"close": close}, {"due_at": NOW}):  # only a commitment can be closed or moved
+        with pytest.raises(ValueError, match="commitment"):
+            cap.correct(n, ["project"], b.memory_id, "x", 1, key(), **extra)

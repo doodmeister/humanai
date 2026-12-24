@@ -173,6 +173,30 @@ def test_commitments_are_delivered_once_with_conditions(stack, work):
         assert [r.kind for r in st.led.receipts(t["id"])] == [ReceiptKind.message_delivery]
 
 
+def test_a_reworded_commitment_is_not_delivered_twice_and_a_closed_one_never(stack):
+    st, now = stack, datetime.now(timezone.utc)
+    st.clock.now, st.svc.started_at = now, now
+    a = commit(st, "send the invoice", due=now - timedelta(minutes=5))
+    closed = commit(st, "book the room", due=now + timedelta(minutes=1))
+
+    def mine():
+        return [n["memory_id"] for n in st.svc.notifications() if n["namespace"] == st.ns]
+    st.svc.check_commitments()
+    assert mine() == [a]
+    scopes = [Scope.project]
+    b = st.cap.correct(st.ns, scopes, a, "send the May invoice", 1, f"{st.ns}:b").memory_id
+    c = st.cap.correct(st.ns, scopes, b, "send the May invoice to Priya", 1, f"{st.ns}:c").memory_id
+    st.cap.correct(st.ns, scopes, closed, "room no longer needed", 1, f"{st.ns}:x", close="cancelled")
+    st.clock.now = now + timedelta(minutes=3)
+    st.svc.check_commitments()
+    assert mine() == [a]  # same due date, reworded twice: already delivered
+    assert not {f"commitment {i}" for i in (a, b, c, closed)} & set(st.svc.pending(timedelta(days=1)))
+    d = st.cap.correct(st.ns, scopes, c, "send the June invoice", 1, f"{st.ns}:d", due_at=now + timedelta(minutes=4)).memory_id
+    st.clock.now = now + timedelta(minutes=5)
+    st.svc.check_commitments()
+    assert mine() == [a, d]  # moved to a new date: delivered at the new date
+
+
 # ---------------- through the real daemon, across restarts ----------------
 
 def tool(root: Path, name: str, body: dict) -> dict:

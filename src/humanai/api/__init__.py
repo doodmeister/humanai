@@ -579,17 +579,20 @@ def t_experience_record(d, p, inp):
                    source_actor=ev.source_actor, source_type=f"mcp:{p.client_kind.value}",
                    attribution=ev.attribution or Attribution(mode=AttributionMode.direct),
                    assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags, valid_from=ev.due_at)
-    ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}")
+    ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}", client_key=True)
     return ExperienceRecordOut(event_id=ack.event_id, memory_ids=[ack.memory_id] if ack.committed and ack.memory_id else [],
                                indexing_status=ack.indexing, extraction_pending=d.capture.reasoner is None,
                                replayed=ack.event_replayed or ack.resolution == "replayed")
 
 
 def t_memory_correct(d, p, inp):
-    key = hashlib.sha256(f"{inp.memory_id}|{inp.expected_version}|{inp.correction}".encode()).hexdigest()[:32]
+    raw = f"{inp.memory_id}|{inp.expected_version}|{inp.correction}"
+    if inp.close or inp.due_at:
+        raw += f"|{inp.close or ''}|{inp.due_at.isoformat() if inp.due_at else ''}"
+    key = hashlib.sha256(raw.encode()).hexdigest()[:32]
     ack = d.capture.correct(p.namespace, p.allowed_scopes, str(inp.memory_id), inp.correction, inp.expected_version,
                             idempotency_key=f"{p.namespace}:correct:{key}", evidence=inp.evidence,
-                            occurred_at=datetime.now(timezone.utc))
+                            occurred_at=datetime.now(timezone.utc), close=inp.close, due_at=inp.due_at)
     if not ack.committed or not ack.memory_id:
         raise ApiError("unavailable", f"correction not committed: {ack.detail or ack.resolution}", True)
     return MemoryCorrectOut(memory_id=ack.memory_id, supersedes=inp.memory_id, record_version=ack.version,

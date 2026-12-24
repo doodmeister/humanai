@@ -486,7 +486,8 @@ uv run humanai entity unmerge <alias-id> [--apply]                # dry run unle
 
 - **Correct** with `memory_correct`. It creates a new record that supersedes the old one and keeps the history.
   You must pass the version you are correcting (`expected_version`). If someone changed the record first, you get
-  `version_conflict` with the current version.
+  `version_conflict` with the current version. Rewording a commitment keeps its due time; `due_at` moves it and
+  `close` ends it ([§7.3](#73-record-a-commitment)).
 - **Delete** from the inspection UI ([§13](#13-the-inspection-ui)). Deletion immediately hides the record and its
   vector rows from retrieval, then purges vectors, caches and payloads. Only a content-free tombstone remains, and
   every restore reapplies it, so an older backup cannot bring a deleted memory back.
@@ -533,8 +534,9 @@ uv run humanai tool experience_record '{\"event\": {\"content\": \"Use concise a
 ```
 
 The reply gives `event_id`, `memory_ids`, `indexing_status`, and `replayed: true` when the idempotency key was
-already used. Reusing a key returns the original result and writes nothing new. Pick keys that are stable for the
-same statement.
+already used. Repeating the same text with its key returns the original result and writes nothing new. Using the key
+for different text or another scope is refused with `invalid_argument` (`details.idempotency_key_reused`) and nothing
+is written. Clients that share a namespace share its keys, so pick keys that are specific and stable for the statement.
 
 ### 7.3 Record a commitment
 
@@ -543,7 +545,14 @@ uv run humanai tool experience_record '{\"event\": {\"content\": \"Check Orion t
 ```
 
 When it comes due, the commitment is delivered once as a local notification (`data\notifications.jsonl`) and
-shows up in `context_get`. A commitment never grants permission to act. Running a check needs an authorized goal
+shows up in `context_get`. A commitment without `due_at` is an open item: it is listed in every packet until it is
+closed. When a commitment is done or dropped, close it. The new record says how it ended, and the history is kept:
+
+```powershell
+uv run humanai tool memory_correct '{\"memory_id\": \"<memory-id>\", \"correction\": \"Orion tests checked, all green\", \"expected_version\": 1, \"close\": \"completed\"}'
+```
+
+`close` is `completed` or `cancelled`. To move a commitment, pass a new `due_at` instead. A commitment never grants permission to act. Running a check needs an authorized goal
 ([§11](#11-orchestrator-mode-providers-goals-and-tasks)).
 
 ### 7.4 Recall
@@ -588,7 +597,7 @@ The same eleven tools are available through MCP, the `humanai tool` command, and
 | `memory_search` | `query` | `kinds[]`, `scope`, `time_range{start,end}`, `limit` | `hits[]` (record, score, reason), `mode`, `degraded[]` |
 | `memory_get` | `ids[]` | – | `records[]`, `not_found[]` |
 | `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed` |
-| `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence` | new `memory_id`, `supersedes`, `record_version`, `indexing_status` |
+| `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence`; for a commitment `close` (`completed`, `cancelled`) or `due_at` | new `memory_id`, `supersedes`, `record_version`, `indexing_status` |
 | `goal_upsert` | `goal` (see [§11.4](#114-goals)) | `expected_version` (omit to create) | `goal_id`, `version` |
 | `goal_status` | `goal_id` | – | `goal`, `ready`, `blocked_reasons[]`, `unblock_hints[]` |
 | `outcome_record` | `run_id`, `result{outcome, summary}`, `idempotency_key` | `result.exit_status`, `evidence[]` | `outcome_id`, `episode_id`, `publication`, `replayed` |

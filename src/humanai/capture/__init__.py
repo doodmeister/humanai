@@ -20,9 +20,9 @@ from pathlib import Path
 
 from pydantic import Field
 
-from humanai.contracts import (AssertionKey, Attribution, AttributionMode, Contract, EntityAlias, EpistemicStatus,
-                               IndexingStatus, Lifecycle, MemoryKind, MemoryRecord, MergeConflict, MergePreview,
-                               RevisionKind, Scope, SourceActor, UtcDatetime, norm_name)
+from humanai.contracts import (AssertionKey, Attribution, AttributionMode, CommitmentClose, Contract, EntityAlias,
+                               EpistemicStatus, IndexingStatus, Lifecycle, MemoryKind, MemoryRecord, MergeConflict,
+                               MergePreview, RevisionKind, Scope, SourceActor, UtcDatetime, norm_name)
 from humanai.graph import GraphStore, Resurrection, VersionConflict
 from humanai.settings import Settings
 
@@ -134,14 +134,19 @@ class CaptureService:
                                     SourceActor(source_actor).value, source_type, content,
                                     idempotency_key=f"note:{idempotency_key}", extraction=True)
         if w.replayed:
-            ev = self.store.get_event(namespace, w.record_id) or {}
-            sha = (hashlib.sha256(ev["content"].encode()).hexdigest() if ev.get("content") is not None
-                   else ev.get("content_sha256"))  # expired text keeps its hash; deletion-scrubbed text cannot be compared
-            if (ev.get("scope") != Scope(scope).value or ev.get("source_type") != source_type
-                    or (sha is not None and sha != hashlib.sha256(content.encode()).hexdigest())):
-                raise SubmissionConflict(f"idempotency key {idempotency_key!r} was used for a different submission "
-                                         f"(event {w.record_id})")
+            self._same_submission(namespace, w.record_id, scope, content, idempotency_key, source_type)
         return Ack(True, "event_only", event_id=w.record_id, extraction_pending=True, event_replayed=w.replayed)
+
+    def _same_submission(self, namespace: str, event_id: str, scope: Scope, content: str, idempotency_key: str,
+                         source_type: str | None = None) -> None:
+        """A replayed key must name the submission it was first used for: SubmissionConflict otherwise."""
+        ev = self.store.get_event(namespace, event_id) or {}
+        sha = (hashlib.sha256(ev["content"].encode()).hexdigest() if ev.get("content") is not None
+               else ev.get("content_sha256"))  # expired text keeps its hash; deletion-scrubbed text cannot be compared
+        if (ev.get("scope") != Scope(scope).value or (source_type is not None and ev.get("source_type") != source_type)
+                or (sha is not None and sha != hashlib.sha256(content.encode()).hexdigest())):
+            raise SubmissionConflict(f"idempotency key {idempotency_key!r} was used for a different submission "
+                                     f"(event {event_id}); nothing was written: use a new key for new text")
 
     def accept_candidate(self, namespace: str, event: dict, cand: dict, change: RevisionKind | None = None) -> Ack:
         """WP-20: a reviewed extraction candidate becomes memory against its ORIGINAL event (no new input event).
@@ -196,9 +201,14 @@ class CaptureService:
 
     # ---------- explicit remember ----------
 
-    def remember(self, namespace: str, st: Statement, idempotency_key: str) -> Ack:
+    def remember(self, namespace: str, st: Statement, idempotency_key: str, client_key: bool = False) -> Ack:
+        """`client_key`: the key was chosen by a client, so reusing it for other text or another scope is refused
+        (SubmissionConflict) instead of silently returning the first result. Internal keys name a task step, and a
+        retry whose text was generated again must keep replaying the first result."""
         ev = self.capture_event(namespace, st.scope, st.content, st.source_actor, st.source_type, st.occurred_at,
                                idempotency_key)
+        if client_key and ev.event_replayed:
+            self._same_submission(namespace, ev.event_id, st.scope, st.content, idempotency_key)
         rec = self._record(namespace, st, ev.event_id)
         key = (namespace, st.scope) if st.assertion else None
         with self._lock(key):
@@ -300,24 +310,34 @@ class CaptureService:
                 idempotency_key: str, value: str | None = None, kind: RevisionKind = RevisionKind.correction,
                 source_actor: SourceActor = SourceActor.user, evidence: str | None = None,
                 occurred_at: datetime | None = None, tags: list[str] | None = None,
-                sources: list[str] | None = None) -> Ack:
+                sources: list[str] | None = None, close: CommitmentClose | None = None,
+                due_at: datetime | None = None) -> Ack:
         """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place.
         `tags`/`sources` replace the old record's for the new version (WP-15 derived records: a new state or a
-        rebuilt chapter cites its current sources)."""
+        rebuilt chapter cites its current sources).
+        A reworded commitment keeps its due time unless `due_at` moves it. `close` ends it: the new version is an
+        ordinary episode saying how it ended, so nothing is due or delivered any more."""
         old = self.store.get_memory(namespace, scopes, memory_id)
         if old is None:
             from humanai.graph import NotFound
             raise NotFound(str(memory_id))
+        commitment = old.kind == MemoryKind.prospective
+        if (close or due_at) and not commitment:
+            raise ValueError(f"{memory_id} is not an open commitment: close and due_at apply only to one")
+        kind_, tags_ = old.kind, old.tags if tags is None else tags
+        due = (due_at or old.valid_from) if commitment else None
+        if close:
+            kind_, due, tags_ = MemoryKind.episodic, None, [*tags_, f"commitment:{CommitmentClose(close).value}"]
         when = occurred_at or datetime.now(timezone.utc)
         assertion = old.assertion.model_copy(update={"value": value}) if old.assertion and value else old.assertion
-        st = Statement(content=content, scope=old.scope, occurred_at=when, kind=old.kind, source_actor=source_actor,
+        st = Statement(content=content, scope=old.scope, occurred_at=when, kind=kind_, source_actor=source_actor,
                        source_type="correction", attribution=old.attribution, assertion=assertion, change=kind,
-                       evidence=evidence, entities=old.entity_refs, tags=old.tags if tags is None else tags,
+                       evidence=evidence, entities=old.entity_refs, tags=tags_, valid_from=due,
                        importance=old.importance, sources=[] if sources is None else sources)
         ev = self.capture_event(namespace, old.scope, content, source_actor, "correction", when, idempotency_key)
         rec = self._record(namespace, st, ev.event_id)
         with self._lock((namespace, old.scope) if assertion else None):
-            if AUTHORITY[rec.epistemic_status] < AUTHORITY[old.epistemic_status]:
+            if AUTHORITY[rec.epistemic_status] < AUTHORITY[old.epistemic_status] and not close:
                 ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
             else:
                 ack = self._supersede(namespace, rec, [old], kind, f"mem:{idempotency_key}",

@@ -254,6 +254,10 @@ def _live_memory(ctx: Ctx) -> Result:
     again = _api(ctx, "POST", "/v1/tools/experience_record", rec)
     if not again["replayed"] or again["memory_ids"] != [mid]:
         return FAIL, f"replayed capture was not idempotent: {again}"
+    other = {**rec, "event": {**rec["event"], "content": "doctor probe: other text under the same key"}}
+    reused = _err(lambda: _api(ctx, "POST", "/v1/tools/experience_record", other))
+    if not ((reused.get("error") or {}).get("details") or {}).get("idempotency_key_reused"):  # WP-27
+        return FAIL, f"a reused idempotency key silently dropped different text: {reused}"
     hits = _api(ctx, "POST", "/v1/tools/memory_search", {"query": "what does the preflight prefer?", "scope": "session"})
     if mid not in [h["record"]["id"] for h in hits["hits"]]:
         return FAIL, "stored memory not retrieved by a paraphrased query"
@@ -268,7 +272,8 @@ def _live_memory(ctx: Ctx) -> Result:
         return FAIL, f"delete did not hide+purge: {d}"
     if _api(ctx, "POST", "/v1/tools/experience_record", rec)["memory_ids"]:
         return FAIL, "replayed capture resurrected a deleted memory"
-    return PASS, "remember (indexed) -> replay -> paraphrase retrieval -> stale correction refused -> delete purged"
+    return PASS, ("remember (indexed) -> replay -> reused key refused -> paraphrase retrieval -> "
+                  "stale correction refused -> delete purged")
 
 
 @check("entity merge preview", live=True)
@@ -568,7 +573,7 @@ def _live_cognition(ctx: Ctx) -> Result:
 def _live_goals(ctx: Ctx) -> Result:
     """WP-11 through the daemon, writing no goal: a bad child reference is a diagnosed error (nothing written),
     an unknown goal is not found, the executive pass runs without error, and a commitment due within the hold
-    horizon holds idle shutdown until it is deleted (it never comes due, so no notification is produced)."""
+    horizon holds idle shutdown until it is closed (it never comes due, so no notification is produced)."""
     import re
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
@@ -597,18 +602,22 @@ def _live_goals(ctx: Ctx) -> Result:
         "kind_hint": "prospective", "scope": "session", "due_at": (now + timedelta(minutes=5)).isoformat()},
         "idempotency_key": f"doctor-commitment-{gid}"})
     mid = (rec.get("memory_ids") or [None])[0]
+    made = [mid] if mid else []
     try:
         if mid is None:
             return FAIL, f"commitment not committed: {rec}"
         during = held()
+        made.append(_api(ctx, "POST", "/v1/tools/memory_correct", {  # WP-27: a client can complete it
+            "memory_id": mid, "correction": "doctor probe commitment is done", "expected_version": 1,
+            "close": "completed"})["memory_id"])
+        after = held()
     finally:
-        if mid:
-            _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid})
-    after = held()
+        for m in made:
+            _api(ctx, "POST", "/v1/memory/delete", {"memory_id": m})
     if during != before + 1 or after != before:
         return FAIL, f"commitment hold count {before} -> {during} -> {after} (expected +1 then back)"
     return PASS, (f"bad child -> invalid_argument (nothing written); executive pass ok; commitment hold "
-                  f"{before} -> {during} -> {after} after delete")
+                  f"{before} -> {during} -> {after} after completing it")
 
 
 @check("reviewable extraction", live=True)

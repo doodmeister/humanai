@@ -183,6 +183,30 @@ def test_s14_idempotency_and_versions(roots):
     assert rc == 1 and stale["error"]["code"] == "version_conflict", stale
 
 
+def test_reused_key_is_refused_and_a_commitment_can_be_closed_by_a_companion(roots):
+    """WP-27 over the tool surface an MCP client has."""
+    root, cwd1, _ = roots
+    ev = {"content": "Open item: ship the importer", "occurred_at": "2026-11-30T09:10:00Z", "source_actor": "user",
+          "kind_hint": "prospective"}
+    rc, w = tool(root, "experience_record", {"event": ev, "idempotency_key": "wp27"}, cwd=cwd1)
+    assert rc == 0, w
+    rc, e = tool(root, "experience_record", {"event": {**ev, "content": "Another note"}, "idempotency_key": "wp27"}, cwd=cwd1)
+    assert rc == 1 and e["error"]["code"] == "invalid_argument" and e["error"]["details"]["idempotency_key_reused"], e
+    mid = w["memory_ids"][0]
+
+    def items():
+        return {i["memory_id"]: i["reason"] for i in tool(root, "context_get", {"query": "favourite colour"})[1]["items"]}
+    assert items()[mid] == "commitment due"
+    rc, c = tool(root, "memory_correct", {"memory_id": mid, "correction": "The importer shipped", "expected_version": 1,
+                                          "close": "completed"}, cwd=cwd1)
+    assert rc == 0 and c["supersedes"] == mid, c
+    got = items()
+    assert mid not in got and got.get(c["memory_id"]) != "commitment due", got
+    rc, e = tool(root, "memory_correct", {"memory_id": c["memory_id"], "correction": "x", "expected_version": 1,
+                                          "close": "completed"}, cwd=cwd1)
+    assert rc == 1 and e["error"]["code"] == "invalid_argument", e
+
+
 def test_profiles_revocation_and_scope(roots):
     root, _, _ = roots
     s, layout = load(root)

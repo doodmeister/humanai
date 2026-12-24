@@ -456,7 +456,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: the other findings of the review (stale structured value after a correction, archiving of decisions, daemon log, correction authorship, purge of deleted text, project separation).
 
 ### WP-28 Saved notes stay in recall; archived notes can come back
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-08, WP-12, WP-27
 Flags: serial

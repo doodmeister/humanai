@@ -19,16 +19,21 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from humanai.contracts import Lifecycle, MemoryRecord
+from humanai.contracts import Lifecycle, MemoryKind, MemoryRecord
 from humanai.settings import Layout, Settings
 
 PHASES = ("memories", "events", "housekeeping")
 
 
+def _last_useful(r: MemoryRecord) -> datetime:
+    return max(r.event_time, r.recorded_time, r.access.last_access or r.event_time)
+
+
 def activation(r: MemoryRecord, now: datetime, half_life_days: float) -> float:
-    """0.5 ** (days since the later of event time and last useful access / half-life). Recall refreshes it;
-    it never changes confidence or truth (a low activation does not make an assertion false)."""
-    anchor = max(r.event_time, r.access.last_access or r.event_time)
+    """0.5 ** (days since the latest of event time, recording time and last useful access / half-life). Recall
+    refreshes it, and a backdated note does not start out old; it never changes confidence or truth
+    (a low activation does not make an assertion false)."""
+    anchor = _last_useful(r)
     return 0.5 ** (max(0.0, (now - anchor).total_seconds() / 86400) / half_life_days)
 
 
@@ -58,9 +63,13 @@ def decide(s: Settings, r: MemoryRecord, now: datetime, protections: list[str]) 
         return d("keep", f"{r.kind.value}: no age-based archive for this kind")
     if r.importance >= p.significant_importance:
         return d("keep", f"significant (importance {r.importance} >= {p.significant_importance})")
+    if (r.kind != MemoryKind.working and r.importance >= p.saved_importance
+            and r.provenance.source_type.startswith(tuple(p.saved_sources))):
+        return d("keep", f"saved on purpose ({r.provenance.source_type}) and not rated low "
+                         f"(importance {r.importance} >= {p.saved_importance})")
     if act >= p.archive_activation:
         return d("keep", f"activation {act} >= {p.archive_activation}")
-    last = (r.access.last_access or r.event_time).date().isoformat()
+    last = _last_useful(r).date().isoformat()
     return d("archive", f"activation {act} < {p.archive_activation} (last useful {last}, importance {r.importance}); "
                         "unpinned and unprotected")
 
@@ -91,24 +100,25 @@ class RetentionService:
 
     # ---------- dry run ----------
 
-    def dry_run(self, limit: int | None = None, namespace: str | None = None) -> list[Decision]:
-        """Every decision the policy would make now, with reasons (optionally for one namespace); commits nothing
+    def dry_run(self, limit: int | None = None, namespace: str | None = None, days_ahead: float = 0) -> list[Decision]:
+        """Every decision the policy would make now (or `days_ahead` from now if nothing is recalled until then),
+        with reasons (optionally for one namespace); commits nothing
         and leaves the cursor alone. Raw-trace decisions cover the first event batch only."""
         out, after = [], ""
+        now = self.clock() + timedelta(days=days_ahead)
         while limit is None or len(out) < limit:
             page = self.store.memory_page(after, self.s.retention.batch_size)
             if not page:
                 break
-            out += self._decide_page([r for r in page if namespace in (None, r.namespace)])
+            out += self._decide_page([r for r in page if namespace in (None, r.namespace)], now)
             after = str(page[-1].id)
-        out += [d for d in self._event_decisions(self.store.event_page("", self.s.retention.batch_size))
+        out += [d for d in self._event_decisions(self.store.event_page("", self.s.retention.batch_size), now)
                 if namespace in (None, d.namespace)]
         return out[:limit] if limit else out
 
-    def _decide_page(self, page: list[MemoryRecord]) -> list[Decision]:
+    def _decide_page(self, page: list[MemoryRecord], now: datetime) -> list[Decision]:
         if not page:
             return []
-        now = self.clock()
         by_ns: dict[str, list[str]] = defaultdict(list)
         for r in page:
             by_ns[r.namespace].append(str(r.id))
@@ -117,8 +127,8 @@ class RetentionService:
             prot.update(self.store.protections(ns, ids))
         return [decide(self.s, r, now, prot.get(str(r.id), [])) for r in page]
 
-    def _event_decisions(self, events: list[dict]) -> list[Decision]:
-        cutoff = self.clock() - timedelta(days=self.s.retention.raw_trace_days)
+    def _event_decisions(self, events: list[dict], now: datetime) -> list[Decision]:
+        cutoff = now - timedelta(days=self.s.retention.raw_trace_days)
         return [Decision(e["id"], e["namespace"], "event", "expire",
                          f"raw trace older than {self.s.retention.raw_trace_days:g} days (recorded {e['recorded_at'][:10]})")
                 for e in events if e["has_text"] and datetime.fromisoformat(e["recorded_at"]) < cutoff]
@@ -149,7 +159,7 @@ class RetentionService:
 
         if run["phase"] == "memories":
             page = self.store.memory_page(run["cursor"], self.s.retention.batch_size)
-            for dec in self._decide_page(page):
+            for dec in self._decide_page(page, self.clock()):
                 if dec.action == "archive":
                     commit(dec, lambda d=dec: self.capture.archive(d.namespace, d.id, d.version, d.reason,
                                                                    f"{run['id']}:{d.id}"))
@@ -160,7 +170,7 @@ class RetentionService:
                 run["phase"], run["cursor"] = "events", ""
         elif run["phase"] == "events":
             events = self.store.event_page(run["cursor"], self.s.retention.batch_size)
-            for dec in self._event_decisions(events):
+            for dec in self._event_decisions(events, self.clock()):
                 commit(dec, lambda d=dec: self.capture.expire_trace(d.namespace, d.id, d.reason, f"{run['id']}:{d.id}"))
             run["cursor"] = events[-1]["id"] if events else ""
             if len(events) < self.s.retention.batch_size:

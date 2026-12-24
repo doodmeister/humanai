@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 
 from .cognition import PendingRequest, PublicationState, TaskState
 from .core import (AssertionKey, Attribution, Contract, EvidenceId, Goal, GoalStatus, IndexingStatus, MemoryKind,
-                   MemoryRecord, NonEmpty, Scope, SourceActor, UtcDatetime)
+                   MemoryRecord, NonEmpty, Scope, SourceActor, Unit, UtcDatetime)
 
 
 class TimeRange(Contract):
@@ -117,6 +117,8 @@ class ExperienceEvent(Contract):
     attribution: Attribution | None = None  # None = direct statement by source_actor about the user
     assertion: AssertionKey | None = None  # structured key enables belief revision for explicit capture
     due_at: UtcDatetime | None = None  # prospective (commitment) only: when it comes due
+    importance: Unit | None = Field(default=None, description="0 to 1. Leave out for an ordinary note, which is kept. "
+                                    "Below 0.5: a passing note that may be archived after about two unused months.")
 
     @model_validator(mode="after")
     def _due(self) -> ExperienceEvent:
@@ -126,7 +128,7 @@ class ExperienceEvent(Contract):
 
 
 class ExperienceRecordIn(Contract):
-    contract_version: Literal[3] = 3
+    contract_version: Literal[4] = 4
     event: ExperienceEvent
     idempotency_key: NonEmpty
 

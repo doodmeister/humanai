@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from humanai.auth import ScopeDenied, narrow
 from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestIn, CognitionRequestOut,
@@ -96,6 +96,11 @@ class PinIn(BaseModel):
     pinned: bool = True
 
 
+class UnarchiveIn(BaseModel):
+    memory_id: str
+    expected_version: int
+
+
 class DecisionIn(BaseModel):
     reason: str | None = None  # a rejection reason, or the answer to an input request
 
@@ -128,9 +133,10 @@ class EntityUnmergeIn(BaseModel):
 
 
 class RetentionIn(BaseModel):
-    action: str = "status"  # status | dry_run | run (a whole run, batch by batch)
+    action: str = "status"  # status | dry_run | run (a whole run, batch by batch) | archived (list)
     limit: int | None = None
     namespace_only: bool = False  # dry_run: only this client's namespace
+    days_ahead: float = Field(default=0, ge=0, le=36500)  # dry_run: forecast for a later day
 
 
 def create_app(d, ready_t0: float | None = None) -> FastAPI:
@@ -283,6 +289,18 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
                     "committed": ack.committed, "resolution": ack.resolution}
         return await call("pin", _do)
 
+    @app.post("/v1/memory/unarchive")
+    async def unarchive(req: Request, body: UnarchiveIn):
+        p = profile(req, "operator")
+
+        def _do():
+            ack = d.capture.unarchive(p.namespace, p.allowed_scopes, body.memory_id, body.expected_version,
+                                      f"{p.namespace}:{body.memory_id}:{body.expected_version}")
+            d.publish({"type": "memory", "op": "unarchive", "id": body.memory_id})
+            return {"memory_id": body.memory_id, "record_version": ack.version, "committed": ack.committed,
+                    "resolution": ack.resolution, "indexing_status": ack.indexing.value}
+        return await call("unarchive", _do)
+
     @app.get("/v1/requests")
     async def requests(req: Request):
         """Pending provider approval/input requests (SPEC 9 headless approvals); human-facing (operator) only."""
@@ -405,12 +423,17 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
             return await call("retention", d.retention.status)
         if body.action == "dry_run":
             ns = p.namespace if body.namespace_only else None
-            out = await call("retention", lambda: d.retention.dry_run(body.limit, ns))
+            out = await call("retention", lambda: d.retention.dry_run(body.limit, ns, body.days_ahead))
             return {"dry_run": True, "decisions": [asdict(x) for x in out],
                     "summary": {a: sum(x.action == a for x in out) for a in ("archive", "expire", "keep")}}
         if body.action == "run":
             return await call("retention", d.retention.run_to_end)
-        raise ApiError("invalid_argument", "action must be status, dry_run or run")
+        if body.action == "archived":
+            recs = await call("retention", lambda: d.capture.archived(p.namespace, p.allowed_scopes,
+                                                                      body.limit or s.ui.list_limit))
+            return {"archived": [{"id": str(r.id), "version": r.record_version, "content": r.content,
+                                  "reason": r.retention.policy} for r in recs]}
+        raise ApiError("invalid_argument", "action must be status, dry_run, run or archived")
 
     # ----- inspection, export/import (WP-18) -----
 
@@ -578,7 +601,8 @@ def t_experience_record(d, p, inp):
     st = Statement(content=ev.content, scope=scope, occurred_at=ev.occurred_at, kind=ev.kind_hint or MemoryKind.episodic,
                    source_actor=ev.source_actor, source_type=f"mcp:{p.client_kind.value}",
                    attribution=ev.attribution or Attribution(mode=AttributionMode.direct),
-                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags, valid_from=ev.due_at)
+                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags, valid_from=ev.due_at,
+                   **({} if ev.importance is None else {"importance": ev.importance}))
     ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}", client_key=True)
     return ExperienceRecordOut(event_id=ack.event_id, memory_ids=[ack.memory_id] if ack.committed and ack.memory_id else [],
                                indexing_status=ack.indexing, extraction_pending=d.capture.reasoner is None,

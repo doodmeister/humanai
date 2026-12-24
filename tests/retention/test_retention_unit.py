@@ -15,11 +15,13 @@ NOW = datetime(2026, 6, 1, tzinfo=timezone.utc)
 S, _ = load()
 
 
-def rec(kind="episodic", days=0.0, accessed=None, importance=0.3, lifecycle="active") -> MemoryRecord:
+def rec(kind="episodic", days=0.0, accessed=None, importance=0.3, lifecycle="active", recorded=None,
+        source_type="chat") -> MemoryRecord:
     t = NOW - timedelta(days=days)
     return MemoryRecord(
         id=uuid.uuid4(), record_version=1, namespace="ns", scope="project", kind=kind, content="x", event_time=t,
-        recorded_time=t, provenance={"source_actor": "user", "source_type": "chat"}, epistemic_status="user_asserted",
+        recorded_time=t if recorded is None else NOW - timedelta(days=recorded),
+        provenance={"source_actor": "user", "source_type": source_type}, epistemic_status="user_asserted",
         confidence=0.9, importance=importance, salience=importance,
         access={"access_count": 1 if accessed is not None else 0,
                 "last_access": NOW - timedelta(days=accessed) if accessed is not None else None},
@@ -49,6 +51,24 @@ def test_decide_gives_a_reason_for_every_outcome():
     for rule in ("user-pinned", "active commitment", "unresolved contradiction", "dependency of open goal g"):
         d = decide(S, rec(days=old), NOW, [rule])
         assert d.action == "keep" and d.reason == f"protected: {rule}"
+
+
+def test_age_counts_from_the_recording_date_of_a_backdated_note():
+    d = decide(S, rec(days=400, recorded=1), NOW, [])
+    assert d.action == "keep" and d.activation > 0.9, d
+    assert decide(S, rec(days=400, recorded=90), NOW, []).action == "archive"
+
+
+@pytest.mark.parametrize("source", ["mcp:claude_code", "mcp:codex", "correction"])
+def test_a_note_saved_on_purpose_ages_out_only_when_rated_low(source):
+    d = decide(S, rec(days=400, importance=0.5, source_type=source), NOW, [])  # 0.5 = the client gave no rating
+    assert d.action == "keep" and "saved on purpose" in d.reason, d
+    assert decide(S, rec(days=400, importance=0.3, source_type=source), NOW, []).action == "archive"
+
+
+def test_automatic_episodes_and_working_notes_still_age_out():
+    assert decide(S, rec(days=400, importance=0.5, source_type="cognition"), NOW, []).action == "archive"
+    assert decide(S, rec(kind="working", days=400, importance=0.5, source_type="mcp:codex"), NOW, []).action == "archive"
 
 
 def _fake_backup(tmp_path, name="20260101T000000Z-abc123"):

@@ -578,6 +578,27 @@ class CaptureService:
         self._invalidate(namespace, str(memory_id))
         return Ack(True, "replayed" if w.replayed else "archived", w.record_id, w.version, detail=reason)
 
+    def archived(self, namespace: str, scopes: list[Scope], limit: int) -> list[MemoryRecord]:
+        return self.store.archived_memories(namespace, scopes, limit)
+
+    def unarchive(self, namespace: str, scopes: list[Scope], memory_id: str, expected_version: int,
+                  idempotency_key: str, at: datetime | None = None) -> Ack:
+        """Back into ordinary recall as a new version; its age restarts at `at`. Raises graph.Protected if it is not
+        archived or an open record now holds its assertion key (correct that record instead)."""
+        from humanai.graph import NotFound, Protected
+        rec = self.store.get_memory(namespace, scopes, memory_id)
+        if rec is None:
+            raise NotFound(str(memory_id))
+        a = rec.assertion if rec.attribution.mode == AttributionMode.direct else None
+        with self._lock((namespace, rec.scope) if a else None):
+            if a and (rivals := self._rivals(namespace, rec.scope, a, exclude=rec.id)[2]):
+                raise Protected(str(memory_id), [f"{r.id} now answers {a.subject} {a.predicate}" for r in rivals])
+            w = self.store.unarchive_memory(namespace, str(memory_id), expected_version,
+                                            at or datetime.now(timezone.utc), idempotency_key=f"unarchive:{idempotency_key}")
+        self._invalidate(namespace, str(memory_id))
+        return Ack(True, "replayed" if w.replayed else "unarchived", w.record_id, w.version,
+                   indexing=self._index_now([str(memory_id)], namespace))
+
     def pin(self, namespace: str, scopes: list[Scope], memory_id: str, pinned: bool, expected_version: int,
             idempotency_key: str) -> Ack:
         """User pinning (retention.protected): protects from automatic archive/expiry, never from explicit deletion."""

@@ -596,7 +596,7 @@ The same eleven tools are available through MCP, the `humanai tool` command, and
 | `context_get` | `query` | `scope`, `token_budget` | `items[]`, `conflicts[]`, `goals[]`, `continuity`, `evidence_ids[]`, `token_count`, `degraded[]` |
 | `memory_search` | `query` | `kinds[]`, `scope`, `time_range{start,end}`, `limit` | `hits[]` (record, score, reason), `mode`, `degraded[]` |
 | `memory_get` | `ids[]` | – | `records[]`, `not_found[]` |
-| `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed` |
+| `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at`, `importance` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed` |
 | `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence`; for a commitment `close` (`completed`, `cancelled`) or `due_at` | new `memory_id`, `supersedes`, `record_version`, `indexing_status` |
 | `goal_upsert` | `goal` (see [§11.4](#114-goals)) | `expected_version` (omit to create) | `goal_id`, `version` |
 | `goal_status` | `goal_id` | – | `goal`, `ready`, `blocked_reasons[]`, `unblock_hints[]` |
@@ -682,7 +682,7 @@ Making the tools available does not make the agent call them. Paste this snippet
 This workspace has a local memory server (`humanai` MCP tools). Use it like a colleague's notebook:
 
 - At the start of a task, call `context_get` with a one-line description of the task.
-- When the user states a durable fact, preference or decision, call `experience_record` with a stable `idempotency_key`.
+- When the user states a durable fact, preference or decision, call `experience_record` with `kind_hint` set to `semantic` and a stable `idempotency_key`.
 - When a recalled memory is wrong, call `memory_correct` with its `memory_id` and current `record_version`.
 - At the end of a task, record the outcome (what was done, whether it worked) with `experience_record`.
 
@@ -973,6 +973,7 @@ but still inspectable), and **deleting** (content gone, tombstone kept).
 | Kinds that can be archived for low activation | `episodic`, `working` | `archive_kinds` |
 | Archive threshold | activation < 0.25 | `archive_activation` |
 | Never archived for age | importance ≥ 0.7 | `significant_importance` |
+| Notes saved on purpose, never archived for age | from an MCP client or a correction, importance ≥ 0.5 (0.5 = unrated) | `saved_sources`, `saved_importance` |
 | Raw source text kept | 30 days | `raw_trace_days` |
 | Diagnostic logs kept | 14 days | `diagnostic_log_days` |
 | Retention batch frequency | every 60 min | `interval_minutes` (0 = only on request) |
@@ -981,15 +982,23 @@ Beliefs, validated procedures, significant episodes and chapters are never delet
 commitments, unresolved contradictions, pinned items and active-goal dependencies are protected, and protection is
 rechecked at commit time.
 
+Age counts from the latest of three dates: when it happened, when it was recorded and when it was last recalled. So a
+note about an old event does not start out old. A client that saves a passing note can set `importance` below 0.5; such
+a note, and episodes the service records by itself, are archived after about 60 unused days.
+
 ```powershell
 uv run humanai retention status           # policy and last run
 uv run humanai retention dry-run          # what would be archived/expired, each with a reason
+uv run humanai retention dry-run --days 61   # forecast: what would go 61 days from now if nothing is recalled
 uv run humanai retention run              # run one batch now
+uv run humanai retention archived         # archived memories with their id, version and reason
+uv run humanai unarchive <memory-id> --version 4  # bring one back into recall; its age restarts
 uv run humanai pin <memory-id> --version 3        # protect from automatic archive/expiry
 uv run humanai pin <memory-id> --version 3 --off  # unpin
 ```
 
-Your explicit deletion always wins over a pin.
+Your explicit deletion always wins over a pin. `unarchive` refuses when a newer memory now holds the same assertion
+key; correct that one instead.
 
 ---
 
@@ -1263,8 +1272,9 @@ Every command accepts `--root <dir>` before the subcommand. Run `uv run humanai 
 | `mcp --profile <id>` | The stdio bridge (launched by clients, not by you) |
 | `profile create\|list\|revoke` | Client profiles and tokens |
 | `extract submit\|status\|accept\|reject` | Reviewed extraction from a note |
-| `retention status\|dry-run\|run [--limit]` | Selective forgetting |
+| `retention status\|dry-run\|run\|archived [--limit] [--days]` | Selective forgetting; `--days` forecasts a dry run |
 | `pin <id> --version N [--off]` | Protect a memory from automatic archive/expiry |
+| `unarchive <id> --version N` | Bring an archived memory back into recall |
 | `backup [create\|list\|verify <dir>]` | Offline backup |
 | `restore <backup> [--deletions <file>]` | Restore into this (separate) root |
 | `reindex` | Rebuild the vector index safely |

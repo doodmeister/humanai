@@ -621,3 +621,11 @@ Decided: see decisions.md #73.
 Open: Windows not run (the packet's Exit). tests/lifecycle, tests/e2e and `eval --fail-on-gate` not rerun. Found while testing, not fixed: `reindex` refuses to finish (`self-retrieval failed`, old index kept) when a sampled memory has another memory with exactly the same text, because `vector.validate` expects the record itself to rank first; none of the operator's current memories are duplicates. A client that sends `contract_version: 3` to `experience_record` is refused.
 Needs: none
 Next: run the WP-28 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-24 claude-opus-5-6 WP-28 in_progress (Windows tests pass; Windows doctor --live pending)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at 512a03a; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; retention -> 22 passed; capture -> 16 passed; goals -> 12 passed; daemon -> 22 passed; mcp -> 22 passed, 2 live deselected. `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: none.
+Open: `doctor --live` not run on Windows: it makes one small paid model call per signed-in provider, so it waits for the operator's OK. On Linux it gave 32 pass, 0 fail, 2 warn. tests/mcp first gave 4 failed, 18 passed from an agent's shell, whose job object forbids breakaway (see the WP-27 entry); the whole folder passes in an ordinary terminal.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.

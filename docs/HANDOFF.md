@@ -685,3 +685,11 @@ Decided: none.
 Open: the `registry.json` read failure in the entry above is not fixed. tests/e2e, `eval --fail-on-gate` and `tests/lifecycle/test_native_lifecycle.py` not run on Windows.
 Needs: WP-01 (lifecycle owner): the `read_json` retry named in the entry above.
 Next: the operator pulls and restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-25 claude-opus-5-6 WP-31 in_progress (a refused read no longer crashes start; Windows exit pending)
+Did: operator-requested fix for the `start` crash found during WP-30 (decisions.md #76). `lifecycle.state.read_json` retries a refused read for about 1 s, as the replace does; `lifecycle.secrets.read` uses it too.
+Evidence (bash, Ubuntu 24.04 cloud container, real Neo4j 2026.10.2): `test_a_refused_read_is_retried_then_raised` -> 2 failed before the fix, passed after. `pytest tests/lifecycle -q -m "not live"` -> 51 passed, 4 skipped, 1 failed: `test_native_lifecycle` counted Java processes that other test runs started at the same moment; run alone -> 1 passed. daemon -> 33 passed; mcp -> 16 passed, 5 skipped, 1 failed (`test_register.py[claude_code]`, the known container-only failure). doctor --live on an isolated root -> 33 pass, 0 fail, 2 warn; `off` -> owned processes remaining: 0. `scripts/check_plan.py` -> OK.
+Decided: see decisions.md #76.
+Open: the Windows-only test with a really locked file has not run yet (the packet's Exit). What held the file in the original crash was not observed.
+Needs: none
+Next: run the WP-31 Exit commands in PowerShell, then the operator merges and restarts the stack.

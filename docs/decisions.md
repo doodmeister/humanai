@@ -534,3 +534,11 @@ Found by the 2026-12-23 deep review; the operator asked for this fix. Every `mem
 - **Existing corrections** cannot be attributed: the client was never stored. They are marked `correction, author not recorded`, not guessed and not rewritten.
 - **Authority is unchanged.** Assistants relay almost everything the user says, so ranking relayed corrections below the user's would leave most real corrections disputed. Rejected for that reason; also rejected: a `source_actor` field the client fills in on `memory_correct`, because the client that oversteps is the one that would fill it in wrongly.
 - **Known limit.** The marker says who sent a correction, not whether the user asked for it.
+
+## 76. 2026-12-25 incident: `start` crashed on a refused read of registry.json (Windows, WP-31)
+
+- Found by the WP-30 daemon tests on the operator's PC: `start` ended with `PermissionError: [Errno 13]` in `lifecycle.state.read_json`, and passed when run again. #62 made replacing these files wait out a brief refusal; reading them still failed at once. What held the file was not observed: another of our processes replacing it, or a scanner, would both look like this.
+- Fix (WP-01's code): `read_json` waits out `PermissionError` with the same budget as the replace (about 1 s), then raises. `secrets.read` (daemon.json, tokens, the Neo4j password) had the same gap and now uses `read_json`. The two constants are renamed `RETRY_ATTEMPTS` and `RETRY_PAUSE_SECONDS`, values unchanged.
+- A read refused past the budget still raises. It is never treated as a missing file, because an empty registry would make `off` lose track of running processes.
+- Tests in `tests/lifecycle/test_lifecycle_unit.py`: `test_a_refused_read_is_retried_then_raised` (refusal simulated, every OS, failed before the fix) and `test_a_read_waits_out_a_file_held_without_sharing` (a real refusal, Windows only).
+- No new doctor check: provoking this live would mean locking the running stack's own registry.

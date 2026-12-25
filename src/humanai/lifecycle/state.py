@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 
@@ -33,21 +34,26 @@ class Refused(Exception):
         self.command = command
 
 
-# Windows refuses to replace a file another process briefly holds open (antivirus, search indexer):
-# retry for up to ~1 s, then raise. ponytail: fixed budget; a settings key if a machine ever needs more.
-REPLACE_ATTEMPTS = 20
-REPLACE_PAUSE_SECONDS = 0.05
+# Windows refuses to replace a file another process briefly holds open (antivirus, search indexer), and to open one
+# that is being replaced or held: retry for up to ~1 s, then raise. ponytail: fixed budget; a settings key if a
+# machine ever needs more.
+RETRY_ATTEMPTS = 20
+RETRY_PAUSE_SECONDS = 0.05
+
+
+def _retrying[T](op: Callable[[], T]) -> T:
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            return op()
+        except PermissionError:
+            if attempt == RETRY_ATTEMPTS - 1:
+                raise
+            time.sleep(RETRY_PAUSE_SECONDS)
+    raise AssertionError("unreachable: the last attempt returns or raises")
 
 
 def replace_retrying(src: Path, dst: Path) -> None:
-    for attempt in range(REPLACE_ATTEMPTS):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError:
-            if attempt == REPLACE_ATTEMPTS - 1:
-                raise
-            time.sleep(REPLACE_PAUSE_SECONDS)
+    _retrying(lambda: os.replace(src, dst))
 
 
 def write_json_atomic(path: Path, data: dict) -> None:
@@ -59,7 +65,7 @@ def write_json_atomic(path: Path, data: dict) -> None:
 
 def read_json(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(_retrying(lambda: path.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {}
 

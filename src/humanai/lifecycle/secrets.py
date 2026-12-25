@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from humanai.lifecycle.state import replace_retrying
+from humanai.lifecycle.state import read_json, replace_retrying
 
 WIN = sys.platform == "win32"
 
@@ -79,7 +79,4 @@ def write(path: Path, data: dict) -> None:
 
 
 def read(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
+    return read_json(path)

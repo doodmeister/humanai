@@ -709,3 +709,11 @@ Decided: see decisions.md #77, including the `reindex` fix in WP-04's `vector.va
 Open: Windows not run (the packet's Exit). tests/e2e and `eval --fail-on-gate` not run. Conflict checks only see memories with an assertion, and most real notes have none. A record left `disputed` by a deletion before this fix is not repaired.
 Needs: none
 Next: run the WP-32 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-25 claude-opus-5-6 WP-32 in_progress (Windows tests pass; Windows doctor --live pending)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at dba2018; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; capture -> 21 passed; entity -> 16 passed; graph -> 13 passed; vector -> 13 passed; retrieval -> 19 passed; retention -> 23 passed; learning -> 14 passed; reflection -> 9 passed; ui -> 13 passed; daemon -> 34 passed; mcp -> 22 passed. `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: none.
+Open: `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.

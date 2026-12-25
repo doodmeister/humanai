@@ -478,3 +478,15 @@ Scenarios: none
 Deliver: decisions.md #74: every background error is in `logs/daemon.log` with its stack, survives a restart, never holds note text, and cannot fill the disk by repeating.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for daemon, retention, capture, retrieval, vector and lifecycle; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: the other open findings of the review; request logging; a size cap within one run; metrics.
+
+### WP-30 Corrections name the client that made them
+Status: in_progress
+Agent: claude-opus-5-6
+Depends: WP-28, WP-29
+Flags: serial
+Owns: `src/humanai/capture` (`correct`), `src/humanai/contracts/mcp.py` (`ContextItem.source`), `src/humanai/retrieval` (`relayed_by`), the correction handler in `src/humanai/api`, the memory lines of the respond prompt in `src/humanai/cognition`, the export check in `src/humanai/doctor`, their tests, `docs/MANUAL.md`
+Spec: 5, 9
+Scenarios: none
+Deliver: decisions.md #75: a correction records the authenticated client, and a context packet says which assistant relayed or recorded each memory.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for contracts, capture, retrieval, retention, cognition, daemon and mcp; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: the other open findings of the review; changing which source outranks which; attributing corrections already stored.

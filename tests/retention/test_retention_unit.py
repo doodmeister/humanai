@@ -59,7 +59,7 @@ def test_age_counts_from_the_recording_date_of_a_backdated_note():
     assert decide(S, rec(days=400, recorded=90), NOW, []).action == "archive"
 
 
-@pytest.mark.parametrize("source", ["mcp:claude_code", "mcp:codex", "correction"])
+@pytest.mark.parametrize("source", ["mcp:claude_code", "mcp:codex", "correction", "correction:codex"])
 def test_a_note_saved_on_purpose_ages_out_only_when_rated_low(source):
     d = decide(S, rec(days=400, importance=0.5, source_type=source), NOW, [])  # 0.5 = the client gave no rating
     assert d.action == "keep" and "saved on purpose" in d.reason, d

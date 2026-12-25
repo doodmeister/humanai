@@ -216,7 +216,7 @@ def test_interrupted_run_resumes_from_its_durable_cursor(e):
 
     def crash(dec):
         commits.append(dec.id)
-        if len(commits) == 2:
+        if len(commits) == 3:  # past the first batch of 2 whatever the id order, so a cursor exists
             raise RuntimeError("simulated crash after a commit")
     with pytest.raises(RuntimeError):
         RetentionService(s2, e.layout, e.cap, clock=now, after_commit=crash).run_to_end()

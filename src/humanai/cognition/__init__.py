@@ -486,7 +486,7 @@ class Controller:
 
     def h_respond(self, turn: Turn, prop, args) -> Outcome:
         items = turn.packet.items if turn.packet else []
-        ctx = "\n".join(f"- [{i.memory_id}] {i.content}" for i in items)
+        ctx = "\n".join(f"- [{i.memory_id}] {i.content}" + (f" ({i.source})" if i.source else "") for i in items)
         cont = turn.packet.continuity if turn.packet else ""
         prompt = (f"{cont}\nRelevant memories:\n{ctx or '(none)'}\n\nRequest: {turn.stim.content}\n"
                   "Answer the request. Do not claim to have done anything you did not do, and do not report whether "

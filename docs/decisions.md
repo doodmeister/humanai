@@ -524,3 +524,13 @@ Found by the 2026-12-23 deep review; the operator asked for this fix. `start` al
 - **Bounded.** The same error from the same place is written once per `log_repeat_seconds` (3600) with a count. A failing pass would otherwise add a stack every 10 seconds.
 - **Live log kept.** Log expiry removed any file under `logs/` older than 14 days, so on Linux it could unlink the log of a daemon that had been quiet that long. `*.log` files are now left to rotation.
 - **Doctor.** `daemon log` fails when the running daemon has no entry in its log file.
+
+## 75. 2026-12-25 incident: a correction by an assistant looked like the user's own (WP-30)
+
+Found by the 2026-12-23 deep review; the operator asked for this fix. Every `memory_correct` was stored as `user` with source type `correction`, whoever sent it, so a correction an assistant made on its own could not be told from one the user made. A new note did name its client (`mcp:codex`), but no context packet showed it.
+
+- **Recorded.** A correction stores the authenticated client: `correction:claude_code`, `correction:codex`, `correction:cli`, `correction:ui`. The name comes from the client's profile, not from anything the client says. `correction` still matches as a prefix in `saved_sources`, so retention is unchanged.
+- **Shown.** `ContextItem.source` (`ContextGetOut` v2, optional field) is `relayed by Claude Code`, `recorded by Codex` or null when no assistant is involved. It counts toward the token budget. The internal reasoner's prompt carries the same marker.
+- **Existing corrections** cannot be attributed: the client was never stored. They are marked `correction, author not recorded`, not guessed and not rewritten.
+- **Authority is unchanged.** Assistants relay almost everything the user says, so ranking relayed corrections below the user's would leave most real corrections disputed. Rejected for that reason; also rejected: a `source_actor` field the client fills in on `memory_correct`, because the client that oversteps is the one that would fill it in wrongly.
+- **Known limit.** The marker says who sent a correction, not whether the user asked for it.

@@ -12,8 +12,8 @@ from pydantic import BaseModel, ValidationError
 
 from humanai.cognition import Controller, Turn, check_claims, critic, parse_with_repair, receipt, stimulus
 from humanai.cognition.egress import Budget, BudgetExceeded, EgressRefused, Reply, send
-from humanai.contracts import (ActResult, ActStatus, ActType, CognitiveProposal, Cost, FailureCategory, ReceiptKind,
-                               Scope, Stimulus, StimulusKind, TaskState, Usage)
+from humanai.contracts import (ActResult, ActStatus, ActType, CognitiveProposal, ContextGetOut, Cost, FailureCategory,
+                               ReceiptKind, Scope, Stimulus, StimulusKind, TaskState, Usage)
 from humanai.ledger import Ledger
 from humanai.settings import load
 
@@ -232,6 +232,21 @@ def test_response_claim_is_corrected_before_delivery(env):
     got = led.get(t["id"])
     assert got["state"] == "succeeded" and "saved that" not in got["summary"] and "not done" in got["summary"]
     assert led.acts(t["id"])[0]["result"].detail == "1 unsupported claim(s) corrected"
+
+
+def test_the_reasoner_is_told_which_memories_an_assistant_relayed(env):
+    """WP-30: the same marker a client gets in its packet."""
+    s, layout, led = env
+    t = task(led)
+    turn = Turn(t, Stimulus.model_validate(t["stimulus"]), Budget(s, led, t["id"], "foreground"), [Scope.project])
+    item = {"record_version": 1, "kind": "semantic", "reason": "match", "score": 1.0}
+    a, b = uuid.uuid4(), uuid.uuid4()
+    turn.packet = ContextGetOut(items=[{**item, "memory_id": a, "content": "Gate is blue.", "source": "relayed by Codex"},
+                                       {**item, "memory_id": b, "content": "Gate is tall."}],
+                                conflicts=[], goals=[], continuity="", evidence_ids=[], token_count=0)
+    model = Scripted("ok")
+    Controller(s, layout, led, reasoner=model).h_respond(turn, prop(), {})
+    assert f"- [{a}] Gate is blue. (relayed by Codex)\n- [{b}] Gate is tall.\n" in model.prompts[0]
 
 
 # ---------------- repair ----------------

@@ -355,13 +355,16 @@ def _live_importexport(ctx: Ctx) -> Result:
     if by.get(first, {}).get("revision", {}).get("superseded_by") != new or by.get(new, {}).get("revision", {}).get(
             "supersedes") != [first]:
         return FAIL, "export lost the revision chain (supersedes / superseded_by)"
+    origin = by[new]["provenance"]["source_type"]
+    if origin != "correction:cli":  # WP-30: doctor calls with the operator's CLI profile
+        return FAIL, f"a correction does not name the client that made it: source type {origin!r}"
     if gone in by or gone not in {t["id"] for t in doc["tombstones"]} or "zq7" in json.dumps(doc):
         return FAIL, "deleted record missing from tombstones, or its content was exported"
     dry = _api(ctx, "POST", "/v1/import", {"document": doc, "dry_run": True})
     real = _api(ctx, "POST", "/v1/import", {"document": doc, "dry_run": False})
     if set(dry["counts"].get("memory", {})) != {"unchanged"} or any(real["written"].values()):
         return FAIL, f"re-import was not a no-op: dry run {dry['counts']}, written {real['written']}"
-    return PASS, (f"export {FORMAT} v{FORMAT_VERSION}: {len(doc['memories'])} memories (superseded chain kept), "
+    return PASS, (f"export {FORMAT} v{FORMAT_VERSION}: {len(doc['memories'])} memories (superseded chain and correcting client kept), "
                   f"{len(doc['tombstones'])} content-free tombstone(s), {len(doc['events'])} events; dry-run and real "
                   "re-import: all unchanged, nothing written")
 

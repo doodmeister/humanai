@@ -34,6 +34,7 @@ class ContextItem(Contract):
     kind: MemoryKind
     content: str
     reason: NonEmpty
+    source: str | None = None  # the assistant that relayed or recorded it; None = no assistant in between
     score: float
 
 
@@ -56,7 +57,7 @@ class ContextGetIn(Contract):
 
 
 class ContextGetOut(Contract):
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     items: list[ContextItem]
     conflicts: list[Conflict]
     goals: list[GoalSummary]

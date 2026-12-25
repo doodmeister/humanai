@@ -685,3 +685,19 @@ Decided: none.
 Open: the `registry.json` read failure in the entry above is not fixed. tests/e2e, `eval --fail-on-gate` and `tests/lifecycle/test_native_lifecycle.py` not run on Windows.
 Needs: WP-01 (lifecycle owner): the `read_json` retry named in the entry above.
 Next: the operator pulls and restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-25 claude-opus-5-6 WP-31 in_progress (a refused read no longer crashes start; Windows exit pending)
+Did: operator-requested fix for the `start` crash found during WP-30 (decisions.md #76). `lifecycle.state.read_json` retries a refused read for about 1 s, as the replace does; `lifecycle.secrets.read` uses it too.
+Evidence (bash, Ubuntu 24.04 cloud container, real Neo4j 2026.10.2): `test_a_refused_read_is_retried_then_raised` -> 2 failed before the fix, passed after. `pytest tests/lifecycle -q -m "not live"` -> 51 passed, 4 skipped, 1 failed: `test_native_lifecycle` counted Java processes that other test runs started at the same moment; run alone -> 1 passed. daemon -> 33 passed; mcp -> 16 passed, 5 skipped, 1 failed (`test_register.py[claude_code]`, the known container-only failure). doctor --live on an isolated root -> 33 pass, 0 fail, 2 warn; `off` -> owned processes remaining: 0. `scripts/check_plan.py` -> OK.
+Decided: see decisions.md #76.
+Open: the Windows-only test with a really locked file has not run yet (the packet's Exit). What held the file in the original crash was not observed.
+Needs: none
+Next: run the WP-31 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-25 claude-opus-5-6 WP-31 verified (Windows tests pass)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at 4d92edf; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell): with `state.py` and `secrets.py` from 6a1f6a4, `test_a_read_waits_out_a_file_held_without_sharing` -> 2 failed with `PermissionError: [Errno 13]`; with the fix, `uv run pytest tests/lifecycle/test_lifecycle_unit.py tests/lifecycle/test_start_failure.py -q` -> 53 passed, 2 skipped (Linux-only cases). daemon, its two files run side by side -> 16 passed and 17 passed. `uv run python scripts/check_plan.py` -> check_plan: OK. doctor --live on an isolated Linux root, from the entry above -> 33 pass, 0 fail, 2 warn.
+Decided: none.
+Open: `doctor --live` and `tests/lifecycle/test_native_lifecycle.py` not run on Windows for this packet (small paid model calls); tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator merges PR 12, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).

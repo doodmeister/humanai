@@ -490,3 +490,15 @@ Scenarios: none
 Deliver: decisions.md #75: a correction records the authenticated client, and a context packet says which assistant relayed or recorded each memory.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for contracts, capture, retrieval, retention, cognition, daemon and mcp; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: the other open findings of the review; changing which source outranks which; attributing corrections already stored.
+
+### WP-31 A briefly refused read does not crash start
+Status: verified
+Agent: claude-opus-5-6
+Depends: WP-01, WP-30
+Flags: serial
+Owns: `src/humanai/lifecycle/state.py` (`read_json`, the retry), `src/humanai/lifecycle/secrets.py` (`read`), their tests
+Spec: 3.2, 3.3
+Scenarios: none
+Deliver: decisions.md #76: reading the registry, state and secrets files waits out a brief Windows refusal, as replacing them already does.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/lifecycle/test_lifecycle_unit.py tests/lifecycle/test_start_failure.py -q` and `uv run pytest tests/daemon -q -m "not live"`; on any OS `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: retrying reads elsewhere (self-state, retention, vector metadata); the other open findings of the review.

@@ -11,7 +11,7 @@ import pydantic
 import pytest
 
 from humanai import cli
-from humanai.lifecycle import autostart, control, neo4j, procs, registry, secrets
+from humanai.lifecycle import autostart, control, neo4j, procs, registry, secrets, state
 from humanai.lifecycle.state import Mode, Refused, StartKind, guard, read_state, update_state
 from humanai.settings import load
 
@@ -253,17 +253,62 @@ def test_atomic_write_waits_out_a_briefly_held_target(tmp_path, monkeypatch):
     import threading
     import time
 
-    from humanai.lifecycle import state
     path = tmp_path / "registry.json"
     state.write_json_atomic(path, {"v": 1})
     held = open(path, encoding="utf-8")  # no FILE_SHARE_DELETE: a replace now raises PermissionError
     threading.Timer(0.3, held.close).start()
     state.write_json_atomic(path, {"v": 2})  # retries until the holder lets go
     assert json.loads(path.read_text(encoding="utf-8")) == {"v": 2}
-    monkeypatch.setattr(state, "REPLACE_ATTEMPTS", 2)
+    monkeypatch.setattr(state, "RETRY_ATTEMPTS", 2)
     with open(path, encoding="utf-8"), pytest.raises(PermissionError):  # held past the budget: raised, never silent
         state.write_json_atomic(path, {"v": 3})
     assert json.loads(path.read_text(encoding="utf-8")) == {"v": 2}
+
+
+@pytest.mark.parametrize("read", [state.read_json, secrets.read])
+def test_a_refused_read_is_retried_then_raised(tmp_path, monkeypatch, read):
+    """Incident (decisions.md #76): `start` crashed when Windows refused one read of registry.json. The refusal is
+    simulated here, so it runs on every OS; the next test makes Windows refuse for real."""
+    path = tmp_path / "registry.json"
+    state.write_json_atomic(path, {"v": 1})
+    real, refusals = Path.read_text, [2]
+
+    def read_text(self, *a, **k):
+        if self == path and refusals[0]:
+            refusals[0] -= 1
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert read(path) == {"v": 1} and refusals == [0]
+    monkeypatch.setattr(state, "RETRY_ATTEMPTS", 3)
+    refusals[0] = 3
+    with pytest.raises(PermissionError):  # refused past the budget: raised, never read as "no such file"
+        read(path)
+    assert read(tmp_path / "absent.json") == {}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows sharing violation")
+@pytest.mark.parametrize("read", [state.read_json, secrets.read])
+def test_a_read_waits_out_a_file_held_without_sharing(tmp_path, monkeypatch, read):
+    import threading
+
+    import win32con
+    import win32file
+    path = tmp_path / "registry.json"
+    state.write_json_atomic(path, {"v": 1})
+
+    def hold():  # share mode 0: every other open is refused
+        return win32file.CreateFile(str(path), win32con.GENERIC_READ, 0, None, win32con.OPEN_EXISTING, 0, None)
+    held = hold()
+    threading.Timer(0.3, held.Close).start()
+    assert read(path) == {"v": 1}
+    monkeypatch.setattr(state, "RETRY_ATTEMPTS", 2)
+    held = hold()
+    try:
+        with pytest.raises(PermissionError):
+            read(path)
+    finally:
+        held.Close()
 
 
 @pytest.mark.parametrize("out, major", [

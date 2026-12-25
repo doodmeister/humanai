@@ -677,3 +677,11 @@ Decided: none.
 Open: the daemon failure was `test_crash_is_recorded_and_daemon_restarts`: `start` ended with `PermissionError: [Errno 13]` reading `run/registry.json` (`lifecycle/state.py` `read_json`). Probable cause, not proven: Windows refused the read while another process was replacing the file; the replace retries, the read does not. This packet does not touch that code. It could make a real `start` fail now and then; not fixed here. `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
 Needs: WP-01 (lifecycle owner): give `read_json` the same short retry as `replace_retrying`, with a regression test.
 Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.
+
+## 2026-12-25 claude-opus-5-6 WP-30 verified (Windows doctor --live)
+Did: docs only. Ran `doctor --live` once on the operator's PC with the operator's OK, on an isolated root from a separate clone at de9df95; the running stack was left alone (same pids before and after). The operator merged PR 10 while it ran.
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 34 pass, 0 fail, 1 warn (no gate run recorded); `import/export: ... 4 memories (superseded chain and correcting client kept)`. `off` -> owned processes remaining: 0, owned ports listening: 0. The Windows test folders passed in the entry above, daemon on its second run.
+Decided: none.
+Open: the `registry.json` read failure in the entry above is not fixed. tests/e2e, `eval --fail-on-gate` and `tests/lifecycle/test_native_lifecycle.py` not run on Windows.
+Needs: WP-01 (lifecycle owner): the `read_json` retry named in the entry above.
+Next: the operator pulls and restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).

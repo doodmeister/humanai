@@ -480,7 +480,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: the other open findings of the review; request logging; a size cap within one run; metrics.
 
 ### WP-30 Corrections name the client that made them
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-28, WP-29
 Flags: serial

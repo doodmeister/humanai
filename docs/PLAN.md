@@ -492,7 +492,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: the other open findings of the review; changing which source outranks which; attributing corrections already stored.
 
 ### WP-31 A briefly refused read does not crash start
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-01, WP-30
 Flags: serial

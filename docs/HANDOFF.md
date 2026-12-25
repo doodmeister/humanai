@@ -693,3 +693,11 @@ Decided: see decisions.md #76.
 Open: the Windows-only test with a really locked file has not run yet (the packet's Exit). What held the file in the original crash was not observed.
 Needs: none
 Next: run the WP-31 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-25 claude-opus-5-6 WP-31 verified (Windows tests pass)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at 4d92edf; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell): with `state.py` and `secrets.py` from 6a1f6a4, `test_a_read_waits_out_a_file_held_without_sharing` -> 2 failed with `PermissionError: [Errno 13]`; with the fix, `uv run pytest tests/lifecycle/test_lifecycle_unit.py tests/lifecycle/test_start_failure.py -q` -> 53 passed, 2 skipped (Linux-only cases). daemon, its two files run side by side -> 16 passed and 17 passed. `uv run python scripts/check_plan.py` -> check_plan: OK. doctor --live on an isolated Linux root, from the entry above -> 33 pass, 0 fail, 2 warn.
+Decided: none.
+Open: `doctor --live` and `tests/lifecycle/test_native_lifecycle.py` not run on Windows for this packet (small paid model calls); tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator merges PR 12, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).

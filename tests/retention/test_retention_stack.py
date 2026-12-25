@@ -195,7 +195,11 @@ def test_raw_traces_expire_after_window_keeping_metadata(e):
         f.write_text("diagnostic", encoding="utf-8")
         ts = (e.clock.now - age * DAY).timestamp()
         os.utime(f, (ts, ts))
+    live_log = e.layout.logs / "daemon.log"  # quiet for longer than the window, but still being written to
+    live_log.write_text("diagnostic", encoding="utf-8")
+    os.utime(live_log, (0, 0))
     out = e.ret.run_to_end()
+    assert live_log.exists()
     assert not old_log.exists() and new_log.exists() and out["counts"]["logs_removed"] >= 1
     gone = e.g.get_event(e.ns, ev)
     assert gone.get("content") is None and gone["content_sha256"] == hashlib.sha256(text.encode()).hexdigest()

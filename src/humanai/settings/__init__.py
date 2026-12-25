@@ -163,6 +163,7 @@ class DaemonS(_S):
     reindex_timeout_seconds: float
     sse_keepalive_seconds: float
     sse_queue_size: int
+    log_repeat_seconds: float
 
 
 class AuthS(_S):

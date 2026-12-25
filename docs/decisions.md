@@ -514,3 +514,13 @@ Found by the 2026-12-23 deep review; the operator asked for this fix. On a resto
 - **Clients** are told to save facts, preferences and decisions as `semantic`, and may send `importance` (`ExperienceRecordIn` v4, optional field).
 - **Unarchive.** `humanai unarchive <id> --version N` (operator only, through the capture door) writes a new active version whose age restarts. It refuses when an open record now holds the same assertion key, so an old value cannot return next to its replacement. `retention archived` lists what was archived. Not an MCP tool: the list in SPEC 9 is fixed.
 - **Forecast.** `retention dry-run --days N`. The doctor check uses it, because a new probe record can no longer look old.
+
+## 74. 2026-12-24 incident: the daemon log was always empty (WP-29)
+
+Found by the 2026-12-23 deep review; the operator asked for this fix. `start` already sent the daemon's output to `logs/daemon.log`, but nothing wrote to it. A background error was kept in one status field, overwritten by the next pass and gone after a restart. All four `daemon.log` files on the operator's PC were 0 bytes.
+
+- **What is logged.** Each background step that fails (projection, index maintenance, retention, goals, provider expiry, scheduler), an idle hold that cannot be evaluated, a failed foreground indexing or vector purge, keyword-only search, an unreadable index, a request that fails on our side, and any error that ends a thread or the daemon. Also one line per start and stop.
+- **No note text.** An exception's message can quote the text it failed on (validation errors, Neo4j property errors, vendor errors). Only messages of types that cannot are written: OS, SQLite and driver errors, missing names and attributes, and our own unavailable errors. Everything else is the error type and the stack. Other libraries' log text is withheld with its file and line. Rejected: writing every message (leaks), redacting by pattern (cannot be shown to be complete). The full message is still in `status` until the next pass.
+- **Bounded.** The same error from the same place is written once per `log_repeat_seconds` (3600) with a count. A failing pass would otherwise add a stack every 10 seconds.
+- **Live log kept.** Log expiry removed any file under `logs/` older than 14 days, so on Linux it could unlink the log of a daemon that had been quiet that long. `*.log` files are now left to rotation.
+- **Doctor.** `daemon log` fails when the running daemon has no entry in its log file.

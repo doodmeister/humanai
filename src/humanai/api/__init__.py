@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
@@ -26,6 +27,7 @@ from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, Cog
                                GoalStatusOut, GoalUpsertOut, OutcomeRecordOut, Scope, SearchHit, SearchMode)
 from humanai.lifecycle.state import update_state
 
+log = logging.getLogger(__name__)
 CONTROL = "control"
 STATUS_CODES = {"unauthenticated": 401, "scope_denied": 403, "not_found": 404, "invalid_argument": 422,
                 "version_conflict": 409, "unavailable": 503, "degraded": 503, "budget_exceeded": 429, "disabled": 503}
@@ -195,7 +197,10 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
         try:
             return await asyncio.to_thread(tracked)
         except Exception as e:
-            raise _map(e) from e
+            err = _map(e)
+            if err.code in ("unavailable", "degraded"):  # our failure, not the caller's mistake
+                log.exception("request %s failed", kind)
+            raise err from e
 
     # ----- status / control -----
 

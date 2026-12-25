@@ -8,9 +8,11 @@ and every background worker. CLI and MCP bridges are HTTP clients of it. Ownersh
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import secrets as _rand
 import socket
+import stat
 import sys
 import threading
 import time
@@ -25,6 +27,7 @@ from humanai.lifecycle import registry, secrets
 from humanai.lifecycle.state import read_state, update_state
 from humanai.settings import Layout, Settings
 
+log = logging.getLogger(__name__)
 LOOPBACK = ("127.0.0.1", "::1", "localhost")
 
 
@@ -63,10 +66,19 @@ def active_holds(holds: dict[str, Callable[[], str | None]]) -> list[str]:
         try:
             why = fn()
         except Exception as e:  # a hold that cannot be evaluated holds: never stop on a guess
+            log.exception("idle check: hold %s could not be evaluated", name)
             why = f"check failed: {type(e).__name__}: {e}"
         if why:
             held.append(f"{name}: {why}")
     return held
+
+
+def _stderr_is_file() -> bool:
+    """True when `start` launched this daemon (stderr = logs/daemon.log), False for a foreground `serve`."""
+    try:
+        return stat.S_ISREG(os.fstat(sys.stderr.fileno()).st_mode)
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 # ---------------- in-flight work and drain ----------------
@@ -323,20 +335,24 @@ class Daemon:
             try:
                 await asyncio.to_thread(self.background_pass, due, retain)
             except Exception as e:  # reported in status; the next tick retries (outbox is durable)
+                log.exception("background pass failed (projection, index maintenance or retention)")
                 self.last_background = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             if retain:  # a run in progress continues one batch per tick; a new run waits for the interval
                 next_retain = self.clock() + (0 if self.retention.state().get("run") else retain_every)
             try:
                 await asyncio.to_thread(self.goals.tick)  # executive pass + due commitments; no model, no activity
             except Exception as e:
+                log.exception("goals and commitments pass failed")
                 self.goals.last = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             try:
                 await asyncio.to_thread(self.provider_tick)  # approval/input expiry (= reject); no model
             except Exception as e:
+                log.exception("provider request expiry failed")
                 self.provider_diag["tick_error"] = f"{type(e).__name__}: {e}"
             try:
                 await asyncio.to_thread(self.scheduler.tick)  # cheap eligibility check; never counts as activity
             except Exception as e:
+                log.exception("scheduler check failed")
                 self.scheduler.last_check = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             stop, _ = await asyncio.to_thread(self.idle.decide, self.holds)
             if stop:
@@ -366,6 +382,8 @@ class Daemon:
         workers = self.scheduler.stop(deadline) if self.scheduler else []  # cancels running cycles first
         left = self.work.drain(deadline)
         reason = self.exit_reason or "signal"
+        log.info("stopping: reason %s, %d requests completed, %d interrupted", reason, self.work.completed,
+                 len(left) + len(workers))
         update_state(self.layout, last_drain={
             "at": time.time(), "reason": reason, "completed": self.work.completed,
             "interrupted": [{"kind": w.kind, "detail": w.detail, "started_at": w.started_at} for w in left]
@@ -402,7 +420,7 @@ class Daemon:
         p = psutil.Process()
         holds = active_holds(self.holds)  # what would keep the stack up right now (idle shutdown or not)
         return {
-            "pid": os.getpid(), "port": self.port, "source_hash": self.source_hash, "source_hash_on_disk": source_hash(),
+            "pid": os.getpid(), "port": self.port, "log_to_file": _stderr_is_file(), "source_hash": self.source_hash, "source_hash_on_disk": source_hash(),
             "started_at": self.started, "uptime_seconds": round(time.time() - self.started, 1),
             "cold_start": {**st.get("last_start", {}), **self.cold_start},
             "paused": bool(st.get("paused")), "vector_owner_pid": os.getpid(), "vector_generation": self.vector_generation,
@@ -443,8 +461,10 @@ class Daemon:
         import uvicorn
 
         from humanai.api import create_app
+        from humanai.daemon.logs import setup
         from humanai.doctor import source_hash
 
+        setup(self.s.daemon.log_repeat_seconds)
         self.layout.ensure()
         fd = os.open(self.layout.daemon_lock_file, os.O_RDWR | os.O_CREAT, 0o600)
         try:
@@ -474,9 +494,10 @@ class Daemon:
                 "pid": me.pid, "create_time": me.create_time(), "host": self.s.daemon.host, "port": self.port,
                 "control_token": self.control_token, "source_hash": self.source_hash, "started_at": self.started})
             app = create_app(self, ready_t0=t0)
-            cfg = uvicorn.Config(app, log_level="warning", access_log=False, lifespan="on",
+            cfg = uvicorn.Config(app, log_config=None, log_level="warning", access_log=False, lifespan="on",
                                  timeout_graceful_shutdown=max(1, int(self.s.daemon.drain_timeout_seconds)))
             self.server = uvicorn.Server(cfg)
+            log.info("ready: pid %d, port %d, source %s", me.pid, self.port, self.source_hash)
             self.server.run(sockets=[sock])
             return 0
         finally:

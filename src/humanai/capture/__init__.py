@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import threading
 import uuid
 from collections import defaultdict
@@ -29,6 +30,7 @@ from humanai.settings import Settings
 _ID_NS = uuid.UUID("6f1c4b0e-2a57-4d3e-9b8a-0c5e7d1f3a21")  # memory ids derive from their source event
 AUTHORITY = {EpistemicStatus.tool_verified: 4, EpistemicStatus.user_asserted: 3, EpistemicStatus.observed: 3,
              EpistemicStatus.inferred: 1, EpistemicStatus.generated_summary: 1, EpistemicStatus.hypothetical: 0}
+log = logging.getLogger(__name__)
 OPEN = (Lifecycle.active, Lifecycle.disputed, Lifecycle.candidate)
 
 
@@ -366,6 +368,7 @@ class CaptureService:
                     self.index.delete(str(memory_id))
                 purged, detail = IndexingStatus.purged, "canonical deleted; vector rows purged"
             except Exception as e:
+                log.exception("delete: vector rows of %s not purged; the projector retries", memory_id)
                 detail = f"canonical deleted; vector purge failed ({type(e).__name__}: {e}); projector will retry"
         self._invalidate(namespace, str(memory_id))
         return Ack(True, "deleted", str(memory_id), w.version, indexing=purged, detail=detail)
@@ -637,6 +640,7 @@ class CaptureService:
         try:
             got = self.index.indexed_versions([str(memory_id)]).get(str(memory_id))
         except Exception:
+            log.exception("index state of %s could not be read", memory_id)
             return IndexingStatus.failed
         return IndexingStatus.indexed if got == rec.record_version else IndexingStatus.pending
 
@@ -699,5 +703,6 @@ class CaptureService:
                 self.index.upsert_many([(str(r.id), r.record_version, build_rows(self.s, r, self.embedder))
                                         for r in recs.values()])
         except Exception:
+            log.exception("indexing of %s failed; the projector retries", ", ".join(ids))
             return IndexingStatus.failed  # canonical commit stands; the projector retries from the outbox
         return self.indexing_status(namespace, ids[0])

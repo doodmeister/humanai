@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -23,6 +24,7 @@ import pyarrow as pa
 
 from humanai.settings import Layout, Settings
 
+log = logging.getLogger(__name__)
 GEN_RE = re.compile(r"^gen-(\d{4,})$")
 
 
@@ -123,6 +125,7 @@ class VectorIndex:
             if getattr(got, "list_size", dim) != dim:
                 raise VectorUnavailable(f"table dim {got.list_size} != embedding dim {dim}")
         except Exception as e:  # locked, corrupt or unreadable: reported as degraded, never as healthy
+            log.exception("vector index %s could not be opened", self.name)
             self.error = f"{type(e).__name__}: {e}"
 
     @classmethod

@@ -637,3 +637,27 @@ Decided: none.
 Open: tests/lifecycle, tests/e2e and `eval --fail-on-gate` not run. `reindex` with exact duplicate texts (first WP-28 entry).
 Needs: none
 Next: the operator merges PR 8, then restarts the stack (`uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-24 claude-opus-5-6 WP-29 in_progress (background errors reach daemon.log; Windows exit pending)
+Did: operator-requested fix for finding 6 of the 2026-12-23 review (decisions.md #74). New `src/humanai/daemon/logs.py` (safe formatter, one entry per window for a repeating error, thread and process hooks); log calls in the daemon loop, projector, capture, retrieval, vector and api; `[daemon] log_repeat_seconds`; `status` reports `log_to_file`; new doctor live check `daemon log`; log expiry leaves live `*.log` files alone. MANUAL 16, 18.1 and 21 updated.
+Evidence (bash, Ubuntu 24.04 cloud container, real Neo4j 2026.10.2 and MiniLM; one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): daemon -> 33 passed, including a real daemon whose vector table is made unreadable: the note is saved, `daemon.log` names the failure with its stack, the entry is in `daemon.log.1` after `stop` and `start`, and the note text is in neither. retention -> 22 passed; capture -> 16 passed; retrieval -> 18 passed; vector -> 11 passed, 1 skipped; graph -> 13 passed; goals -> 12 passed; contracts -> 39 passed; cognition -> 31 passed; ui -> 13 passed; extraction -> 64 passed; entity -> 16 passed; learning -> 14 passed; reflection -> 9 passed; lifecycle -> 50 passed, 2 skipped; mcp -> 1 failed, 16 passed, 5 skipped (`test_register.py[claude_code]`: this container ignores persisted folder trust, see the 2026-12-22 entry). `doctor --live` -> 33 pass, 0 fail, 2 warn (no provider logged in, no gate run); `off` -> 0 owned processes. `check_plan.py` -> check_plan: OK.
+Decided: see decisions.md #74.
+Open: Windows not run (the packet's Exit). tests/e2e and `eval --fail-on-gate` not run. Provider run errors stay in their run records and are not repeated in the log.
+Needs: none
+Next: run the WP-29 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-24 claude-opus-5-6 WP-29 in_progress (Windows tests pass; Windows doctor --live pending)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at c3f3187; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): daemon -> 33 passed; retention -> 22 passed; capture -> 16 passed; retrieval -> 18 passed; vector -> 12 passed; lifecycle (`test_lifecycle_unit.py`, `test_start_failure.py`) -> 49 passed, 2 skipped. `uv run python scripts/check_plan.py` -> check_plan: OK. Linux, since the entry above: `tests/providers -m unit` -> 47 passed (in four parts); selfstate -> 14 passed.
+Decided: none.
+Open: `doctor --live` and `tests/lifecycle/test_native_lifecycle.py` (which runs it) not run on Windows: they make small paid model calls per signed-in provider, so they wait for the operator's OK. On Linux both pass.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.
+
+## 2026-12-24 claude-opus-5-6 WP-29 verified (Windows doctor --live)
+Did: docs only. Ran `doctor --live` once on the operator's PC with the operator's OK, on an isolated root from a separate clone at 4e1bbc8; the running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 34 pass, 0 fail, 1 warn (no gate run recorded); `daemon log: ...\logs\daemon.log: 0 error(s) logged since this start`. That log holds the `ready` and `stopping` lines; the root's earlier logs, from before this packet, are 0 bytes. `off` -> owned processes remaining: 0, owned ports listening: 0. The Windows test folders passed in the entry above, including the forced indexing failure that is still in the log after a restart.
+Decided: none.
+Open: `tests/lifecycle/test_native_lifecycle.py` not run on Windows (it runs `doctor --live` again); it passes on Linux. tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator merges PR 9, then restarts the stack (`uv run humanai stop`, `uv run humanai start`).

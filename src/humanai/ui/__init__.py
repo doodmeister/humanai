@@ -152,9 +152,14 @@ def render_record(r: dict, related: dict[str, dict]) -> str:
                                   "attribution", "assertion", "tags", "retention", "access")}
     actions = ""
     if r["lifecycle"] not in ("superseded", "deleted"):
+        a = r.get("assertion")
+        value = (f"<label>{e(a['subject'])} {e(a['predicate'])} is now <input name='value' size='30' "
+                 f"placeholder='stored: {e(('not ' if a['negated'] else '') + a['value'])}'></label> "
+                 "<span class='muted'>left empty, the stored value is cleared</span><br>") if a else ""
         actions = (f"<h2>Correct</h2><form method='post' action='/memory/{e(r['id'])}/correct'>"
                    f"<input type='hidden' name='expected_version' value='{e(r['record_version'])}'>"
                    f"<textarea name='correction' rows='2' required>{e(r['content'])}</textarea>"
+                   f"{value}"
                    "<input name='evidence' placeholder='evidence (optional)' size='60'> <button>Save correction</button>"
                    "<p class='muted'>A correction supersedes this version; history is kept.</p></form>")
     actions += ("<h2>Delete</h2><p class='muted'>Removes the record from recall, vectors and caches; only a "
@@ -325,9 +330,12 @@ class Handler(BaseHTTPRequestHandler):
             case ["memory", mid, "correct"]:
                 out = api("POST", "/v1/tools/memory_correct", {
                     "memory_id": mid, "correction": form.get("correction", ""), "evidence": form.get("evidence") or None,
+                    "value": (form.get("value") or "").strip() or None,
                     "expected_version": int(form.get("expected_version") or 0)})
-                return self._redirect(f"/memory/{out['memory_id']}", f"corrected: new version supersedes {mid}; "
-                                                                      f"indexing {out['indexing_status']}")
+                said = f"corrected: new version supersedes {mid}" if out["supersedes"] else \
+                    f"kept beside {mid}, which comes from a stronger source"
+                return self._redirect(f"/memory/{out['memory_id']}", f"{said}; indexing {out['indexing_status']}"
+                                      + (f". Still in conflict. {out['question']}" if out["question"] else ""))
             case ["memory", mid, "delete"]:
                 out = api("POST", "/v1/memory/delete", {"memory_id": mid})
                 return self._redirect("/memory", f"deleted {mid}: {out['detail']}")

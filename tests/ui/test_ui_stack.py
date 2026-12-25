@@ -202,12 +202,15 @@ def test_ui_views_and_actions_go_through_the_daemon_api(root, browser):
     assert "correction" in page and "Delete this memory" in page
 
     code, h, _ = browser.go("POST", f"/memory/{DEMO['fix']}/correct",
-                            {"correction": "The user prefers two spaces for indentation.", "expected_version": "1"})
+                            {"correction": "The user prefers two spaces for indentation.", "expected_version": "1",
+                             "value": "two spaces"})
     assert code == 303, h
     new = h["Location"].split("?")[0].rsplit("/", 1)[1]
     got = {r["id"]: r for r in api(root, "POST", "/v1/tools/memory_get", {"ids": [DEMO["fix"], new]}, tok)["records"]}
     assert got[DEMO["fix"]]["lifecycle"] == "superseded" and got[new]["revision"]["supersedes"] == [DEMO["fix"]]
     assert got[new]["content"] == "The user prefers two spaces for indentation."
+    assert got[new]["assertion"]["value"] == "two spaces"  # WP-32
+    assert "name='value'" in browser.go("GET", f"/memory/{new}")[2]
     code, _, page = browser.go("POST", f"/memory/{DEMO['fix']}/correct",  # stale version: the daemon refuses
                                {"correction": "x", "expected_version": "1"})
     assert code == 409 and "version_conflict" in page

@@ -151,10 +151,11 @@ def test_a_record_changed_since_is_listed_not_touched(env):
     m = cap.merge(n, P, "person:sam", "person:sam lee", apply=True)
     fix = cap.correct(n, [P], sam, "Sam lives in Boston.", expected_version=2, idempotency_key=uuid.uuid4().hex,
                       value="Boston")
-    assert fix.superseded == [sam]
+    assert fix.superseded == [sam] and fix.disputed_with == [lee]  # WP-32: Boston or Austin is still open
+    assert (life(store, n, fix.memory_id), life(store, n, lee)) == ("disputed", "disputed")
     u = cap.unmerge(n, str(m.alias.id), apply=True)
-    assert ids(u.restored) == [lee] and ids(u.changed_since) == [sam]
-    assert (life(store, n, sam), life(store, n, lee)) == ("superseded", "active")
+    assert ids(u.restored) == ids([lee, fix.memory_id]) and ids(u.changed_since) == [sam]
+    assert [life(store, n, x) for x in (sam, lee, fix.memory_id)] == ["superseded", "active", "active"]
 
 
 def test_a_deleted_memory_is_not_restored(env):

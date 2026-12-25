@@ -323,6 +323,75 @@ def test_simultaneous_corrections_resolve_via_versions(env):
 
 # ---------------- WP-27: reused keys, reworded and closed commitments ----------------
 
+def port(cap, n, value, **kw):
+    return cap.remember(n, st(f"The API listens on port {value}.", "api", "port", value, **kw), key())
+
+
+def test_a_correction_replaces_the_value_or_clears_it(env):
+    """WP-32: the sentence said 9000 while the stored value still said 8000, so the truth was disputed later."""
+    cap, g, n = env[5], env[2], ns()
+    a = port(cap, n, "8000")
+    c = cap.correct(n, ["project"], a.memory_id, "The API listens on port 9000.", 1, key(), value="9000")
+    assert g.get_memory(n, ["project"], c.memory_id).assertion.value == "9000" and c.cleared_value is None
+    assert port(cap, n, "9000").resolution == "duplicate"
+
+    d = cap.correct(n, ["project"], c.memory_id, "The API port is chosen at start.", 1, key())
+    assert g.get_memory(n, ["project"], d.memory_id).assertion is None and d.cleared_value == "9000"
+    assert port(cap, n, "7000").resolution == "new"  # nothing false left to dispute it
+    with pytest.raises(ValueError, match="no stored value"):
+        cap.correct(n, ["project"], d.memory_id, "The API listens on port 1.", 1, key(), value="1")
+
+
+def test_a_corrected_negation_is_not_negated_unless_the_text_stays(env):
+    cap, g, n = env[5], env[2], ns()
+    a = cap.remember(n, st("Orion does not use Redis.", "orion", "cache", "Redis", negated=True), key())
+    same = cap.correct(n, ["project"], a.memory_id, "Orion does not use Redis at all.", 1, key(), keep_value=True)
+    assert g.get_memory(n, ["project"], same.memory_id).assertion.negated
+    c = cap.correct(n, ["project"], same.memory_id, "Orion uses Valkey.", 1, key(), value="Valkey")
+    got = g.get_memory(n, ["project"], c.memory_id).assertion
+    assert (got.value, got.negated) == ("Valkey", False)
+
+
+def lives(env, n, *ids):
+    return [env[2].get_memory(n, ["project"], i).lifecycle.value for i in ids]
+
+
+def test_deleting_one_side_of_a_conflict_settles_the_other(env):
+    cap, n = env[5], ns()
+    a, b, c = port(cap, n, "8000"), port(cap, n, "9000"), port(cap, n, "7000")
+    assert b.disputed_with == [a.memory_id] and lives(env, n, a.memory_id, b.memory_id, c.memory_id) == ["disputed"] * 3
+    cap.delete(n, a.memory_id, key())
+    assert lives(env, n, b.memory_id, c.memory_id) == ["disputed"] * 2  # these two still disagree
+    cap.delete(n, c.memory_id, key())
+    assert lives(env, n, b.memory_id) == ["active"]
+    assert values(cap.current(n, "project", "api", "port")) == ["9000"]
+
+
+def test_correcting_one_side_of_a_conflict_settles_it_or_keeps_it_open(env):
+    cap, n = env[5], ns()
+    a, b = port(cap, n, "8000"), port(cap, n, "9000")
+    with pytest.raises(ValueError, match="value"):  # without one, nobody could tell whether the conflict is over
+        cap.correct(n, ["project"], a.memory_id, "The API port moved.", 2, key())
+    assert lives(env, n, a.memory_id, b.memory_id) == ["disputed"] * 2
+    c = cap.correct(n, ["project"], a.memory_id, "The API listens on port 7000.", 2, key(), value="7000")
+    assert c.disputed_with == [b.memory_id] and "7000" in c.question and "9000" in c.question
+    assert lives(env, n, a.memory_id, b.memory_id, c.memory_id) == ["superseded", "disputed", "disputed"]
+    ver = env[2].get_memory(n, ["project"], c.memory_id).record_version
+    d = cap.correct(n, ["project"], c.memory_id, "The API listens on port 9000.", ver, key(), value="9000")
+    assert d.disputed_with == [] and lives(env, n, b.memory_id, d.memory_id) == ["active", "active"]
+
+
+def test_a_weaker_claim_stays_disputed_when_the_stronger_one_is_corrected(env):
+    cap, n = env[5], ns()
+    a = port(cap, n, "8000")
+    guess = port(cap, n, "5000", source_actor="assistant")
+    assert guess.resolution == "low_authority_disputed" and lives(env, n, a.memory_id, guess.memory_id) == ["active", "disputed"]
+    c = cap.correct(n, ["project"], a.memory_id, "The API listens on port 9000.", 1, key(), value="9000")
+    assert c.disputed_with == [] and lives(env, n, c.memory_id, guess.memory_id) == ["active", "disputed"]
+    cap.delete(n, c.memory_id, key())
+    assert lives(env, n, guess.memory_id) == ["active"]
+
+
 def test_a_reused_client_key_with_other_text_is_refused_not_dropped(env):
     cap, store, n = env[5], env[2], ns()
     a = cap.remember(n, st("Builds use ninja."), "task-end", client_key=True)

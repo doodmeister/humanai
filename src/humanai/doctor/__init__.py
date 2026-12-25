@@ -282,6 +282,19 @@ def _live_memory(ctx: Ctx) -> Result:
                               {"memory_id": mid, "correction": "stale", "expected_version": 6}))
     if stale.get("error", {}).get("code") != "version_conflict" or stale["error"]["details"].get("current_version") != 1:
         return FAIL, f"correction at a stale version was not refused with version_conflict: {stale}"
+    rival = _api(ctx, "POST", "/v1/tools/experience_record", {"idempotency_key": "doctor-probe-rival", "event": {  # WP-32
+        **rec["event"], "content": "doctor probe: the preflight prefers blue checkmarks",
+        "assertion": {**rec["event"]["assertion"], "value": "blue checkmarks"}}})
+    rid = rival["memory_ids"][0]
+    fixed = _api(ctx, "POST", "/v1/tools/memory_correct", {
+        "memory_id": rid, "correction": "doctor probe: the preflight prefers green ticks", "expected_version": 1,
+        "value": "green checkmarks"})
+    both = {r["id"]: (r["lifecycle"], r["assertion"]["value"]) for r in _api(
+        ctx, "POST", "/v1/tools/memory_get", {"ids": [mid, fixed["memory_id"]]})["records"]}
+    for x in (rid, fixed["memory_id"]):
+        _api(ctx, "POST", "/v1/memory/delete", {"memory_id": x})
+    if rival["disputed_with"] != [mid] or set(both.values()) != {("active", "green checkmarks")}:
+        return FAIL, f"a conflict was not reported or not settled by a correction: {rival['disputed_with']}, {both}"
     d = _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid, "idempotency_key": "doctor-probe"})
     got = _api(ctx, "POST", "/v1/tools/memory_get", {"ids": [mid]})
     hits = _api(ctx, "POST", "/v1/tools/memory_search", {"query": "what does the preflight prefer?", "scope": "session"})
@@ -290,7 +303,7 @@ def _live_memory(ctx: Ctx) -> Result:
     if _api(ctx, "POST", "/v1/tools/experience_record", rec)["memory_ids"]:
         return FAIL, "replayed capture resurrected a deleted memory"
     return PASS, ("remember (indexed) -> replay -> reused key refused -> paraphrase retrieval -> "
-                  "stale correction refused -> delete purged")
+                  "stale correction refused -> conflict reported, then settled by a correction -> delete purged")
 
 
 @check("entity merge preview", live=True)

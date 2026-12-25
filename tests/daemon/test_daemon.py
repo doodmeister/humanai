@@ -207,6 +207,29 @@ def test_reused_key_is_refused_and_a_commitment_can_be_closed_by_a_companion(roo
     assert rc == 1 and e["error"]["code"] == "invalid_argument", e
 
 
+def test_a_client_sees_a_conflict_and_settles_it(roots):
+    """WP-32 over the tool surface an MCP client has."""
+    root, cwd1, _ = roots
+
+    def record(value):
+        rc, w = tool(root, "experience_record", {"event": {
+            "content": f"The gateway port is {value}", "occurred_at": "2026-11-30T09:10:00Z", "source_actor": "user",
+            "kind_hint": "semantic", "assertion": {"subject": "gateway", "predicate": "port", "value": value}},
+            "idempotency_key": f"wp32-{value}"}, cwd=cwd1)
+        assert rc == 0, w
+        return w
+    a, b = record("8000"), record("9000")
+    assert a["disputed_with"] == [] and a["question"] is None
+    assert b["disputed_with"] == a["memory_ids"] and "8000" in b["question"] and "9000" in b["question"], b
+    body = {"memory_id": a["memory_ids"][0], "correction": "The gateway port is 9000", "expected_version": 2}
+    rc, e = tool(root, "memory_correct", body, cwd=cwd1)
+    assert rc == 1 and e["error"]["code"] == "invalid_argument" and "value" in e["error"]["message"], e
+    rc, c = tool(root, "memory_correct", {**body, "value": "9000"}, cwd=cwd1)
+    assert rc == 0 and c["supersedes"] == body["memory_id"] and c["disputed_with"] == [] and c["cleared_value"] is None, c
+    got = tool(root, "memory_get", {"ids": [c["memory_id"], b["memory_ids"][0]]})[1]["records"]
+    assert [(r["lifecycle"], r["assertion"]["value"]) for r in got] == [("active", "9000")] * 2, got
+
+
 def test_saved_notes_outlive_the_archive_age_and_archived_ones_can_be_listed(roots):
     """WP-28 over the tool surface and the CLI."""
     root, cwd1, _ = roots

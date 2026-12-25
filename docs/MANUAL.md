@@ -579,6 +579,13 @@ note wins.
 uv run humanai tool memory_correct '{\"memory_id\": \"<memory-id>\", \"correction\": \"The Orion build server is called Falcon\", \"expected_version\": 1}'
 ```
 
+If the memory has a structured assertion, send what holds now in `value` (for example `\"value\": \"Falcon\"`).
+Without it the old value is cleared and named in `cleared_value`; the note stays, but it no longer takes part in
+conflict checks. While another open memory disputes it, `value` is required.
+
+A conflict is settled when only agreeing memories are left open: correct or delete the wrong side, and the other one
+becomes `active` again.
+
 ### 7.6 Chat
 
 ```powershell
@@ -602,8 +609,8 @@ The same eleven tools are available through MCP, the `humanai tool` command, and
 | `context_get` | `query` | `scope`, `token_budget` | `items[]`, `conflicts[]`, `goals[]`, `continuity`, `evidence_ids[]`, `token_count`, `degraded[]` |
 | `memory_search` | `query` | `kinds[]`, `scope`, `time_range{start,end}`, `limit` | `hits[]` (record, score, reason), `mode`, `degraded[]` |
 | `memory_get` | `ids[]` | – | `records[]`, `not_found[]` |
-| `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at`, `importance` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed` |
-| `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence`; for a commitment `close` (`completed`, `cancelled`) or `due_at` | new `memory_id`, `supersedes`, `record_version`, `indexing_status` |
+| `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at`, `importance` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed`, `disputed_with[]`, `question` |
+| `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence`; `value` for a memory with an assertion; for a commitment `close` (`completed`, `cancelled`) or `due_at` | new `memory_id`, `supersedes`, `record_version`, `indexing_status`, `cleared_value`, `disputed_with[]`, `question` |
 | `goal_upsert` | `goal` (see [§11.4](#114-goals)) | `expected_version` (omit to create) | `goal_id`, `version` |
 | `goal_status` | `goal_id` | – | `goal`, `ready`, `blocked_reasons[]`, `unblock_hints[]` |
 | `outcome_record` | `run_id`, `result{outcome, summary}`, `idempotency_key` | `result.exit_status`, `evidence[]` | `outcome_id`, `episode_id`, `publication`, `replayed` |

@@ -135,12 +135,14 @@ class ExperienceRecordIn(Contract):
 
 
 class ExperienceRecordOut(Contract):
-    contract_version: Literal[1] = 1
+    contract_version: Literal[2] = 2
     event_id: UUID
     memory_ids: list[UUID]
     indexing_status: IndexingStatus
     extraction_pending: bool  # true when no reasoner is configured
     replayed: bool  # idempotency key seen before; original result returned
+    disputed_with: list[UUID] = []  # open memories that state another value for the same assertion
+    question: str | None = None  # what to ask the user to settle it
 
 
 class CommitmentClose(StrEnum):
@@ -149,10 +151,12 @@ class CommitmentClose(StrEnum):
 
 
 class MemoryCorrectIn(Contract):
-    contract_version: Literal[2] = 2
+    contract_version: Literal[3] = 3
     memory_id: UUID
     correction: NonEmpty
     evidence: str | None = None
+    value: NonEmpty | None = Field(default=None, description="Only for a memory with an assertion: the value that holds "
+                                   "now. Left out, the old value is cleared.")
     expected_version: int = Field(ge=1)
     close: CommitmentClose | None = None  # commitment only: it is done or dropped; `correction` says how it ended
     due_at: UtcDatetime | None = None  # commitment only: move it; None keeps the current due time
@@ -165,11 +169,14 @@ class MemoryCorrectIn(Contract):
 
 
 class MemoryCorrectOut(Contract):
-    contract_version: Literal[1] = 1
-    memory_id: UUID  # the new (superseding) record
-    supersedes: UUID
+    contract_version: Literal[2] = 2
+    memory_id: UUID  # the new record
+    supersedes: UUID | None  # None: a stronger source still holds, so the correction was kept beside it
     record_version: int = Field(ge=1)
     indexing_status: IndexingStatus
+    cleared_value: str | None = None  # the old structured value, dropped because no new one was given
+    disputed_with: list[UUID] = []  # open memories that state another value for the same assertion
+    question: str | None = None  # what to ask the user to settle it
 
 
 class GoalUpsertIn(Contract):

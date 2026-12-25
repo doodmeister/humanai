@@ -96,6 +96,11 @@ def test_m2_two_clients_one_daemon_end_to_end(env):
         e, pkt = a.tool("context_get", {"query": "what is Orion's build server called?"})
         top = [i for i in pkt["items"] if "Orion" in i["content"]]
         assert top and "Merlin" in top[0]["content"], pkt  # the correction is what client A now recalls
+        assert top[0]["source"] == "relayed by Codex", pkt  # WP-30: and it can see which client made it
+        e, own = a.tool("memory_get", {"ids": [mid, fixed["memory_id"]]})
+        made = {r["id"]: (r["provenance"]["source_type"], r["epistemic_status"]) for r in own["records"]}
+        assert not e and made == {mid: ("mcp:claude_code", "user_asserted"),
+                                  fixed["memory_id"]: ("correction:codex", "user_asserted")}, made
         e, got = a.tool("memory_get", {"ids": [fixed["memory_id"], "00000000-0000-0000-0000-000000000001"]})
         assert not e and len(got["records"]) == 1 and len(got["not_found"]) == 1, got
         e, body = a.tool("goal_status", {"goal_id": "00000000-0000-0000-0000-000000000002"})

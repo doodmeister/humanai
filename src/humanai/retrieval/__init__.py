@@ -22,8 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from humanai.contracts import (AttributionMode, Conflict, ContextGetOut, ContextItem, EpistemicStatus, GoalSummary,
-                               Lifecycle, MemoryKind, MemoryRecord, Scope)
+from humanai.contracts import (AttributionMode, ClientKind, Conflict, ContextGetOut, ContextItem, EpistemicStatus,
+                               GoalSummary, Lifecycle, MemoryKind, MemoryRecord, Scope, SourceActor)
 from humanai.settings import Settings
 from humanai.vector import reject_stale
 
@@ -45,6 +45,7 @@ was we were what when where which while who whom whose why will with would you y
 s t ll re ve d m o y also get got still right currently anymore ever okay ok please
 """.split())
 MODES = ("dense", "lexical", "hybrid")
+ASSISTANTS = {ClientKind.claude_code.value: "Claude Code", ClientKind.codex.value: "Codex"}  # not cli, ui: the user
 STAGES = ("query_embedding", "dense", "lexical", "graph", "search", "context")  # status `latency` (SPEC 10)
 
 
@@ -107,6 +108,18 @@ def attribution_note(r: MemoryRecord) -> str | None:
         return f"about {r.attribution.about}, not the user"
     if r.epistemic_status in (EpistemicStatus.inferred, EpistemicStatus.generated_summary):
         return f"{r.epistemic_status.value}, unconfirmed"
+    return None
+
+
+def relayed_by(r: MemoryRecord) -> str | None:
+    """The assistant between the user and this record, if any (WP-30). An assistant writes in the user's name, and
+    that keeps the user's authority; the reader is told, so it can weigh or check what it reads."""
+    origin, _, client = r.provenance.source_type.partition(":")
+    said_by_user = r.provenance.source_actor == SourceActor.user
+    if origin in ("mcp", "correction") and client in ASSISTANTS:
+        return f"{'relayed' if said_by_user else 'recorded'} by {ASSISTANTS[client]}"
+    if r.provenance.source_type == "correction" and said_by_user:  # written before WP-30, or by an import
+        return "correction, author not recorded"
     return None
 
 
@@ -353,11 +366,12 @@ class RetrievalService:
 
         def add(rec: MemoryRecord, score: float, reason: str, limit: int) -> bool:
             nonlocal used
-            cost = self.tokens(rec.content) + self.tokens(reason)
+            source = relayed_by(rec)
+            cost = self.tokens(rec.content) + self.tokens(reason) + (self.tokens(source) if source else 0)
             if used + cost > limit or len(items) >= self.r.max_items:
                 return False
             items.append(ContextItem(memory_id=rec.id, record_version=rec.record_version, kind=rec.kind,
-                                     content=rec.content, reason=reason, score=round(score, 6)))
+                                     content=rec.content, reason=reason, source=source, score=round(score, 6)))
             chosen.append(rec)
             used += cost
             return True

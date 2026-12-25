@@ -377,7 +377,8 @@ Every memory is a typed record in Neo4j with:
 - a stable UUID, a **record version**, a namespace and a **scope**;
 - content, tags, entity references;
 - event time, recorded time and last access (UTC);
-- **provenance**: source actor and type, source event ids, source memory ids, evidence excerpt;
+- **provenance**: source actor and type (which client sent it, such as `mcp:codex` or `correction:claude_code`),
+  source event ids, source memory ids, evidence excerpt;
 - an **epistemic status** and a separate confidence;
 - importance and access metadata;
 - a **lifecycle** state with revision lineage and contradiction links;
@@ -566,6 +567,11 @@ uv run humanai tool memory_get '{\"ids\": [\"<memory-id>\"]}'
 `memory_search` returns ranked records with a score and reason, plus the search `mode` (exact or ANN).
 `context_get` returns a budgeted **context packet**: selected items, unresolved conflicts, active goals, a short
 "continuity" line (the working self's focus, commitments and uncertainty), and the evidence ids.
+
+An item's `source` says when an assistant stands between you and the note: `relayed by Claude Code` (it wrote in your
+name), `recorded by Codex` (its own observation), or `correction, author not recorded` (a correction stored before
+the client was recorded). `null` means no assistant sent it. The marker is for the reader; it does not change which
+note wins.
 
 ### 7.5 Correct
 

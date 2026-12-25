@@ -313,12 +313,15 @@ class CaptureService:
                 source_actor: SourceActor = SourceActor.user, evidence: str | None = None,
                 occurred_at: datetime | None = None, tags: list[str] | None = None,
                 sources: list[str] | None = None, close: CommitmentClose | None = None,
-                due_at: datetime | None = None) -> Ack:
+                due_at: datetime | None = None, client: str | None = None) -> Ack:
         """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place.
         `tags`/`sources` replace the old record's for the new version (WP-15 derived records: a new state or a
         rebuilt chapter cites its current sources).
         A reworded commitment keeps its due time unless `due_at` moves it. `close` ends it: the new version is an
-        ordinary episode saying how it ended, so nothing is due or delivered any more."""
+        ordinary episode saying how it ended, so nothing is due or delivered any more.
+        `client` is the authenticated client that sent it: `source_actor` alone cannot tell the user's own
+        correction from one an assistant relayed (WP-30)."""
+        source_type = f"correction:{client}" if client else "correction"
         old = self.store.get_memory(namespace, scopes, memory_id)
         if old is None:
             from humanai.graph import NotFound
@@ -333,10 +336,10 @@ class CaptureService:
         when = occurred_at or datetime.now(timezone.utc)
         assertion = old.assertion.model_copy(update={"value": value}) if old.assertion and value else old.assertion
         st = Statement(content=content, scope=old.scope, occurred_at=when, kind=kind_, source_actor=source_actor,
-                       source_type="correction", attribution=old.attribution, assertion=assertion, change=kind,
+                       source_type=source_type, attribution=old.attribution, assertion=assertion, change=kind,
                        evidence=evidence, entities=old.entity_refs, tags=tags_, valid_from=due,
                        importance=old.importance, sources=[] if sources is None else sources)
-        ev = self.capture_event(namespace, old.scope, content, source_actor, "correction", when, idempotency_key)
+        ev = self.capture_event(namespace, old.scope, content, source_actor, source_type, when, idempotency_key)
         rec = self._record(namespace, st, ev.event_id)
         with self._lock((namespace, old.scope) if assertion else None):
             if AUTHORITY[rec.epistemic_status] < AUTHORITY[old.epistemic_status] and not close:

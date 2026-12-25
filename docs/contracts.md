@@ -27,7 +27,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 
 | MCP tool | Input (version) | Output (version) |
 | --- | --- | --- |
-| `context_get` | `ContextGetIn` (1) | `ContextGetOut` (1) |
+| `context_get` | `ContextGetIn` (1) | `ContextGetOut` (2) |
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
 | `experience_record` | `ExperienceRecordIn` (4) | `ExperienceRecordOut` (1) |
@@ -3489,6 +3489,18 @@ Output `ContextGetOut`:
         "score": {
           "title": "Score",
           "type": "number"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
         }
       },
       "required": [
@@ -3568,8 +3580,8 @@ Output `ContextGetOut`:
       "type": "string"
     },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
     },

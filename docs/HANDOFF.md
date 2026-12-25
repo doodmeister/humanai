@@ -661,3 +661,19 @@ Decided: none.
 Open: `tests/lifecycle/test_native_lifecycle.py` not run on Windows (it runs `doctor --live` again); it passes on Linux. tests/e2e and `eval --fail-on-gate` not run.
 Needs: none
 Next: the operator merges PR 9, then restarts the stack (`uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-25 claude-opus-5-6 WP-30 in_progress (corrections name the client that made them; Windows exit pending)
+Did: operator-requested fix for finding 7 of the 2026-12-23 review (decisions.md #75). `memory_correct` stores the authenticated client in the source type (`correction:<client>`); `ContextItem.source` (`ContextGetOut` v2) says which assistant relayed or recorded a memory, and the respond prompt carries it too; doctor's import/export check fails if a correction does not name its client. MANUAL 6.1 and 7.4 updated, `docs/contracts.md` regenerated.
+Evidence (bash, Ubuntu 24.04 cloud container, real Neo4j 2026.10.2 and MiniLM; one run per folder, `pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; capture -> 16 passed; retrieval -> 19 passed; cognition -> 32 passed; selfstate -> 14 passed; goals -> 12 passed; ui -> 13 passed; daemon -> 33 passed; mcp -> 16 passed, 5 skipped, 1 failed (`test_register.py[claude_code]`, the known container-only failure); retention -> 22 passed, 1 failed, then `test_retention_stack.py` -> 8 passed after the test fix below. doctor --live on an isolated root -> 33 pass, 0 fail, 2 warn. `scripts/check_plan.py` -> OK.
+Decided: see decisions.md #75. `test_interrupted_run_resumes_from_its_durable_cursor` depended on random id order: with both commits in the first batch no cursor is saved yet. It fails the same way on main (63bfdc3) when run alone. The simulated crash now comes at the third commit, which is always past the first batch of two; the assertions are unchanged.
+Open: Windows not run (the packet's Exit). tests/e2e and `eval --fail-on-gate` not run; the marker adds a few tokens per relayed item to the packet budget. A marker says who sent a correction, not whether the user asked for it. A run that crashes inside its first batch starts over instead of resuming (safe: commits are idempotent).
+Needs: none
+Next: run the WP-30 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-25 claude-opus-5-6 WP-30 in_progress (Windows tests pass on a second daemon run; Windows doctor --live pending)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at de9df95; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; capture -> 16 passed; retrieval -> 19 passed; retention -> 23 passed; cognition -> 32 passed; mcp -> 22 passed; daemon -> 1 failed, 32 passed, then 33 passed when run again alone on the same code. `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: none.
+Open: the daemon failure was `test_crash_is_recorded_and_daemon_restarts`: `start` ended with `PermissionError: [Errno 13]` reading `run/registry.json` (`lifecycle/state.py` `read_json`). Probable cause, not proven: Windows refused the read while another process was replacing the file; the replace retries, the read does not. This packet does not touch that code. It could make a real `start` fail now and then; not fixed here. `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
+Needs: WP-01 (lifecycle owner): give `read_json` the same short retry as `replace_retrying`, with a regression test.
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.

@@ -152,6 +152,26 @@ def test_cache_and_invalidation(env):
     assert len(env.svc._qvec) == before
 
 
+def test_a_packet_says_which_assistant_relayed_a_memory(env):
+    """WP-30: a client speaks for the user, so the reader must see that a client did."""
+    n = ns()
+    direct = remember(env, n, "The harbour gate code changes every month.", source_type="mcp:cli")
+    relayed = remember(env, n, "The harbour gate is painted green.", source_type="mcp:claude_code")
+    own = remember(env, n, "The harbour gate motor looks worn.", source_type="mcp:codex", source_actor="assistant")
+    fixed = env.cap.correct(n, ["project"], relayed.memory_id, "The harbour gate is painted blue.", 1,
+                            uuid.uuid4().hex, client="codex").memory_id
+    old = remember(env, n, "The harbour gate closes at nine.", source_type="correction").memory_id  # before WP-30
+    by_user = env.cap.correct(n, ["project"], old, "The harbour gate closes at ten.", 1, uuid.uuid4().hex,
+                              client="ui").memory_id
+    legacy = remember(env, n, "The harbour gate opens at six.", source_type="correction").memory_id
+    pkt = env.svc.context(Query("tell me about the harbour gate", View(n, ("project",))))
+    assert {str(i.memory_id): i.source for i in pkt.items} == {
+        direct.memory_id: None, own.memory_id: "recorded by Codex", fixed: "relayed by Codex", by_user: None,
+        legacy: "correction, author not recorded"}
+    assert pkt.token_count == sum(env.svc.tokens(i.content) + env.svc.tokens(i.reason)
+                                  + (env.svc.tokens(i.source) if i.source else 0) for i in pkt.items)
+
+
 def test_inflight_context_build_does_not_recache_after_deletion(env, monkeypatch):
     """A deletion that lands while a packet is being built must not be undone by that build's cache write."""
     n = ns()

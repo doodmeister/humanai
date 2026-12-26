@@ -303,7 +303,7 @@ path; `[paths] ascii_fallback_root` moves it).
 | Folder | Contents |
 | --- | --- |
 | `config\` | `settings.toml` (your overrides), client profiles, `tokens\` (bearer tokens, readable only by you), Neo4j password |
-| `data\` | Neo4j store, LanceDB vector index, `operations.sqlite3` (task ledger), `learning.sqlite3`, `selfstate.json`, `deletions.jsonl`, `notifications.jsonl`, `retention.json` |
+| `data\` | Neo4j store, LanceDB vector index, `operations.sqlite3` (task ledger), `learning.sqlite3`, `selfstate.json`, `deletions.jsonl`, `notifications.jsonl`, `retention.json`, `purge.json` |
 | `models\` | the embedding model |
 | `neo4j\` | the app-owned Neo4j installation |
 | `logs\` | rotated per-process logs (3 kept, expire after 14 days) |
@@ -492,6 +492,9 @@ uv run humanai entity unmerge <alias-id> [--apply]                # dry run unle
 - **Delete** from the inspection UI ([§13](#13-the-inspection-ui)). Deletion immediately hides the record and its
   vector rows from retrieval, then purges vectors, caches and payloads. Only a content-free tombstone remains, and
   every restore reapplies it, so an older backup cannot bring a deleted memory back.
+  The text itself leaves the files in `data\` a little later: the daemon looks every 5 minutes (`[purge]
+  check_seconds`), and Neo4j drops its last copies at its next checkpoint, within another 5 minutes. `status` shows
+  it under `purge`. **Backups you already made keep the text** until you delete them.
 - Summaries, chapters and procedures derived from a corrected or deleted memory are marked **stale** and left out
   of normal recall until they are rebuilt.
 
@@ -1030,6 +1033,9 @@ dump plus the SQLite ledger, data files, settings and deletion ledger, writes `m
 the stack to the state it was in before. An interrupted backup is left in `.staging-*` and is never valid.
 Backups go to `<root>\backups` (`[backup] dir`).
 
+A backup made before you deleted a memory still holds its text. Restoring it deletes the memory again, but the backup
+files stay as they are: delete old backups yourself if the text must be gone.
+
 Client profiles and tokens are **not** in a backup, because they are credentials.
 
 ### 15.2 Restore
@@ -1052,7 +1058,7 @@ uv run humanai reindex
 ```
 
 This rebuilds the vector index into a new directory and switches to it only after validation (20 self-retrieval
-probes). The previous generation is kept. Use it after a model change or if `doctor` reports vector problems.
+probes). The previous generation is kept until deleted text is next cleared. Use it after a model change or if `doctor` reports vector problems.
 
 ### 15.4 Export, import, demo
 
@@ -1097,6 +1103,7 @@ the daemon after editing.
 | `[tools]` | `allowed_roots`, `allowlist` (both empty), `timeout_seconds` (60) |
 | `[goals]` | `check_seconds` (5) |
 | `[retention]` | see [§14](#14-retention-pinning-and-deletion) |
+| `[purge]` | clearing deleted text from the files: `check_seconds`, `settle_seconds`, `filler_min_mb`, `filler_max_mb`, `late_after_seconds` |
 | `[backup]` | `dir`, `admin_timeout_seconds` |
 | `[providers]` | `enabled` (empty), `claude_reasoning_model` (`haiku`), `*_grantable_tools`, `approval_expiry_minutes` (15), `run_timeout_seconds` (600), `execution_max_turns` (30) |
 | `[learning]` | promotion thresholds, `gate_min_cases` (4) |

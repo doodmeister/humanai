@@ -75,6 +75,9 @@ class Neo4jS(_S):
     heap_initial: str
     heap_max: str
     pagecache: str
+    tx_log_rotation_size: str
+    tx_log_retention: str
+    checkpoint_interval: str
 
 
 class GraphS(_S):
@@ -116,6 +119,7 @@ class VectorS(_S):
     refine_factor: int
     overfetch: int
     keep_generations: int
+    purge_drain_seconds: float
     validate_samples: int
 
 
@@ -268,6 +272,14 @@ class RetentionS(_S):
     interval_minutes: float
 
 
+class PurgeS(_S):
+    check_seconds: float
+    settle_seconds: float
+    filler_min_mb: int
+    filler_max_mb: int
+    late_after_seconds: float
+
+
 class BackupS(_S):
     dir: str
     admin_timeout_seconds: float
@@ -371,6 +383,7 @@ class Settings(_S):
     tools: ToolsS
     goals: GoalsS
     retention: RetentionS
+    purge: PurgeS
     backup: BackupS
     providers: ProvidersS
     learning: LearningS
@@ -427,6 +440,7 @@ class Layout:
     selfstate_file = property(lambda s: s.root / "data" / "selfstate.json")
     notifications_file = property(lambda s: s.root / "data" / "notifications.jsonl")  # WP-11 local notifications
     deletions_file = property(lambda s: s.root / "data" / "deletions.jsonl")  # WP-12 content-free deletion ledger
+    purge_file = property(lambda s: s.root / "data" / "purge.json")  # WP-33 when deleted text was last cleared
     retention_file = property(lambda s: s.root / "data" / "retention.json")  # WP-12 durable retention cursor
     learning_db = property(lambda s: s.root / "data" / "learning.sqlite3")  # WP-15 observations, applications, policy
 

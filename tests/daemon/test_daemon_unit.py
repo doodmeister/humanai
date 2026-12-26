@@ -192,7 +192,7 @@ def test_an_error_that_ends_a_worker_thread_is_logged(dlog):
     assert "bg-1234" in got and "ValueError" in got and "in work" in got and "zebra" not in got, got
 
 
-@pytest.mark.parametrize("part", ["background_pass", "goals", "provider_tick", "scheduler"])
+@pytest.mark.parametrize("part", ["background_pass", "purge_pass", "goals", "provider_tick", "scheduler"])
 def test_every_background_step_that_fails_reaches_the_log(dlog, tmp_path, monkeypatch, part):
     import asyncio
     from types import SimpleNamespace
@@ -209,6 +209,7 @@ def test_every_background_step_that_fails_reaches_the_log(dlog, tmp_path, monkey
     d.goals, d.scheduler = SimpleNamespace(tick=fine, last={}), SimpleNamespace(tick=fine, last_check={})
     d.retention = SimpleNamespace(state=dict)
     monkeypatch.setattr(d, "background_pass", boom if part == "background_pass" else fine)
+    monkeypatch.setattr(d, "purge_pass", boom if part == "purge_pass" else fine)
     monkeypatch.setattr(d, "provider_tick", boom if part == "provider_tick" else fine)
     if part in ("goals", "scheduler"):
         getattr(d, part).tick = boom
@@ -216,3 +217,77 @@ def test_every_background_step_that_fails_reaches_the_log(dlog, tmp_path, monkey
     asyncio.run(d.background_loop())
     got = dlog[0].getvalue()
     assert "ValueError" in got and "in boom" in got and "zebra" not in got, got
+
+
+# ---------- WP-33: clearing deleted text ----------
+
+class FakeStores:
+    """Stands in for graph, index and ledger; `calls` is the order of work."""
+    def __init__(self, removed: str | None):
+        self.removed, self.calls, self.broken = removed, [], False
+
+    def last_text_removal(self):
+        return self.removed
+
+    def purge(self):
+        self.calls.append("index")
+
+    def drop_wal(self):
+        self.calls.append("ledger")
+
+    def scrub(self, filler_bytes, settle_seconds):
+        self.calls.append("graph")
+        if self.broken:
+            raise RuntimeError("disk full")
+
+
+def test_a_purge_runs_once_per_removal_and_a_failed_one_stays_due(tmp_path):
+    from humanai.purge import Purge
+    s, layout = load(tmp_path / "root")
+    layout.data.mkdir(parents=True, exist_ok=True)
+    st = FakeStores(None)
+    p = Purge(s, layout, st, st, lambda: st)
+    assert p.run() is None and st.calls == [] and p.status() == {"last": None, "pending_since": None, "error": None}
+    st.removed, st.broken = "2026-12-01T00:00:00+00:00", True
+    with pytest.raises(RuntimeError):
+        p.run()
+    assert p.status() == {"last": None, "pending_since": st.removed, "error": "RuntimeError: disk full"}
+    st.broken = False
+    done = p.run()
+    assert st.calls == ["index", "ledger", "graph"] * 2 and done["started_at"] > st.removed
+    assert p.status() == {"last": done["started_at"], "pending_since": None, "error": None}
+    assert p.run() is None
+    st.removed = "2099-01-01T00:00:00+00:00"  # deleted since
+    assert Purge(s, layout, st, st, lambda: st).run() is not None  # also after a restart
+
+
+def test_the_filler_grows_with_the_text_store_up_to_its_cap(tmp_path):
+    from humanai.lifecycle import neo4j
+    from humanai.purge import Purge
+    s, layout = load(tmp_path / "root")
+    p = Purge(s, layout, None, None, lambda: None)
+    mb = 2**20
+    assert p.filler_bytes() == s.purge.filler_max_mb * mb  # the store's size is unknown: the most
+    f = neo4j.resolve_paths(s, layout).data / "databases" / "neo4j" / "neostore.propertystore.db.strings"
+    f.parent.mkdir(parents=True)
+    for size, want in ((10, s.purge.filler_min_mb * mb), (3 * mb, 3 * mb), (30 * mb, s.purge.filler_max_mb * mb)):
+        with open(f, "wb") as out:
+            out.truncate(size)
+        assert p.filler_bytes() == want
+
+
+def test_a_cleared_preview_leaves_the_ledger_files(tmp_path):
+    from humanai.ledger import Ledger
+    led = Ledger(tmp_path / "ops.sqlite3")
+    mark = "ZEBRAMARK" * 40
+    led.db.execute("CREATE TABLE probe(x TEXT)")
+    led.db.execute("INSERT INTO probe VALUES(?)", (mark,))
+    led.drop_wal()
+    led.db.execute("UPDATE probe SET x = NULL")
+
+    def left():
+        return [f.name for f in tmp_path.iterdir() if b"ZEBRAMARK" in f.read_bytes()]
+    assert left(), "the text is already gone: this test proves nothing"
+    led.drop_wal()
+    assert left() == []
+    led.close()

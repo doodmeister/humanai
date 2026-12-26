@@ -463,6 +463,20 @@ def _live_lag(ctx: Ctx) -> Result:
     return PASS, "0 outbox events pending"
 
 
+@check("deleted text cleared from disk", live=True)
+def _live_purge(ctx: Ctx) -> Result:  # WP-33
+    from datetime import datetime, timezone
+    st = _api(ctx, "GET", "/v1/status")["purge"]
+    if st["error"]:
+        return FAIL, f"clearing deleted text failed: {st['error']} (tried again every {ctx.s.purge.check_seconds:g}s)"
+    if st["pending_since"]:
+        wait = (datetime.now(timezone.utc) - datetime.fromisoformat(st["pending_since"])).total_seconds()
+        if wait > ctx.s.purge.late_after_seconds:
+            return FAIL, f"deleted text has waited {wait:.0f}s to be cleared from the data files; see daemon.log"
+        return PASS, f"deleted {wait:.0f}s ago, cleared at the next check (every {ctx.s.purge.check_seconds:g}s)"
+    return PASS, f"nothing waiting; last cleared {st['last'] or 'never (nothing was ever deleted)'}"
+
+
 @check("client token file permissions", live=True)
 def _live_tokens(ctx: Ctx) -> Result:
     from humanai.auth import ProfileStore

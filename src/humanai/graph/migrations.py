@@ -6,6 +6,7 @@ Each migration runs once and is recorded as a `:SchemaMigration` node; every sta
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable
 
@@ -15,6 +16,10 @@ from humanai.contracts import norm_name
 
 BACKFILL_BATCH = 1000  # memory nodes per backfill transaction
 
+def entity_key(namespace: str, name: str) -> str:
+    """An entity's unique key. A hash (WP-33): an index page keeps the bytes of keys removed from it."""
+    return hashlib.sha256(f"{namespace}\x1f{name}".encode()).hexdigest()
+
 
 def _backfill_names(s: Session) -> None:
     """WP-24: normal-form subject/predicate on memories written before migration 4 (only those still lacking it)."""
@@ -22,6 +27,16 @@ def _backfill_names(s: Session) -> None:
                         "RETURN m.id AS id, m.a_subject AS s, m.a_predicate AS p LIMIT $n", n=BACKFILL_BATCH).data():
         s.run("UNWIND $rows AS r MATCH (m:Memory {id: r.id}) SET m.a_subject_norm = r.s, m.a_predicate_norm = r.p",
               rows=[{"id": r["id"], "s": norm_name(r["s"]), "p": norm_name(r["p"])} for r in rows]).consume()
+
+
+def _hash_entity_keys(s: Session) -> None:
+    """WP-33: entity keys written before migration 5 held the name itself. A hash is 64 hex digits; a key that still
+    holds a name has the separator."""
+    while rows := s.run("MATCH (e:Entity) WHERE e.key CONTAINS '\x1f' RETURN e.key AS old, e.namespace AS ns, "
+                        "e.name AS name LIMIT $n", n=BACKFILL_BATCH).data():
+        s.run("UNWIND $rows AS r MATCH (e:Entity {key: r.old}) SET e.key = r.key",
+              rows=[{"old": r["old"], "key": entity_key(r["ns"], r["name"])} for r in rows]).consume()
+
 
 MIGRATIONS: list[tuple[int, str, list[str | Callable[[Session], None]]]] = [
     (1, "core constraints, indexes and outbox counter", [
@@ -57,11 +72,20 @@ MIGRATIONS: list[tuple[int, str, list[str | Callable[[Session], None]]]] = [
         "CREATE INDEX entity_alias_lookup IF NOT EXISTS FOR (n:EntityAlias) ON (n.namespace, n.scope, n.lifecycle)",
         _backfill_names,
     ]),
+    (5, "entity keys without the name (WP-33)", [
+        _hash_entity_keys,
+        "DROP CONSTRAINT entity_key IF EXISTS",  # built again below: its pages still hold the old keys
+        "CREATE CONSTRAINT entity_key IF NOT EXISTS FOR (n:Entity) REQUIRE n.key IS UNIQUE",
+    ]),
 ]
 LATEST = MIGRATIONS[-1][0]
 _NAME = re.compile(r"^CREATE (CONSTRAINT|INDEX|FULLTEXT INDEX) (\w+) ")
 EXPECTED_CONSTRAINTS = {"schema_migration_version"} | {
     m[2] for _, _, qs in MIGRATIONS for q in qs if isinstance(q, str) and (m := _NAME.match(q)) and m[1] == "CONSTRAINT"}
+# indexes over text of a memory; `GraphStore.scrub` builds them again, because they keep what was deleted (WP-33)
+TEXT_INDEXES = {name: q for _, _, qs in MIGRATIONS for q in qs if isinstance(q, str) and (m := _NAME.match(q))
+                and (name := m[2]) in ("memory_content", "memory_assertion_key", "memory_predicate_norm",
+                                       "memory_subject_norm")}
 EXPECTED_INDEXES = {m[2] for _, _, qs in MIGRATIONS for q in qs
                     if isinstance(q, str) and (m := _NAME.match(q)) and m[1] != "CONSTRAINT"}
 

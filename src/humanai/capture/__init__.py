@@ -405,7 +405,8 @@ class CaptureService:
             try:
                 with PROJECTION_LOCK:
                     self.index.delete(str(memory_id))
-                purged, detail = IndexingStatus.purged, "canonical deleted; vector rows purged"
+                purged, detail = IndexingStatus.purged, ("canonical deleted; vector rows purged; the text is cleared from "
+                                                   "the data files within minutes (backups keep it)")
             except Exception as e:
                 log.exception("delete: vector rows of %s not purged; the projector retries", memory_id)
                 detail = f"canonical deleted; vector purge failed ({type(e).__name__}: {e}); projector will retry"

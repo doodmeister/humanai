@@ -493,8 +493,8 @@ uv run humanai entity unmerge <alias-id> [--apply]                # dry run unle
   vector rows from retrieval, then purges vectors, caches and payloads. Only a content-free tombstone remains, and
   every restore reapplies it, so an older backup cannot bring a deleted memory back.
   The text itself leaves the files in `data\` a little later: the daemon looks every 5 minutes (`[purge]
-  check_seconds`), and Neo4j drops its last copies at its next checkpoint, within another 5 minutes. `status` shows
-  it under `purge`. **Backups you already made keep the text** until you delete them.
+  check_seconds`), waits until the last delete is 2.5 minutes old, and Neo4j drops its last copies a minute after
+  that. `status` shows it under `purge`. **Backups you already made keep the text** until you delete them.
 - Summaries, chapters and procedures derived from a corrected or deleted memory are marked **stale** and left out
   of normal recall until they are rebuilt.
 
@@ -1103,7 +1103,7 @@ the daemon after editing.
 | `[tools]` | `allowed_roots`, `allowlist` (both empty), `timeout_seconds` (60) |
 | `[goals]` | `check_seconds` (5) |
 | `[retention]` | see [§14](#14-retention-pinning-and-deletion) |
-| `[purge]` | clearing deleted text from the files: `check_seconds`, `settle_seconds`, `filler_min_mb`, `filler_max_mb`, `late_after_seconds` |
+| `[purge]` | clearing deleted text from the files: `check_seconds`, `settle_seconds`, `min_age_seconds`, `filler_min_mb`, `filler_margin_kb`, `filler_max_mb`, `late_after_seconds` |
 | `[backup]` | `dir`, `admin_timeout_seconds` |
 | `[providers]` | `enabled` (empty), `claude_reasoning_model` (`haiku`), `*_grantable_tools`, `approval_expiry_minutes` (15), `run_timeout_seconds` (600), `execution_max_turns` (30) |
 | `[learning]` | promotion thresholds, `gate_min_cases` (4) |

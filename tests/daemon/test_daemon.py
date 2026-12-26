@@ -41,7 +41,7 @@ with urllib.request.urlopen(req, timeout=120) as r:
 """
 
 
-FAST = "[daemon]\ntick_seconds = 1\n[purge]\ncheck_seconds = 2\n"
+FAST = "[daemon]\ntick_seconds = 1\n[purge]\ncheck_seconds = 2\nmin_age_seconds = 5\n"
 
 
 def free_port() -> int:

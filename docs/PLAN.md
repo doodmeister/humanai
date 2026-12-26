@@ -532,7 +532,7 @@ Status: in_progress
 Agent: claude-opus-5-6
 Depends: WP-33
 Flags: serial
-Owns: `src/humanai/graph/store.py` (`scrub`), `src/humanai/purge` (`METHOD`), their tests
+Owns: `src/humanai/graph/store.py` (`scrub`), `src/humanai/purge` (`METHOD`, `filler_bytes`), the purge line in `src/humanai/doctor`, the `[purge]` settings, their tests
 Spec: 4
 Scenarios: S15
 Deliver: decisions.md #79: a purge also clears what a reused block keeps behind a shorter value, and stores purged by the older method get one more purge.

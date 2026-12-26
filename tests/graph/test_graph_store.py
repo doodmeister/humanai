@@ -380,6 +380,29 @@ def test_writes_during_a_scrub_are_kept(store):
     assert [got[str(r.id)].content for r in recs[:4]] == [f"The heron stands, version {v}." for v in versions[:4]]
 
 
+def test_repeated_purges_leave_nothing_and_the_store_stays_small(root, store):
+    """WP-34: the filler is as large as the free space, however often text is deleted."""
+    import time
+
+    from humanai.purge import Purge
+    s, layout = load(root)
+    p = Purge(s, layout, store, None, lambda: None)
+    text_store, q, mark = p.text_store(), store.driver.execute_query, f"SECRET{uuid.uuid4().hex}"
+    for _ in range(4):
+        q("UNWIND range(1, 400) AS i CREATE (:Junk {t: $t + i})", t=f"{mark} " * 150)
+        q("MATCH (j:Junk) DELETE j")
+        time.sleep(2)
+        q("UNWIND range(1, 100) AS i CREATE (:Small {t: 'a short value that takes a whole block for itself ' + i})")
+        time.sleep(4)  # a checkpoint
+        size, complete = p.filler_bytes()
+        assert complete
+        store.scrub(size, 3)
+        time.sleep(4)
+        assert files_with(root / "data" / "neo4j", mark) == []
+    assert text_store.stat().st_size < 16 * 2**20  # 2 MB was deleted each time
+    q("MATCH (n:Small) DELETE n")
+
+
 def test_word_search_never_fails_or_misses_while_its_index_is_rebuilt(store):
     n = ns()
     recs = [memory(n, content=f"The walrus number {i} sleeps.") for i in range(300)]

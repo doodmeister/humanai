@@ -109,6 +109,7 @@ class OutboxEvent:
 FILLER_BATCH = 128
 TEXT_BLOCK = 120  # bytes of text in one block of Neo4j's text store
 FILLER_TEXT = 68 * TEXT_BLOCK  # whole blocks: what a last, half-filled one covers would stay readable (WP-34)
+FILLER_GROWTH = 8 * FILLER_TEXT  # a scrub fills more than once; writes by others go on in between
 REWRITE_BATCH = 500  # records written again per transaction
 FILLER_SHORT = 24
 FILLER_SHORTS = 8
@@ -782,16 +783,21 @@ class GraphStore:
                    text="." * FILLER_TEXT, short={f"s{i}": "." * FILLER_SHORT for i in range(FILLER_SHORTS)}).consume()
 
         def fill() -> None:
+            nonlocal size
             time.sleep(settle_seconds)
-            for left in range(max(1, filler_bytes // FILLER_TEXT), 0, -FILLER_BATCH):
+            size += FILLER_GROWTH if size else filler_bytes  # the last one filled all; writes went on since
+            for left in range(max(1, size // FILLER_TEXT), 0, -FILLER_BATCH):
                 self._tx(lambda tx, n=min(left, FILLER_BATCH): add_filler(tx, n), write=True)
             while self._tx(drop_filler, write=True):
                 pass
 
+        size = 0
+
         def rewrite(tx: ManagedTransaction, after: int) -> dict:
-            """The next records in node order, locked before they are read: a concurrent write is never undone."""
+            """The next records in node order, locked before they are read: a concurrent write is never undone.
+            Not the outbox counter: it holds no text, and every write waits for it."""
             return tx.run(
-                "MATCH (n) WHERE id(n) > $after WITH n ORDER BY id(n) LIMIT $limit SET n._lock = true "
+                "MATCH (n) WHERE id(n) > $after AND NOT n:OutboxCounter WITH n ORDER BY id(n) LIMIT $limit SET n._lock = true "
                 "WITH n REMOVE n._lock WITH n, properties(n) AS p SET n = {} SET n = p "
                 "RETURN max(id(n)) AS last, sum(reduce(t = 0, k IN keys(p) | t + CASE WHEN p[k] IS :: STRING "
                 "THEN size(p[k]) + $block ELSE 0 END)) AS bytes",

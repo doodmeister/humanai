@@ -765,3 +765,11 @@ Decided: see decisions.md #79.
 Open: Windows not run yet. `doctor` submits one test note per run and leaves its raw text until raw traces expire (30 days); SPEC 3.2 says it removes what it created. Not fixed here.
 Needs: none
 Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-26 claude-opus-5-6 WP-34 in_progress (filler sized by the free space)
+Did: repeated purges on the restored copy showed a second gap: with more free space than `filler_max_mb` (8) most deleted text survived. `Purge.filler_bytes` now counts the free blocks, a purge waits for `min_age_seconds`, checkpoints run every minute, and a partial purge is reported. See decisions.md #79.
+Evidence (Linux): graph -> 20 passed; daemon -> 18 passed with the real stack, 22 unit. On a fresh restored copy started the way the operator's PC will start: the first purge took 9.5 s, and after the next checkpoint no file in the data folder held the test text and no block of the text store held old bytes. doctor --live there (no provider signed in) -> 34 pass, 0 fail, 2 warn. The other folders passed before this change and were not rerun on Linux; it touches only the purge, its settings and the checkpoint interval.
+Decided: see decisions.md #79.
+Open: as in the entry above.
+Needs: none
+Next: the packet's exit command on Windows from a separate clone.

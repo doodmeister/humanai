@@ -741,3 +741,11 @@ Decided: none.
 Open: `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
 Needs: none
 Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.
+
+## 2026-12-26 claude-opus-5-6 WP-33 in_progress (Windows doctor --live: 1 fail, Claude CLI signed out)
+Did: docs only. One `doctor --live` on the operator's PC with the operator's OK, on an isolated root from a separate clone at 6077202; the running stack was left alone (same pids).
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 34 pass, 1 fail, 1 warn. The failure: `providers reachable by model id: ... model 'haiku' did not answer: ... authentication_failed`; `claude auth status` then said signed out. Codex answered. `graph schema: schema v5`, `memory store/retrieve/delete` and `deleted text cleared from disk` passed, and the purge asked for by the probe's own deletes finished at the next check (4.9 s, no error in daemon.log). `off` -> 0 owned processes, 0 ports.
+Decided: not verified: the rule is zero failures.
+Open: a full `doctor --live` pass on Windows, after the operator signs Claude in again and approves another paid run.
+Needs: none
+Next: `claude auth login` (operator), then `doctor --live` once more.

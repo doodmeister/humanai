@@ -257,6 +257,9 @@ def test_a_purge_runs_once_per_removal_and_a_failed_one_stays_due(tmp_path):
     assert st.calls == ["index", "ledger", "graph"] * 2 and done["started_at"] > st.removed
     assert p.status() == {"last": done["started_at"], "pending_since": None, "error": None}
     assert p.run() is None
+    f = layout.purge_file
+    f.write_text(f.read_text(encoding="utf-8").replace('"method": 2', '"method": 1'), encoding="utf-8")
+    assert p.run() is not None and p.run() is None  # WP-34: an older method cleared less, so once more
     st.removed = "2099-01-01T00:00:00+00:00"  # deleted since
     assert Purge(s, layout, st, st, lambda: st).run() is not None  # also after a restart
 

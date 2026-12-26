@@ -20,6 +20,8 @@ from humanai.settings import Layout, Settings
 log = logging.getLogger(__name__)
 TEXT_STORE = ("databases", "{database}", "neostore.propertystore.db.strings")  # Neo4j's file of long texts
 
+METHOD = 2  # raise it when a purge clears more than before: stores then get one more purge (2: WP-34)
+
 
 class Purge:
     def __init__(self, s: Settings, layout: Layout, store, ledger, index: Callable[[], object]):
@@ -27,9 +29,10 @@ class Purge:
         self.error: str | None = None
 
     def last(self) -> str | None:
-        """Start time of the last purge that finished."""
+        """Start time of the last purge that finished with the present method."""
         f = self.layout.purge_file
-        return json.loads(f.read_text(encoding="utf-8"))["started_at"] if f.exists() else None
+        st = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        return st["started_at"] if st.get("method", 1) == METHOD and st else None
 
     def pending_since(self) -> str | None:
         """When text was last removed, if no purge has started since; else None."""
@@ -64,7 +67,7 @@ class Purge:
             self.error = f"{type(e).__name__}: {e}"
             raise
         self.error = None
-        out = {"started_at": started, "seconds": round(time.monotonic() - t0, 2), "old_generations": len(old)}
+        out = {"method": METHOD, "started_at": started, "seconds": round(time.monotonic() - t0, 2), "old_generations": len(old)}
         f = self.layout.purge_file
         tmp = f.with_name(f.name + ".tmp")
         tmp.write_text(json.dumps(out, indent=1), encoding="utf-8")

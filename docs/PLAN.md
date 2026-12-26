@@ -526,3 +526,15 @@ Scenarios: S15
 Deliver: decisions.md #78: minutes after a delete, no file in the data folder holds the text of the deleted memory.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for graph, vector, capture, entity, retrieval, retention, extraction, ui, lifecycle (without `test_native_lifecycle.py` unless a paid run is approved), daemon and mcp; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: text in backups; superseded versions; the other open findings of the review.
+
+### WP-34 Ends of deleted text behind shorter values
+Status: in_progress
+Agent: claude-opus-5-6
+Depends: WP-33
+Flags: serial
+Owns: `src/humanai/graph/store.py` (`scrub`), `src/humanai/purge` (`METHOD`), their tests
+Spec: 4
+Scenarios: S15
+Deliver: decisions.md #79: a purge also clears what a reused block keeps behind a shorter value, and stores purged by the older method get one more purge.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for graph and daemon; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: text in backups; superseded versions; the note `doctor` submits and leaves for 30 days.

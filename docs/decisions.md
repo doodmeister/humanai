@@ -568,3 +568,14 @@ Found by the 2026-12-23 deep review; the operator asked for this fix. A delete h
 - **Rejected:** editing Neo4j's store files while it is stopped (its private format), and deleting the text in the foreground (a delete would take seconds).
 - **Limits.** Neo4j does not promise which free space it reuses first. Tests search every file and find nothing, but in a text store larger than `filler_max_mb` remnants could stay longer. Backups made earlier keep the text. Superseded versions of a corrected memory are history, not deleted text. An external Neo4j is not scrubbed. Recovery of overwritten disk blocks is out of scope.
 - Tests: `tests/daemon/test_daemon.py::test_deleted_text_leaves_every_file_in_the_data_folder` and the WP-33 sections in `tests/graph`, `tests/vector` and `tests/daemon/test_daemon_unit.py`. New live doctor check: `deleted text cleared from disk`.
+
+## 79. 2026-12-26 incident: ends of deleted text stayed behind shorter values (WP-34)
+
+Found on the operator's store after #78 went live: no record held `doctor`'s test text, but Neo4j's text store still did, 31 times. Neo4j keeps text in blocks of 120 bytes and writes only as many bytes as a value has. A freed block taken over by a shorter value (a timestamp, an id) keeps the end of the old text behind it, up to about 90 characters. #78 overwrote free blocks only, and its tests wrote nothing between the delete and the purge.
+
+- `scrub` now also writes every record again, unchanged, onto space it has just filled with dots, and fills the space that frees. Each record is locked before it is read, and removed and set in one transaction, so nobody sees it without its properties and no concurrent write is undone. At most half the filler's size is rewritten between two fillings.
+- The filler's own texts are now whole blocks. Its half-filled last block had the same fault.
+- `purge.json` carries the method's number. A store last purged by an older method gets one more purge at the next start.
+- Evidence: on a restored copy of the operator's backup, 34 matches went to 0, no block of the text store held old bytes any more (2,651 did), and all records were the same before and after.
+- Cost: 12 s on that copy; 33 s with 10,000 synthetic memories, in the background, where a word search waited at most 1.3 s. Rejected: rewriting only records changed since the delete, because nothing records which those are.
+- Test: `tests/graph/test_graph_store.py::test_deleted_text_behind_a_shorter_value_goes_too` (failed before).

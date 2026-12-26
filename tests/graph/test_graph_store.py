@@ -331,6 +331,29 @@ def test_deleted_text_leaves_every_database_file(root, store):
     assert store.driver.execute_query("MATCH (f:Filler) RETURN count(f) AS c").records[0]["c"] == 0
 
 
+def test_deleted_text_behind_a_shorter_value_goes_too(root, store):
+    """WP-34: a freed block taken over by a shorter value keeps the end of the old text behind it."""
+    import time
+    n, mark = ns(), f"ZEBRA{uuid.uuid4().hex}"
+    gone = memory(n, content=" ".join([mark] * 200))
+    store.create_memory(gone)
+    store.delete_memory(n, str(gone.id))
+    time.sleep(3)  # Neo4j hands freed space out again after a moment
+    kept = [memory(n, content=f"The kettle number {i} is a very blue one, so blue.") for i in range(60)]
+    for r in kept:
+        store.create_memory(r, idempotency_key=f"kettle-key-that-takes-a-block-{r.id}")
+    before = [r.model_dump_json() for r in store.get_memories(n, ["user"], [str(r.id) for r in kept]).values()]
+    data = root / "data" / "neo4j"
+    store.scrub(2 * 2**20, 3)
+    end = time.monotonic() + 40
+    while (left := files_with(data, mark)) and time.monotonic() < end:
+        time.sleep(1)
+    assert left == []
+    after = [r.model_dump_json() for r in store.get_memories(n, ["user"], [str(r.id) for r in kept]).values()]
+    assert after == before and len(after) == 60
+    assert len(store.fulltext([[n, "user"]], ["kettle"], ["active"], 100)) == 60
+
+
 def test_word_search_never_fails_or_misses_while_its_index_is_rebuilt(store):
     n = ns()
     recs = [memory(n, content=f"The walrus number {i} sleeps.") for i in range(300)]

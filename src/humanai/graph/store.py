@@ -107,7 +107,9 @@ class OutboxEvent:
 
 # WP-33 `scrub`: nodes per transaction, and per node one long text (its own store) plus short ones (another store)
 FILLER_BATCH = 128
-FILLER_TEXT = 8192
+TEXT_BLOCK = 120  # bytes of text in one block of Neo4j's text store
+FILLER_TEXT = 68 * TEXT_BLOCK  # whole blocks: what a last, half-filled one covers would stay readable (WP-34)
+REWRITE_BATCH = 500  # records written again per transaction
 FILLER_SHORT = 24
 FILLER_SHORTS = 8
 TEXT_INDEX_WAIT_SECONDS = 60
@@ -761,7 +763,11 @@ class GraphStore:
         The indexes over text are built again; entity names no record refers to any more go; then `filler_bytes` of
         dots are written and deleted, which takes over the freed space and fills the current log file, so the next
         checkpoint can drop it. Neo4j hands freed space out again only after a moment: `settle_seconds`. Leftovers of
-        an interrupted run go first. Changes no canonical record."""
+        an interrupted run go first.
+
+        A live value shorter than its block keeps the end of an older text behind it (WP-34), so every record is then
+        written again as it is, onto the dots, and the space it left is filled in turn: at most half of
+        `filler_bytes` between two fillings. Changes no canonical record."""
         def rebuild(tx: ManagedTransaction) -> None:  # one transaction: a crash never leaves the schema without them
             for name, create in TEXT_INDEXES.items():
                 tx.run(f"DROP INDEX {name} IF EXISTS").consume()
@@ -775,6 +781,22 @@ class GraphStore:
             tx.run("UNWIND range(1, $n) AS i CREATE (f:Filler {text: $text}) SET f += $short", n=nodes,
                    text="." * FILLER_TEXT, short={f"s{i}": "." * FILLER_SHORT for i in range(FILLER_SHORTS)}).consume()
 
+        def fill() -> None:
+            time.sleep(settle_seconds)
+            for left in range(max(1, filler_bytes // FILLER_TEXT), 0, -FILLER_BATCH):
+                self._tx(lambda tx, n=min(left, FILLER_BATCH): add_filler(tx, n), write=True)
+            while self._tx(drop_filler, write=True):
+                pass
+
+        def rewrite(tx: ManagedTransaction, after: int) -> dict:
+            """The next records in node order, locked before they are read: a concurrent write is never undone."""
+            return tx.run(
+                "MATCH (n) WHERE id(n) > $after WITH n ORDER BY id(n) LIMIT $limit SET n._lock = true "
+                "WITH n REMOVE n._lock WITH n, properties(n) AS p SET n = {} SET n = p "
+                "RETURN max(id(n)) AS last, sum(reduce(t = 0, k IN keys(p) | t + CASE WHEN p[k] IS :: STRING "
+                "THEN size(p[k]) + $block ELSE 0 END)) AS bytes",
+                after=after, limit=REWRITE_BATCH, block=TEXT_BLOCK).single()
+
         self._text_index_ready.clear()  # word searches wait for the new index instead of failing or missing records
         self._text_index_builds += 1
         try:
@@ -786,11 +808,17 @@ class GraphStore:
         self._tx(lambda tx: tx.run("MATCH (e:Entity) WHERE NOT (e)--() DELETE e").consume(), write=True)
         while self._tx(drop_filler, write=True):
             pass
-        time.sleep(settle_seconds)
-        for left in range(max(1, filler_bytes // FILLER_TEXT), 0, -FILLER_BATCH):
-            self._tx(lambda tx, n=min(left, FILLER_BATCH): add_filler(tx, n), write=True)
-        while self._tx(drop_filler, write=True):
-            pass
+        fill()
+        self._tx(lambda tx: tx.run(
+            "MATCH ()-[r]->() WHERE size(keys(r)) > 0 SET r._lock = true WITH r REMOVE r._lock "
+            "WITH r, properties(r) AS p SET r = {} SET r = p").consume(), write=True)
+        after, unfilled = -1, 0
+        while (got := self._tx(lambda tx: rewrite(tx, after), write=True))["last"] is not None:
+            after, unfilled = got["last"], unfilled + got["bytes"]
+            if unfilled > filler_bytes // 2:
+                fill()
+                unfilled = 0
+        fill()
 
     def tombstones(self) -> list[dict]:
         """The content-free deletion ledger as stored in the graph."""

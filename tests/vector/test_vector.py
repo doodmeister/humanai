@@ -328,3 +328,68 @@ def test_reindex_failure_keeps_serving_old_generation_and_store_down(env, root):
     assert idx(env).health().healthy  # vector side still serves
     with pytest.raises(GraphUnavailable):
         project_once(s, store, idx(env), emb)
+
+
+# ---------- WP-33: the text of a deleted record leaves the files, not only the results ----------
+
+def files_with(folder, text: str) -> list[str]:
+    return [str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file() and text.encode() in p.read_bytes()]
+
+
+@pytest.mark.parametrize("rows", [12, 2100])  # exact search, and an ANN index (ann_min_rows = 2000 here)
+def test_purge_removes_deleted_text_from_every_file(env, tmp_path, rows):
+    from humanai.vector import rows_for
+    s, _, _, emb = env
+    ix = VectorIndex(s, tmp_path / "gen-0001", emb.version, emb.dim)
+    recs = [memory("purge", f"note {i} " + ("ZEBRAMARK" if i == 5 else "KEEPMARK" if i == 6 else "")) for i in range(rows)]
+    vecs = np.random.default_rng(1).normal(size=(rows, emb.dim)).astype(np.float32)
+    ix.upsert_many([(str(r.id), 1, rows_for(r, vecs[i:i + 1], [r.content], emb.version)) for i, r in enumerate(recs)])
+    ix.maintain()
+    ix.delete(str(recs[5].id))
+    assert files_with(tmp_path, "ZEBRAMARK"), "a delete alone already removes the text: this test proves nothing"
+    ix.purge()
+    assert files_with(tmp_path, "ZEBRAMARK") == []
+    assert files_with(tmp_path, "KEEPMARK") and ix.table.count_rows() == rows - 1
+    again = VectorIndex(s, tmp_path / "gen-0001", emb.version, emb.dim)  # what a restart opens
+    assert again.health().healthy and again.indexed_versions([str(recs[6].id)]) == {str(recs[6].id): 1}
+    assert again.health().mode == ("ann" if rows > 2000 else "exact")
+
+
+def test_searches_keep_working_while_the_files_are_purged(env, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from humanai.vector import rows_for
+    s, _, _, emb = env
+    ix = VectorIndex(s, tmp_path / "gen-0001", emb.version, emb.dim)
+    recs = [memory("purge", f"note {i}") for i in range(300)]
+    vecs = np.random.default_rng(1).normal(size=(300, emb.dim)).astype(np.float32)
+    ix.upsert_many([(str(r.id), 1, rows_for(r, vecs[i:i + 1], [r.content], emb.version)) for i, r in enumerate(recs)])
+    stop = False
+
+    def search():
+        n = 0
+        while not stop:
+            assert ix.table.search(vecs[0].tolist(), vector_column_name="vector").limit(3).to_list()
+            n += 1
+        return n
+    with ThreadPoolExecutor(4) as ex:
+        readers = [ex.submit(search) for _ in range(4)]
+        try:
+            for r in recs[1:6]:
+                ix.delete(str(r.id))
+                ix.purge()
+        finally:
+            stop = True
+        assert all(f.result() > 0 for f in readers)
+
+
+def test_purge_drops_the_generations_that_are_not_served(env, tmp_path):
+    from humanai.settings import Layout
+    from humanai.vector import base_dir, drop_old_generations, switch_generation
+    layout = Layout(tmp_path)
+    for g in ("gen-0001", "gen-0002"):
+        (base_dir(layout) / g).mkdir(parents=True)
+        (base_dir(layout) / g / "x").write_text(g, encoding="utf-8")
+    switch_generation(layout, "gen-0002")
+    assert drop_old_generations(layout) == ["gen-0001"]
+    assert [p.name for p in base_dir(layout).glob("gen-*")] == ["gen-0002"]
+    assert drop_old_generations(layout) == []

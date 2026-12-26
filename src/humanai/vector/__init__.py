@@ -15,9 +15,12 @@ import logging
 import os
 import re
 import shutil
+import time
 import uuid
+import warnings
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 import pyarrow as pa
@@ -263,6 +266,18 @@ class VectorIndex:
             return f"optimized: {unindexed} unindexed rows folded in"
         return "ann index current"
 
+    def purge(self) -> None:
+        """Rewrite the files without deleted rows and drop every older version (WP-33). A LanceDB delete only marks
+        rows, and its routine clean-up keeps a file in which few rows are deleted. Call it under PROJECTION_LOCK
+        (it removes files no version refers to, which must not be a write in progress)."""
+        t = self._t()
+        t.optimize(compaction_options={"materialize_deletions": True, "materialize_deletions_threshold": 0.0})
+        time.sleep(self.s.vector.purge_drain_seconds)  # searches that began on the old files finish first
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="optimize\\(cleanup_older_than=0\\)")  # what the drain is for
+            t.optimize(cleanup_older_than=timedelta(0), delete_unverified=True,
+                       compaction_options={"materialize_deletions": True, "materialize_deletions_threshold": 0.0})
+
     def fragments(self) -> int:
         return int(self._t().stats()["fragment_stats"]["num_fragments"])
 
@@ -357,6 +372,16 @@ def validate(index: VectorIndex, expected: dict[str, tuple[int, str]], embedder,
         if not own or own[0].score < top[0].score - TIE:  # another memory with the same text may come first
             problems.append(f"self-retrieval failed for {rec.id}")
     return problems
+
+
+def drop_old_generations(layout: Layout) -> list[str]:
+    """Remove every generation but the one served: a reindex keeps the previous one, deleted text included (WP-33)."""
+    cur, gone = current_generation(layout), []
+    for p in sorted(base_dir(layout).glob("gen-*")):
+        if p.name != cur:
+            shutil.rmtree(p)
+            gone.append(p.name)
+    return gone
 
 
 def reindex(s: Settings, layout: Layout, store, embedder, say=print) -> str:

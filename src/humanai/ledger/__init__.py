@@ -74,12 +74,18 @@ class Ledger:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")  # a committed receipt survives power loss
+        self.db.execute("PRAGMA secure_delete=ON")  # WP-33: cleared previews are overwritten, not left in free pages
         self.db.executescript(SCHEMA)
         self._lock = threading.RLock()
 
     def close(self) -> None:
         with self._lock:
             self.db.close()
+
+    def drop_wal(self) -> None:
+        """WP-33: move the write-ahead log into the database and empty it; it repeats rows changed since."""
+        with self._lock:
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     @contextmanager
     def tx(self):

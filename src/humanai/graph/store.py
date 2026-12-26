@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
+import time
 import uuid
 from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass
@@ -17,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from neo4j import Driver, GraphDatabase, ManagedTransaction
-from neo4j.exceptions import ConstraintError, ServiceUnavailable, SessionExpired
+from neo4j.exceptions import ClientError, ConstraintError, ServiceUnavailable, SessionExpired
 
 from humanai.contracts import (Access, EntityAlias, Goal, Lifecycle, MemoryKind, MemoryRecord, Revision, Scope,
                                norm_name)
@@ -25,7 +27,7 @@ from humanai.lifecycle import neo4j as neo4j_proc
 from humanai.lifecycle import secrets
 from humanai.settings import Layout, Settings
 
-from .migrations import migrate
+from .migrations import TEXT_INDEXES, entity_key, migrate
 
 _UNAVAILABLE = (ServiceUnavailable, SessionExpired, OSError)
 
@@ -103,6 +105,14 @@ class OutboxEvent:
     created_at: str
 
 
+# WP-33 `scrub`: nodes per transaction, and per node one long text (its own store) plus short ones (another store)
+FILLER_BATCH = 128
+FILLER_TEXT = 8192
+FILLER_SHORT = 24
+FILLER_SHORTS = 8
+TEXT_INDEX_WAIT_SECONDS = 60
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -166,6 +176,8 @@ class GraphStore:
     def __init__(self, driver: Driver, database: str, stale_depth: int = 1):
         self.driver, self.database = driver, database
         self.stale_depth = stale_depth  # open() passes retention.stale_max_depth
+        self._text_index_ready, self._text_index_builds = threading.Event(), 0  # WP-33 `scrub`
+        self._text_index_ready.set()
 
     @classmethod
     def open(cls, s: Settings, layout: Layout) -> GraphStore:
@@ -733,6 +745,53 @@ class GraphStore:
             "MATCH (o:Outbox) WHERE o.acked = true AND o.acked_at < $t WITH o LIMIT $n DELETE o RETURN count(*) AS n",
             t=acked_before.isoformat(), n=limit).single()["n"], write=True)
 
+    # ---------- deleted text on disk (WP-33, decisions.md #78) ----------
+
+    def last_text_removal(self) -> str | None:
+        """When text was last removed (a memory deleted, a source event emptied): what a purge must be newer than."""
+        return self._tx(lambda tx: tx.run(
+            "OPTIONAL MATCH (t:Tombstone) WITH max(t.deleted_at) AS d OPTIONAL MATCH (e:Event) "
+            "WHERE e.purged_at IS NOT NULL WITH d, max(e.purged_at) AS p "
+            "RETURN CASE WHEN d IS NULL OR p > d THEN p ELSE d END AS at").single()["at"], write=False)
+
+    def scrub(self, filler_bytes: int, settle_seconds: float) -> None:
+        """Get the text of deleted records out of the database files. Neo4j only marks it as free space, and its
+        indexes and transaction log keep their own copies.
+
+        The indexes over text are built again; entity names no record refers to any more go; then `filler_bytes` of
+        dots are written and deleted, which takes over the freed space and fills the current log file, so the next
+        checkpoint can drop it. Neo4j hands freed space out again only after a moment: `settle_seconds`. Leftovers of
+        an interrupted run go first. Changes no canonical record."""
+        def rebuild(tx: ManagedTransaction) -> None:  # one transaction: a crash never leaves the schema without them
+            for name, create in TEXT_INDEXES.items():
+                tx.run(f"DROP INDEX {name} IF EXISTS").consume()
+                tx.run(create).consume()
+
+        def drop_filler(tx: ManagedTransaction) -> int:
+            return tx.run("MATCH (f:Filler) WITH f LIMIT $n DELETE f RETURN count(*) AS n",
+                          n=FILLER_BATCH).single()["n"]
+
+        def add_filler(tx: ManagedTransaction, nodes: int) -> None:
+            tx.run("UNWIND range(1, $n) AS i CREATE (f:Filler {text: $text}) SET f += $short", n=nodes,
+                   text="." * FILLER_TEXT, short={f"s{i}": "." * FILLER_SHORT for i in range(FILLER_SHORTS)}).consume()
+
+        self._text_index_ready.clear()  # word searches wait for the new index instead of failing or missing records
+        self._text_index_builds += 1
+        try:
+            self._tx(rebuild, write=True)
+            with self.driver.session(database=self.database) as s:
+                s.run("CALL db.awaitIndexes($t)", t=TEXT_INDEX_WAIT_SECONDS).consume()
+        finally:
+            self._text_index_ready.set()
+        self._tx(lambda tx: tx.run("MATCH (e:Entity) WHERE NOT (e)--() DELETE e").consume(), write=True)
+        while self._tx(drop_filler, write=True):
+            pass
+        time.sleep(settle_seconds)
+        for left in range(max(1, filler_bytes // FILLER_TEXT), 0, -FILLER_BATCH):
+            self._tx(lambda tx, n=min(left, FILLER_BATCH): add_filler(tx, n), write=True)
+        while self._tx(drop_filler, write=True):
+            pass
+
     def tombstones(self) -> list[dict]:
         """The content-free deletion ledger as stored in the graph."""
         rows = self._tx(lambda tx: tx.run("MATCH (t:Tombstone) RETURN properties(t) AS p ORDER BY t.id").data(),
@@ -792,11 +851,21 @@ class GraphStore:
         words = [t.lower() for t in terms if t.isalnum()]
         if not words:
             return []
-        rows = self._tx(lambda tx: tx.run(
-            "CALL db.index.fulltext.queryNodes('memory_content', $q) YIELD node, score "
-            "WHERE [node.namespace, node.scope] IN $pairs AND node.lifecycle IN $lc " + _in_window("node") +
-            "RETURN node.doc AS doc, score LIMIT $n",
-            q=" ".join(words), pairs=pairs, lc=lifecycles, n=limit, **_window(time_range)).data(), write=False)
+        while True:
+            self._text_index_ready.wait(TEXT_INDEX_WAIT_SECONDS)
+            build = self._text_index_builds
+            try:
+                rows = self._tx(lambda tx: tx.run(
+                    "CALL db.index.fulltext.queryNodes('memory_content', $q) YIELD node, score "
+                    "WHERE [node.namespace, node.scope] IN $pairs AND node.lifecycle IN $lc " + _in_window("node") +
+                    "RETURN node.doc AS doc, score LIMIT $n",
+                    q=" ".join(words), pairs=pairs, lc=lifecycles, n=limit, **_window(time_range)).data(), write=False)
+            except ClientError:
+                if build == self._text_index_builds:
+                    raise
+                continue  # the index was replaced under this search (WP-33 `scrub`): ask the new one
+            if build == self._text_index_builds:
+                break
         return [(MemoryRecord.model_validate_json(r["doc"]), float(r["score"])) for r in rows]
 
     def ids_in_window(self, pairs: list[list[str]], lifecycles: list[str], time_range: tuple,
@@ -860,8 +929,9 @@ class GraphStore:
                "MATCH (e:Event {id: t, namespace: m.namespace}) MERGE (m)-[:SUPPORTED_BY]->(e)",
                id=rid, ids=_ids(r.provenance.source_event_ids)).consume()
         tx.run("MATCH (m:Memory {id: $id}) UNWIND $names AS n "
-               "MERGE (e:Entity {key: m.namespace + '\u001f' + n}) ON CREATE SET e.namespace = m.namespace, e.name = n "
-               "MERGE (m)-[:ABOUT]->(e)", id=rid, names=r.entity_refs).consume()
+               "MERGE (e:Entity {key: n.key}) ON CREATE SET e.namespace = m.namespace, e.name = n.name "
+               "MERGE (m)-[:ABOUT]->(e)", id=rid,
+               names=[{"key": entity_key(r.namespace, n), "name": n} for n in r.entity_refs]).consume()
 
     # ---------- source events ----------
 

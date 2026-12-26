@@ -514,3 +514,15 @@ Scenarios: S2
 Deliver: decisions.md #77: a correction replaces or clears the structured value, the writer sees a conflict, and a conflict ends when its last contradiction is closed.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for contracts, capture, entity, graph, vector, retrieval, retention, learning, reflection, ui, daemon and mcp; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: the other open findings of the review; giving old notes a structured value; choosing a winner without the user.
+
+### WP-33 Deleted text leaves the data files
+Status: in_progress
+Agent: claude-opus-5-6
+Depends: WP-03, WP-04, WP-07, WP-12
+Flags: serial
+Owns: `src/humanai/purge`, `src/humanai/graph` (`scrub`, `last_text_removal`, `fulltext`, migration 5), `src/humanai/vector` (`purge`, `drop_old_generations`), the Neo4j log settings in `src/humanai/lifecycle/neo4j.py`, `src/humanai/ledger` (`drop_wal`, `secure_delete`), the purge pass in `src/humanai/daemon`, the purge check in `src/humanai/doctor`, their tests, `docs/MANUAL.md`
+Spec: 4
+Scenarios: S15
+Deliver: decisions.md #78: minutes after a delete, no file in the data folder holds the text of the deleted memory.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for graph, vector, capture, entity, retrieval, retention, extraction, ui, lifecycle (without `test_native_lifecycle.py` unless a paid run is approved), daemon and mcp; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: text in backups; superseded versions; the other open findings of the review.

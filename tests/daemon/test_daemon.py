@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -20,7 +21,7 @@ import pytest
 
 from humanai.daemon.client import ApiCallError, call, cli_token
 from humanai.embedding import model_dir
-from humanai.lifecycle import procs, registry, secrets
+from humanai.lifecycle import neo4j, procs, registry, secrets
 from humanai.lifecycle.state import read_state
 from humanai.settings import load
 
@@ -40,6 +41,9 @@ with urllib.request.urlopen(req, timeout=120) as r:
 """
 
 
+FAST = "[daemon]\ntick_seconds = 1\n[purge]\ncheck_seconds = 2\n"
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -55,11 +59,11 @@ def make_root(base: Path, name: str, neo4j_lines: list[str]) -> Path:
     r = base / name
     (r / "config").mkdir(parents=True)
     cache = Path(os.environ.get("LOCALAPPDATA", "")) / "HumanAILocal" / "cache"
-    lines = ["[neo4j]", *neo4j_lines]
+    lines = ["[neo4j]", *neo4j_lines, 'checkpoint_interval = "2s"']
     if any(cache.glob("neo4j-community-*")):
         lines.append(f"download_cache = '{cache.as_posix()}'")
     (r / "config" / "base.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    write_settings(r, "[daemon]\ntick_seconds = 1\n")
+    write_settings(r, FAST)
     s, layout = load(r)
     m = s.embedding.models[s.embedding.active]
     shutil.copytree(model_dir(load()[1], m), model_dir(layout, m))  # pinned model, SHA-256 re-verified on load
@@ -333,6 +337,40 @@ def test_chat_and_reindex_through_daemon(roots):
     assert rc == 0, out
     gen = json.loads(out)["generation"]
     assert gen != before and status_json(root)["vector_generation"] == gen
+    rc, pkt = tool(root, "context_get", {"query": "what is Orion's build server called?"}, cwd=cwd1)
+    assert rc == 0 and "Kestrel" in json.dumps(pkt["items"]), pkt
+
+
+def test_deleted_text_leaves_every_file_in_the_data_folder(roots):
+    """WP-33: the review's proof. Search every file for the text of a deleted note and find none."""
+    root, cwd1, _ = roots
+    s, layout = load(root)
+    mark = f"ZEBRA{uuid.uuid4().hex}"
+    want = [mark.lower().encode(), mark.lower().encode("utf-16-le"), mark.lower().encode("utf-16-be")]
+    data = [layout.data, neo4j.resolve_paths(s, layout).data]  # the second is elsewhere when the root is not ASCII
+
+    def files():
+        out = []
+        for f in {f for d in data for f in d.rglob("*") if f.is_file()}:
+            try:
+                b = f.read_bytes().lower()
+            except (FileNotFoundError, PermissionError):  # removed meanwhile; a lock file Windows does not share
+                continue
+            out += [f.name] if any(w in b for w in want) else []
+        return out
+    rc, w = tool(root, "experience_record", {"event": {
+        "content": f"The alarm code is {mark}", "occurred_at": "2026-11-30T09:30:00Z", "source_actor": "user",
+        "assertion": {"subject": f"alarm {mark}", "predicate": "code", "value": mark}}, "idempotency_key": "wp33"},
+        cwd=cwd1)
+    assert rc == 0 and files(), w
+    d = call(layout, "POST", "/v1/memory/delete", {"memory_id": w["memory_ids"][0]}, token=cli_token(s, layout))
+    assert d["indexing_status"] == "purged" and "backups keep it" in d["detail"], d
+    try:
+        wait_until(lambda: not files(), 60, "the deleted text to leave the files")
+    except AssertionError:
+        pytest.fail(f"still in {files()}; {status_json(root)['purge']}")
+    st = status_json(root)["purge"]
+    assert st["pending_since"] is None and st["error"] is None and st["last"], st
     rc, pkt = tool(root, "context_get", {"query": "what is Orion's build server called?"}, cwd=cwd1)
     assert rc == 0 and "Kestrel" in json.dumps(pkt["items"]), pkt
 

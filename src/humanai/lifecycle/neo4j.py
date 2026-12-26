@@ -210,6 +210,10 @@ def hardening(s: Settings, p: Paths) -> dict[str, str]:
         "server.memory.heap.initial_size": s.neo4j.heap_initial,
         "server.memory.heap.max_size": s.neo4j.heap_max,
         "server.memory.pagecache.size": s.neo4j.pagecache,
+        # WP-33: the transaction log repeats every text ever written, deleted ones included
+        "db.tx_log.rotation.size": s.neo4j.tx_log_rotation_size,
+        "db.tx_log.rotation.retention_policy": s.neo4j.tx_log_retention,
+        "db.checkpoint.interval.time": s.neo4j.checkpoint_interval,
     }
 
 

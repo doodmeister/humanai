@@ -39,7 +39,7 @@ def cli(root: Path, *args: str, timeout: float = 600) -> tuple[int, str]:
 def root(tmp_path_factory) -> Path:
     r = tmp_path_factory.getbasetemp() / "graph root"
     (r / "config").mkdir(parents=True)
-    lines = ["[neo4j]", f"bolt_port = {free_port()}"]
+    lines = ["[neo4j]", f"bolt_port = {free_port()}", 'checkpoint_interval = "2s"']  # WP-33: seen within the test
     cache = Path(os.environ.get("LOCALAPPDATA", "")) / "HumanAILocal" / "cache"
     if any(cache.glob("neo4j-community-*")):
         lines.append(f"download_cache = '{cache.as_posix()}'")
@@ -282,6 +282,85 @@ def test_batch_and_iteration_reads(store):
     seen = [r.id for r in store.iter_memories(page=2)]
     assert len(seen) == len(set(seen)) == store.memory_count() and {r.id for r in recs} <= set(seen)
     assert store.outbox_pending_count() == len(store.pending_outbox(1_000_000))
+
+
+# ---------- WP-33: the text of a deleted memory leaves the database files ----------
+
+def files_with(folder: Path, text: str) -> list[str]:
+    """Files holding `text` in any letter case (the full-text index stores lower case) or Java's UTF-16."""
+    want = [text.lower().encode(), text.lower().encode("utf-16-le"), text.lower().encode("utf-16-be")]
+    return [str(p.relative_to(folder)) for p in folder.rglob("*")
+            if p.is_file() and any(w in p.read_bytes().lower() for w in want)]
+
+
+def test_deleted_text_leaves_every_database_file(root, store):
+    import time
+    n, mark = ns(), f"ZEBRA{uuid.uuid4().hex}"
+    ev = str(uuid.uuid4())
+    store.record_event(n, "user", ev, NOW, "user", "chat", f"The user said the alarm code is {mark}")
+    kept = memory(n, content="The kettle is blue.", entity_refs=["kettle"])
+    gone = memory(n, content=f"The alarm code is {mark}.", entity_refs=["kettle", f"alarm {mark}"],
+                  provenance={"source_actor": "user", "source_type": "chat", "source_event_ids": [ev]})
+    store.create_memory(kept)
+    store.create_memory(gone)
+    before = store.last_text_removal()
+    store.delete_memory(n, str(gone.id))
+    assert store.last_text_removal() > (before or ""), "a delete must ask for a purge"
+    data = root / "data" / "neo4j"
+    time.sleep(4)  # a checkpoint: what is left now is left for good
+    assert files_with(data, mark), "a delete alone already removes the text: this test proves nothing"
+    store.scrub(2 * 2**20, 3)
+    end = time.monotonic() + 40
+    while (left := files_with(data, mark)) and time.monotonic() < end:
+        time.sleep(1)
+    assert left == []
+    assert [r.id for r, _ in store.fulltext([[n, "user"]], ["kettle"], ["active"], 5)] == [kept.id]
+    rows = store.driver.execute_query("MATCH (e:Entity {namespace: $n}) RETURN e.name AS name", n=n).records
+    assert [r["name"] for r in rows] == ["kettle"]
+    assert store.driver.execute_query("MATCH (f:Filler) RETURN count(f) AS c").records[0]["c"] == 0
+
+
+def test_word_search_never_fails_or_misses_while_its_index_is_rebuilt(store):
+    n = ns()
+    recs = [memory(n, content=f"The walrus number {i} sleeps.") for i in range(300)]
+    for r in recs:
+        store.create_memory(r)
+    stop = False
+
+    def search():
+        counts = set()
+        while not stop:
+            counts.add(len(store.fulltext([[n, "user"]], ["walrus"], ["active"], 1000)))
+        return counts
+    with ThreadPoolExecutor(4) as ex:
+        readers = [ex.submit(search) for _ in range(4)]
+        try:
+            for _ in range(4):
+                store.scrub(2**20, 0)
+        finally:
+            stop = True
+        assert [f.result() for f in readers] == [{300}] * 4
+
+
+def test_entity_keys_written_with_the_name_are_hashed_once(root, store):
+    from humanai.graph.migrations import _hash_entity_keys, entity_key
+    n = ns()
+    store.create_memory(memory(n, entity_refs=["kettle"]))
+    q = "MATCH (e:Entity {namespace: $n}) RETURN e.key AS key, e.name AS name"
+    store.driver.execute_query("MATCH (e:Entity {namespace: $n}) SET e.key = $k", n=n, k=f"{n}\x1fkettle")  # as before
+    with store.driver.session(database=store.database) as s:
+        _hash_entity_keys(s)
+        _hash_entity_keys(s)
+    store.create_memory(memory(n, entity_refs=["kettle"]))  # finds the same entity again
+    assert [dict(r) for r in store.driver.execute_query(q, n=n).records] == [{"key": entity_key(n, "kettle"), "name": "kettle"}]
+
+
+def test_expired_raw_text_asks_for_a_purge_too(store):
+    n, ev = ns(), str(uuid.uuid4())
+    store.record_event(n, "user", ev, NOW, "user", "chat", "raw words")
+    before = store.last_text_removal()
+    store.expire_event(n, ev, "raw trace age")
+    assert store.last_text_removal() > (before or "")
 
 
 def test_writes_fail_loudly_with_neo4j_stopped(root, store):

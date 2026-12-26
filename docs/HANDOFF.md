@@ -749,3 +749,11 @@ Decided: not verified: the rule is zero failures.
 Open: a full `doctor --live` pass on Windows, after the operator signs Claude in again and approves another paid run.
 Needs: none
 Next: `claude auth login` (operator), then `doctor --live` once more.
+
+## 2026-12-26 claude-opus-5-6 WP-33 verified (Windows doctor --live)
+Did: docs only. The operator signed Claude in again and approved one more run, on an isolated root from a separate clone at 98577f0; the running stack was left alone (same pids).
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 35 pass, 0 fail, 1 warn (no gate run recorded). `off` -> 0 owned processes, 0 ports. The Windows test folders passed in the entries above.
+Decided: none.
+Open: tests/e2e, `tests/lifecycle/test_native_lifecycle.py` and `eval --fail-on-gate` not run. Backups made before a delete keep the text.
+Needs: none
+Next: the operator merges PR 14, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`). The first start runs migration 5 and clears what earlier deletes left; do not start older code on that data afterwards.

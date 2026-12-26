@@ -516,7 +516,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: the other open findings of the review; giving old notes a structured value; choosing a winner without the user.
 
 ### WP-33 Deleted text leaves the data files
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-03, WP-04, WP-07, WP-12
 Flags: serial

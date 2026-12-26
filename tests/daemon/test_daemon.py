@@ -354,7 +354,10 @@ def test_deleted_text_leaves_every_file_in_the_data_folder(roots):
         for f in {f for d in data for f in d.rglob("*") if f.is_file()}:
             try:
                 b = f.read_bytes().lower()
-            except (FileNotFoundError, PermissionError):  # removed meanwhile; a lock file Windows does not share
+            except FileNotFoundError:  # removed meanwhile
+                continue
+            except PermissionError:  # Windows refuses to read a held lock (SQLite's -shm holds locks, never rows)
+                assert f.name in ("store_lock", "database_lock", "write.lock") or f.name.endswith("-shm"), f
                 continue
             out += [f.name] if any(w in b for w in want) else []
         return out

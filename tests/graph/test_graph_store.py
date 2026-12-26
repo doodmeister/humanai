@@ -289,8 +289,19 @@ def test_batch_and_iteration_reads(store):
 def files_with(folder: Path, text: str) -> list[str]:
     """Files holding `text` in any letter case (the full-text index stores lower case) or Java's UTF-16."""
     want = [text.lower().encode(), text.lower().encode("utf-16-le"), text.lower().encode("utf-16-be")]
-    return [str(p.relative_to(folder)) for p in folder.rglob("*")
-            if p.is_file() and any(w in p.read_bytes().lower() for w in want)]
+    out = []
+    for p in folder.rglob("*"):
+        if not p.is_file():
+            continue
+        try:
+            b = p.read_bytes().lower()
+        except FileNotFoundError:  # removed meanwhile
+            continue
+        except PermissionError:  # Windows refuses to read a held lock file; any other unreadable file is a failure
+            assert p.name in ("store_lock", "database_lock", "write.lock"), f"cannot check {p}"
+            continue
+        out += [str(p.relative_to(folder))] if any(w in b for w in want) else []
+    return out
 
 
 def test_deleted_text_leaves_every_database_file(root, store):

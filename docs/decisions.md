@@ -542,3 +542,16 @@ Found by the 2026-12-23 deep review; the operator asked for this fix. Every `mem
 - A read refused past the budget still raises. It is never treated as a missing file, because an empty registry would make `off` lose track of running processes.
 - Tests in `tests/lifecycle/test_lifecycle_unit.py`: `test_a_refused_read_is_retried_then_raised` (refusal simulated, every OS, failed before the fix) and `test_a_read_waits_out_a_file_held_without_sharing` (a real refusal, Windows only).
 - No new doctor check: provoking this live would mean locking the running stack's own registry.
+
+## 77. 2026-12-25 incident: a corrected fact kept its old stored value (WP-32)
+
+Found by the 2026-12-23 deep review; the operator asked for this fix. `memory_correct` replaced the sentence but not the structured value under it: a note said port 9000 while its assertion said 8000, so stating the true value again was marked as a conflict. The writer was not told of a conflict, and deleting one side left the other `disputed`.
+
+- **The value.** `memory_correct` takes `value`, what holds now (`MemoryCorrectIn` v3). Without it the old value is cleared and returned as `cleared_value`: a missing key only loses conflict checks, a wrong one creates false conflicts. A new value is never negated. Rejected: guessing the value from the sentence.
+- **Required during a conflict.** While another open memory disputes the one being corrected, a correction without `value` is refused (`invalid_argument`), because nobody could tell whether the conflict is over. Closing a commitment is exempt.
+- **The writer is told.** `experience_record` and `memory_correct` return `disputed_with` and `question` (both outputs v2). `memory_correct` returns `supersedes: null` when a stronger source held and the correction was only kept beside it; it used to claim it had superseded.
+- **A dispute ends when its last open contradiction is superseded or deleted**, in the same transaction. If the correction states a third value, both stay disputed. A weaker claim stays disputed against the corrected record and does not dispute it. No "latest wins": a correction supersedes only the memory it names.
+- **Internal rewording** (procedures, supported hypotheses) passes `keep_value`; a pattern passes its new outcome.
+- `test_a_record_changed_since_is_listed_not_touched` now expects the corrected record to be in conflict with the other merged name (Boston or Austin), and an unmerge to end that. Before, it was wrongly active beside a disputed one.
+- Memories already corrected keep what they have. The operator's data has no corrected memory with a stored value (counted 2026-12-25), so no migration is needed.
+- **Also fixed (WP-04's code): `reindex` with twins.** Settling a conflict can leave two memories with the same text, and `vector.validate` then discarded every new index ("self-retrieval failed") because the twin came first. It now requires the record to score as high as the best hit. A wrong or missing vector still fails. Test: `tests/vector/test_vector.py::test_validation_accepts_twins_but_not_a_wrong_vector` (failed before).

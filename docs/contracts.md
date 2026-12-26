@@ -30,8 +30,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `context_get` | `ContextGetIn` (1) | `ContextGetOut` (2) |
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
-| `experience_record` | `ExperienceRecordIn` (4) | `ExperienceRecordOut` (1) |
-| `memory_correct` | `MemoryCorrectIn` (2) | `MemoryCorrectOut` (1) |
+| `experience_record` | `ExperienceRecordIn` (4) | `ExperienceRecordOut` (2) |
+| `memory_correct` | `MemoryCorrectIn` (3) | `MemoryCorrectOut` (2) |
 | `goal_upsert` | `GoalUpsertIn` (1) | `GoalUpsertOut` (1) |
 | `goal_status` | `GoalStatusIn` (1) | `GoalStatusOut` (1) |
 | `outcome_record` | `OutcomeRecordIn` (1) | `OutcomeRecordOut` (1) |
@@ -5478,10 +5478,19 @@ Output `ExperienceRecordOut`:
   "additionalProperties": false,
   "properties": {
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
+    },
+    "disputed_with": {
+      "default": [],
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Disputed With",
+      "type": "array"
     },
     "event_id": {
       "format": "uuid",
@@ -5502,6 +5511,18 @@ Output `ExperienceRecordOut`:
       },
       "title": "Memory Ids",
       "type": "array"
+    },
+    "question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Question"
     },
     "replayed": {
       "title": "Replayed",
@@ -5550,8 +5571,8 @@ Input `MemoryCorrectIn`:
       "default": null
     },
     "contract_version": {
-      "const": 2,
-      "default": 2,
+      "const": 3,
+      "default": 3,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -5594,6 +5615,20 @@ Input `MemoryCorrectIn`:
       "format": "uuid",
       "title": "Memory Id",
       "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Only for a memory with an assertion: the value that holds now. Left out, the old value is cleared.",
+      "title": "Value"
     }
   },
   "required": [
@@ -5624,11 +5659,32 @@ Output `MemoryCorrectOut`:
   },
   "additionalProperties": false,
   "properties": {
+    "cleared_value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cleared Value"
+    },
     "contract_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Contract Version",
       "type": "integer"
+    },
+    "disputed_with": {
+      "default": [],
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Disputed With",
+      "type": "array"
     },
     "indexing_status": {
       "$ref": "#/$defs/IndexingStatus"
@@ -5638,15 +5694,34 @@ Output `MemoryCorrectOut`:
       "title": "Memory Id",
       "type": "string"
     },
+    "question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Question"
+    },
     "record_version": {
       "minimum": 1,
       "title": "Record Version",
       "type": "integer"
     },
     "supersedes": {
-      "format": "uuid",
-      "title": "Supersedes",
-      "type": "string"
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes"
     }
   },
   "required": [

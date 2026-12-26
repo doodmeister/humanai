@@ -297,6 +297,24 @@ def test_reindex_validates_then_switches(env, root):
     shutil.rmtree(layout.vector / "gen-broken")
 
 
+def test_validation_accepts_twins_but_not_a_wrong_vector(env):
+    """Incident (decisions.md #77): two memories with the same text made every reindex fail."""
+    s, layout, _, emb = env
+    n = ns()
+    twins = [memory(n, "The gateway port is 9000") for _ in range(2)]
+    odd = memory(n, "Backups run at midnight")
+    wrong = odd.model_copy(update={"content": "Cats sleep all day"})  # the row under this id holds other text
+    i = VectorIndex(s, layout.vector / "gen-twins", emb.version, emb.dim)
+    try:
+        i.upsert_many([(str(r.id), 1, build_rows(s, r, emb)) for r in (*twins, wrong)])
+        expected = {str(r.id): (1, n) for r in (*twins, odd)}
+        assert validate(i, expected, emb, twins) == []
+        i.upsert_many([(str(x.id), 1, build_rows(s, x, emb)) for x in [memory(n, odd.content)]])
+        assert f"self-retrieval failed for {odd.id}" in validate(i, expected, emb, [*twins, odd])
+    finally:
+        shutil.rmtree(layout.vector / "gen-twins", ignore_errors=True)
+
+
 def test_reindex_failure_keeps_serving_old_generation_and_store_down(env, root):
     """Last: stops the isolated Neo4j. A failed build leaves CURRENT and the old generation untouched."""
     s, layout, store, emb = env

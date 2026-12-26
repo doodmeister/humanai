@@ -36,9 +36,11 @@ DESCRIPTIONS = {
                          "event and memory ids and indexing status. Set kind_hint to semantic for a fact, "
                          "preference or decision that stays true; an episode says what happened. Rate a passing "
                          "note's importance below 0.5 so it can be archived later. A key "
-                         "already used for other text is refused.",
+                         "already used for other text is refused. If disputed_with is not empty, a stored memory "
+                         "says otherwise: ask the user the returned question, then correct the wrong one.",
     "memory_correct": "Correct a memory: writes a superseding version (history kept). Needs the current "
-                      "record version; a stale one returns version_conflict with the current version. When a "
+                      "record version; a stale one returns version_conflict with the current version. If the "
+                      "memory has an assertion, send its new value in value. When a "
                       "commitment (open item, reminder) is done or dropped, set close to completed or cancelled; "
                       "due_at moves it.",
     "goal_upsert": "Create or update a goal (optimistic concurrency via expected_version).",

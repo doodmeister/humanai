@@ -701,3 +701,27 @@ Decided: none.
 Open: `doctor --live` and `tests/lifecycle/test_native_lifecycle.py` not run on Windows for this packet (small paid model calls); tests/e2e and `eval --fail-on-gate` not run.
 Needs: none
 Next: the operator merges PR 12, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-25 claude-opus-5-6 WP-32 in_progress (a correction replaces the stored value and settles its conflict; Windows exit pending)
+Did: operator-requested fix for finding 2 of the 2026-12-23 review (decisions.md #77). `memory_correct` takes `value`, or clears the old one and says so; `experience_record` and `memory_correct` return `disputed_with` and `question`; a dispute ends in the transaction that closes its last open contradiction. The UI correction form has a value field. doctor's memory check covers a reported and settled conflict. Contracts: `ExperienceRecordOut` v2, `MemoryCorrectIn` v3, `MemoryCorrectOut` v2 (affects WP-08, WP-18; `docs/contracts.md` regenerated).
+Evidence (bash, Ubuntu 24.04 cloud container, real Neo4j 2026.10.2 and MiniLM; one run per folder, `pytest tests/<dir> -q -m "not live"`): the five new capture tests failed before the fix. contracts -> 39 passed; capture -> 21 passed; entity -> 16 passed; graph -> 13 passed; vector -> 12 passed, 1 skipped; retrieval -> 19 passed; retention -> 23 passed; learning -> 14 passed; reflection -> 9 passed; extraction -> 64 passed; cognition -> 32 passed; goals -> 12 passed; ui -> 13 passed; daemon -> 34 passed; mcp -> 16 passed, 5 skipped, 1 failed (`test_register.py[claude_code]`, the known container-only failure). doctor --live on an isolated root -> 33 pass, 0 fail, 2 warn; `off` -> owned processes remaining: 0. `scripts/check_plan.py` -> OK.
+Decided: see decisions.md #77, including the `reindex` fix in WP-04's `vector.validate` (files: `src/humanai/vector/__init__.py`, `tests/vector/test_vector.py`).
+Open: Windows not run (the packet's Exit). tests/e2e and `eval --fail-on-gate` not run. Conflict checks only see memories with an assertion, and most real notes have none. A record left `disputed` by a deletion before this fix is not repaired.
+Needs: none
+Next: run the WP-32 Exit commands in PowerShell, then the operator merges and restarts the stack.
+
+## 2026-12-25 claude-opus-5-6 WP-32 in_progress (Windows tests pass; Windows doctor --live pending)
+Did: docs only. The packet's Windows tests ran on the operator's PC from a separate clone at dba2018; the operator's running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; capture -> 21 passed; entity -> 16 passed; graph -> 13 passed; vector -> 13 passed; retrieval -> 19 passed; retention -> 23 passed; learning -> 14 passed; reflection -> 9 passed; ui -> 13 passed; daemon -> 34 passed; mcp -> 22 passed. `uv run python scripts/check_plan.py` -> check_plan: OK.
+Decided: none.
+Open: `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.
+
+## 2026-12-26 claude-opus-5-6 WP-32 verified (Windows doctor --live)
+Did: docs only. Ran `doctor --live` once on the operator's PC with the operator's OK, on an isolated root from a separate clone at dba2018; the running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 34 pass, 0 fail, 1 warn (no gate run recorded); `memory store/retrieve/delete: ... conflict reported, then settled by a correction -> delete purged`. `off` -> owned processes remaining: 0, owned ports listening: 0. The Windows test folders passed in the entry above.
+Decided: none.
+Open: tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator merges PR 13, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).

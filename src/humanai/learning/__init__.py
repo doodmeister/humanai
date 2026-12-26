@@ -581,7 +581,8 @@ class Learning:
         else:
             ack = self.capture.correct(ns, [Scope(scope)], str(old.id), content, old.record_version, idem,
                                        kind=RevisionKind.change_over_time, source_actor=SourceActor.assistant,
-                                       evidence=f"{why}; {evidence or ''}".strip("; "), tags=tags, sources=eps)
+                                       evidence=f"{why}; {evidence or ''}".strip("; "), tags=tags, sources=eps,
+                                       keep_value=True)
         if ack.committed:
             self._x("UPDATE procedures SET state=?, memory_id=?, updated=? WHERE key=?", state, ack.memory_id,
                     time.time(), key)
@@ -654,7 +655,7 @@ class Learning:
             if old is not None and old.lifecycle in (Lifecycle.active, Lifecycle.disputed):
                 ack = self.capture.correct(ns, [Scope(scope)], str(old.id), content, old.record_version, idem,
                                            kind=RevisionKind.change_over_time, source_actor=SourceActor.assistant,
-                                           tags=tags)
+                                           tags=tags, value=pt["outcome"] if old.assertion else None)
             else:
                 ack = self.capture.remember(ns, Statement(
                     content=content, scope=Scope(scope), occurred_at=_now(), kind=MemoryKind.semantic,

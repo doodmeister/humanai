@@ -356,10 +356,13 @@ class GraphStore:
             corrected = [str(r.id) for r, _ in updates
                          if r.lifecycle == Lifecycle.superseded and r.revision.kind == "correction"]
             stale = self._mark_stale(tx, namespace, corrected, "corrected", {o[1] for o in out}) if corrected else []
+            closed = [str(r.id) for r, _ in updates if r.lifecycle == Lifecycle.superseded]
+            written = {o[1] for o in out + stale}
+            settled = self._settle(tx, self._disputed_with(tx, namespace, closed), written) if closed else []
             for mid, alias_ids, prior in via:
                 self._link_via(tx, str(mid), alias_ids, prior if prior is not None else priors[str(mid)])
             head = [("entity_alias", str(alias.id), alias.version, None)] if alias is not None else []
-            return head + [o[:4] for o in out] + stale
+            return head + [o[:4] for o in out] + stale + settled
         return self._write(namespace, idempotency_key, op)
 
     @staticmethod
@@ -522,6 +525,7 @@ class GraphStore:
         def op(tx):
             cur = self._lock_version(tx, "Memory", "record_version", rid, namespace)
             stale = self._mark_stale(tx, namespace, [rid], "deleted", {rid})  # before the reverse links go
+            others = self._disputed_with(tx, namespace, [rid])  # likewise
             # purge retained source text that no surviving memory still cites (SPEC 4 deletion)
             tx.run("MATCH (m:Memory {id: $id})-[:SUPPORTED_BY]->(e:Event) "
                    "WHERE NOT EXISTS { MATCH (o:Memory)-[:SUPPORTED_BY]->(e) WHERE o.id <> $id } "
@@ -530,8 +534,35 @@ class GraphStore:
             tx.run("CREATE (:Tombstone {id: $id, namespace: $ns, record_type: 'memory', kind: $kind,"
                    " last_version: $v, deleted_at: $t})", id=rid, ns=namespace, kind=cur["kind"], v=cur["v"],
                    t=_now()).consume()
-            return [("memory", rid, cur["v"] + 1, "delete")] + stale
+            return ([("memory", rid, cur["v"] + 1, "delete")] + stale
+                    + self._settle(tx, others, {rid} | {s[1] for s in stale}))
         return self._write(namespace, idempotency_key, op)
+
+    @staticmethod
+    def _disputed_with(tx: ManagedTransaction, namespace: str, ids: list[str]) -> list[str]:
+        """Disputed records in a contradiction with any of `ids`, in either direction."""
+        return [r["id"] for r in tx.run(
+            "UNWIND $ids AS i MATCH (:Memory {id: i, namespace: $ns})-[:CONTRADICTS]-(o:Memory {lifecycle: 'disputed'}) "
+            "RETURN DISTINCT o.id AS id ORDER BY id", ids=ids, ns=namespace).data()]
+
+    @staticmethod
+    def _settle(tx: ManagedTransaction, ids: list[str], skip: set[str]) -> list[tuple]:
+        """WP-32: a disputed record becomes active again in the SAME transaction that closed (superseded or deleted)
+        its last open contradiction. `revision.contradicts` stays: it is the history of the dispute."""
+        items = []
+        for r in tx.run("UNWIND $ids AS i MATCH (m:Memory {id: i, lifecycle: 'disputed'}) WHERE NOT m.id IN $skip "
+                        "AND NOT EXISTS { MATCH (m)-[:CONTRADICTS]-(o:Memory) "
+                        "  WHERE o.lifecycle IN ['active', 'disputed', 'candidate'] } "
+                        "SET m._lock = true RETURN m.id AS id, m.doc AS doc, m.record_version AS v",
+                        ids=ids, skip=list(skip)).data():
+            new = _valid(MemoryRecord.model_validate_json(r["doc"]).model_copy(
+                update={"lifecycle": Lifecycle.active, "record_version": r["v"] + 1}))
+            tx.run("MATCH (m:Memory {id: $id}) SET m += $p", id=r["id"], p=_memory_props(new)).consume()
+            # a dispute a merge caused stays one an unmerge can undo: this is our change, not a later edit
+            tx.run("MATCH (:Memory {id: $id})-[v:VIA_ALIAS]->() WHERE v.record_version = $was SET v.record_version = $now",
+                   id=r["id"], was=r["v"], now=new.record_version).consume()
+            items.append(("memory", r["id"], new.record_version, "upsert"))
+        return items
 
     def _mark_stale(self, tx: ManagedTransaction, namespace: str, sources: list[str], why: str,
                     skip: set[str]) -> list[tuple]:

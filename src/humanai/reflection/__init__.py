@@ -360,7 +360,7 @@ class ReflectionService:
         tags = [t for t in hyp.tags if not t.startswith("validation:")] + ["validation:supported"]
         ack = self.capture.correct(ns, scopes, hyp_id, f"{hyp.content} Supported by {evidence_id}.", hyp.record_version,
                                    f"{ns}:support:{hyp_id}:{evidence_id}", source_actor=SourceActor.assistant,
-                                   tags=tags, evidence=evidence_id,
+                                   tags=tags, evidence=evidence_id, keep_value=True,
                                    sources=[str(x) for x in hyp.provenance.source_memory_ids] + [evidence_id])
         return {"supported": ack.committed, "why": why if ack.committed else f"not committed: {ack.detail}",
                 "memory_id": ack.memory_id}

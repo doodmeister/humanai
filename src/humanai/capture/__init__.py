@@ -77,6 +77,7 @@ class Ack:
     superseded: list[str] = field(default_factory=list)
     disputed_with: list[str] = field(default_factory=list)
     question: str | None = None
+    cleared_value: str | None = None  # a correction dropped this structured value, and no new one was given
     extraction_pending: bool = False
     detail: str = ""
     event_replayed: bool = False  # the idempotency key was seen before (the original event was returned)
@@ -294,17 +295,33 @@ class CaptureService:
             "provenance": new.provenance.model_copy(update={"source_memory_ids": list(dict.fromkeys(
                 [*new.provenance.source_memory_ids, *[o.id for o in olds]]))}),  # own sources kept (WP-15)
             "valid_from": new.valid_from or (until if kind == RevisionKind.change_over_time else None)})
-        updates = []
+        updates, disputes = [], []
+        if expected and new.assertion and new.attribution.mode == AttributionMode.direct:
+            # WP-32, a named record is corrected: the others open under its key still hold unless they agree
+            for r in self._rivals(ns, new.scope, new.assertion, exclude=new.id)[2]:
+                if str(r.id) not in expected and r.lifecycle != Lifecycle.candidate \
+                        and not _same_value(r.assertion, new.assertion):
+                    disputes.append(r)
+            equal = [r for r in disputes if AUTHORITY[r.epistemic_status] >= AUTHORITY[new.epistemic_status]]
+            if equal:  # a weaker claim stays disputed and never disputes the correction
+                new = new.model_copy(update={"lifecycle": Lifecycle.disputed, "revision": new.revision.model_copy(
+                    update={"contradicts": [r.id for r in equal]})})
         for o in olds:
             upd = {"lifecycle": Lifecycle.superseded,
                    "revision": o.revision.model_copy(update={"superseded_by": new.id, "kind": kind})}
             if kind == RevisionKind.change_over_time:
                 upd["valid_to"] = max(until, o.valid_from) if o.valid_from else until
             updates.append((o.model_copy(update=upd), (expected or {}).get(str(o.id), o.record_version)))
+        for r in disputes:
+            if AUTHORITY[r.epistemic_status] <= AUTHORITY[new.epistemic_status]:
+                updates.append((r.model_copy(update={"lifecycle": Lifecycle.disputed, "revision": r.revision.model_copy(
+                    update={"contradicts": list(dict.fromkeys(r.revision.contradicts + [new.id]))})}), r.record_version))
         w = self.store.commit_memories(ns, [new], updates, idempotency_key=key, source_sha256=sha,
-                                       via=self._via(ns, new, [u for u, _ in updates], olds))
+                                       via=self._via(ns, new, [u for u, _ in updates], olds + disputes))
+        against = [r for r in disputes if r.id in new.revision.contradicts]
         return Ack(True, "replayed" if w.replayed else kind.value, w.record_id, w.version,
-                   superseded=[str(o.id) for o in olds])
+                   superseded=[str(o.id) for o in olds], disputed_with=[str(r.id) for r in against],
+                   question=self._question(new.assertion, against) if against else None)
 
     # ---------- explicit correction of a known record ----------
 
@@ -313,14 +330,18 @@ class CaptureService:
                 source_actor: SourceActor = SourceActor.user, evidence: str | None = None,
                 occurred_at: datetime | None = None, tags: list[str] | None = None,
                 sources: list[str] | None = None, close: CommitmentClose | None = None,
-                due_at: datetime | None = None, client: str | None = None) -> Ack:
+                due_at: datetime | None = None, client: str | None = None, keep_value: bool = False) -> Ack:
         """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place.
         `tags`/`sources` replace the old record's for the new version (WP-15 derived records: a new state or a
         rebuilt chapter cites its current sources).
         A reworded commitment keeps its due time unless `due_at` moves it. `close` ends it: the new version is an
         ordinary episode saying how it ended, so nothing is due or delivered any more.
         `client` is the authenticated client that sent it: `source_actor` alone cannot tell the user's own
-        correction from one an assistant relayed (WP-30)."""
+        correction from one an assistant relayed (WP-30).
+        The structured value (WP-32): `value` is what holds now; `keep_value` says the new text states the same
+        value (a rewording by the service itself). With neither, the old value is cleared, because it may be the very
+        thing that was wrong, and `cleared_value` reports it. An open conflict cannot be corrected that way: nobody
+        could tell whether it is over."""
         source_type = f"correction:{client}" if client else "correction"
         old = self.store.get_memory(namespace, scopes, memory_id)
         if old is None:
@@ -334,24 +355,39 @@ class CaptureService:
         if close:
             kind_, due, tags_ = MemoryKind.episodic, None, [*tags_, f"commitment:{CommitmentClose(close).value}"]
         when = occurred_at or datetime.now(timezone.utc)
-        assertion = old.assertion.model_copy(update={"value": value}) if old.assertion and value else old.assertion
+        if value is not None and old.assertion is None:
+            raise ValueError(f"{memory_id} has no stored value to replace: leave `value` out")
+        assertion = old.assertion if keep_value else None
+        if value is not None:
+            assertion = old.assertion.model_copy(update={"value": value, "negated": False})
+        cleared = old.assertion.value if old.assertion and assertion is None else None
         st = Statement(content=content, scope=old.scope, occurred_at=when, kind=kind_, source_actor=source_actor,
                        source_type=source_type, attribution=old.attribution, assertion=assertion, change=kind,
                        evidence=evidence, entities=old.entity_refs, tags=tags_, valid_from=due,
                        importance=old.importance, sources=[] if sources is None else sources)
-        ev = self.capture_event(namespace, old.scope, content, source_actor, source_type, when, idempotency_key)
-        rec = self._record(namespace, st, ev.event_id)
-        with self._lock((namespace, old.scope) if assertion else None):
+        with self._lock((namespace, old.scope) if old.assertion else None):
+            if cleared and not close and old.lifecycle in (Lifecycle.active, Lifecycle.disputed) \
+                    and self._contradicted(namespace, old):
+                a = old.assertion
+                raise ValueError(f"{memory_id} is in an open conflict over {a.subject} {a.predicate}: send `value`, "
+                                 f"what holds now (it stored {a.value!r})")
+            ev = self.capture_event(namespace, old.scope, content, source_actor, source_type, when, idempotency_key)
+            rec = self._record(namespace, st, ev.event_id)
             if AUTHORITY[rec.epistemic_status] < AUTHORITY[old.epistemic_status] and not close:
                 ack = self._resolve_and_commit(namespace, st, rec, f"mem:{idempotency_key}")
             else:
                 ack = self._supersede(namespace, rec, [old], kind, f"mem:{idempotency_key}",
                                       expected={str(old.id): expected_version})
-        ack.event_id = ev.event_id
+        ack.event_id, ack.cleared_value = ev.event_id, cleared
         for mid in [ack.memory_id] + ack.superseded:
             self._invalidate(namespace, mid)
         ack.indexing = self._index_now([ack.memory_id] + ack.superseded + ack.disputed_with, namespace)
         return ack
+
+    def _contradicted(self, ns: str, r: MemoryRecord) -> bool:
+        """Does an open record still disagree with this one? Every dispute meets on the key, in either direction."""
+        return any(x.id in r.revision.contradicts or r.id in x.revision.contradicts
+                   for x in self._rivals(ns, r.scope, r.assertion, exclude=r.id)[2])
 
     # ---------- deletion ----------
 

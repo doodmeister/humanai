@@ -502,3 +502,15 @@ Scenarios: none
 Deliver: decisions.md #76: reading the registry, state and secrets files waits out a brief Windows refusal, as replacing them already does.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/lifecycle/test_lifecycle_unit.py tests/lifecycle/test_start_failure.py -q` and `uv run pytest tests/daemon -q -m "not live"`; on any OS `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: retrying reads elsewhere (self-state, retention, vector metadata); the other open findings of the review.
+
+### WP-32 A correction replaces the stored value and settles its conflict
+Status: verified
+Agent: claude-opus-5-6
+Depends: WP-05, WP-24, WP-30
+Flags: serial
+Owns: `src/humanai/capture` (`correct`, `_supersede`), `src/humanai/graph/store.py` (`_settle`), `src/humanai/vector` (`validate`), `src/humanai/contracts/mcp.py` (`ExperienceRecordOut`, `MemoryCorrectIn`, `MemoryCorrectOut`), their handlers in `src/humanai/api`, tool texts in `src/humanai/mcp`, the correction form in `src/humanai/ui`, the callers in `src/humanai/learning` and `src/humanai/reflection`, the memory check in `src/humanai/doctor`, their tests, `docs/MANUAL.md`
+Spec: 5, 9
+Scenarios: S2
+Deliver: decisions.md #77: a correction replaces or clears the structured value, the writer sees a conflict, and a conflict ends when its last contradiction is closed.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for contracts, capture, entity, graph, vector, retrieval, retention, learning, reflection, ui, daemon and mcp; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: the other open findings of the review; giving old notes a structured value; choosing a winner without the user.

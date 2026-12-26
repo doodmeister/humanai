@@ -25,6 +25,7 @@ import pyarrow as pa
 from humanai.settings import Layout, Settings
 
 log = logging.getLogger(__name__)
+TIE = 1e-5  # cosine scores this close are equal (float32 rounding)
 GEN_RE = re.compile(r"^gen-(\d{4,})$")
 
 
@@ -352,7 +353,8 @@ def validate(index: VectorIndex, expected: dict[str, tuple[int, str]], embedder,
     for rec in samples:
         vec = embedder.embed([rec.content[:index.s.embedding.chunk_chars]])[0]
         top = index.search(vec, rec.namespace, [rec.scope.value], 1, exact=True).candidates
-        if not top or top[0].record_id != str(rec.id):
+        own = index.search(vec, rec.namespace, [rec.scope.value], 1, exact=True, ids=[str(rec.id)]).candidates
+        if not own or own[0].score < top[0].score - TIE:  # another memory with the same text may come first
             problems.append(f"self-retrieval failed for {rec.id}")
     return problems
 

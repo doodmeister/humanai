@@ -611,22 +611,26 @@ def t_experience_record(d, p, inp):
     ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}", client_key=True)
     return ExperienceRecordOut(event_id=ack.event_id, memory_ids=[ack.memory_id] if ack.committed and ack.memory_id else [],
                                indexing_status=ack.indexing, extraction_pending=d.capture.reasoner is None,
-                               replayed=ack.event_replayed or ack.resolution == "replayed")
+                               replayed=ack.event_replayed or ack.resolution == "replayed",
+                               disputed_with=ack.disputed_with, question=ack.question)
 
 
 def t_memory_correct(d, p, inp):
     raw = f"{inp.memory_id}|{inp.expected_version}|{inp.correction}"
     if inp.close or inp.due_at:
         raw += f"|{inp.close or ''}|{inp.due_at.isoformat() if inp.due_at else ''}"
+    if inp.value is not None:
+        raw += f"|value={inp.value}"
     key = hashlib.sha256(raw.encode()).hexdigest()[:32]
     ack = d.capture.correct(p.namespace, p.allowed_scopes, str(inp.memory_id), inp.correction, inp.expected_version,
                             idempotency_key=f"{p.namespace}:correct:{key}", evidence=inp.evidence,
                             occurred_at=datetime.now(timezone.utc), close=inp.close, due_at=inp.due_at,
-                            client=p.client_kind.value)
+                            client=p.client_kind.value, value=inp.value)
     if not ack.committed or not ack.memory_id:
         raise ApiError("unavailable", f"correction not committed: {ack.detail or ack.resolution}", True)
-    return MemoryCorrectOut(memory_id=ack.memory_id, supersedes=inp.memory_id, record_version=ack.version,
-                            indexing_status=ack.indexing)
+    return MemoryCorrectOut(memory_id=ack.memory_id, record_version=ack.version, indexing_status=ack.indexing,
+                            supersedes=inp.memory_id if str(inp.memory_id) in ack.superseded else None,
+                            cleared_value=ack.cleared_value, disputed_with=ack.disputed_with, question=ack.question)
 
 
 def _default_scope(p: ClientProfile, scope: Scope | None) -> tuple[Scope, list[Scope]]:

@@ -733,3 +733,11 @@ Decided: see decisions.md #78.
 Open: Windows not run yet (removing files that are open is the risk there). `doctor --live` on Windows makes small paid model calls, so it waits for the operator's OK. tests/e2e, `tests/lifecycle/test_native_lifecycle.py` and `eval --fail-on-gate` not run. Backups made before a delete keep the text.
 Needs: none
 Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-26 claude-opus-5-6 WP-33 in_progress (Windows tests pass)
+Did: two tests now skip only named lock files that Windows refuses to read; any other unreadable file fails them. The Windows runs used a separate clone; the operator's running stack was left alone (same pids).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): at 86ea9cf: graph -> 17 passed; daemon -> 39 passed. At a148c50 (same `src`): contracts -> 39 passed; vector -> 17 passed; capture -> 21 passed; entity -> 16 passed; retrieval -> 19 passed; retention -> 23 passed; extraction -> 64 passed; ui -> 13 passed; mcp -> 22 passed; `tests/lifecycle/test_lifecycle_unit.py` -> 50 passed, 2 skipped. At a148c50 graph had 1 failure: the new test could not read Neo4j's held `store_lock`. Linux, also run: providers -> 51 passed; mcp -> 16 passed, 1 failed (`test_register.py[claude_code]`, which always fails in that container: folder not trusted).
+Decided: none.
+Open: `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.

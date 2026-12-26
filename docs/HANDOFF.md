@@ -773,3 +773,11 @@ Decided: see decisions.md #79.
 Open: as in the entry above.
 Needs: none
 Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-26 claude-opus-5-6 WP-34 in_progress (Windows tests)
+Did: ran the free tests at 9135fdc on Windows and the remaining folders on Linux. No code changed.
+Evidence: Windows PowerShell, separate clone, `uv run pytest tests/<dir> -q -m "not live"` -> graph 20 passed; daemon 40 passed; mcp 22 passed, 2 deselected; retention 23 passed; capture 21 passed; vector 17 passed; ui 13 passed; lifecycle unit 50 passed, 2 skipped (Linux only). Linux -> retention 23, capture 21, ui 13, entity 16 passed. `python scripts/check_plan.py` -> OK.
+Decided: see decisions.md #79.
+Open: `doctor --live` on Windows for this packet. It makes one small paid call per signed-in provider, so the operator decides. Not run: tests/e2e, the eval gate, test_native_lifecycle.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then `off`.

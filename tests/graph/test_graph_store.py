@@ -354,6 +354,32 @@ def test_deleted_text_behind_a_shorter_value_goes_too(root, store):
     assert len(store.fulltext([[n, "user"]], ["kettle"], ["active"], 100)) == 60
 
 
+def test_writes_during_a_scrub_are_kept(store):
+    n = ns()
+    recs = [memory(n, content=f"The heron number {i} stands.") for i in range(8)]
+    for r in recs:
+        store.create_memory(r)
+    stop = False
+
+    def write(r):
+        v = 1
+        while not stop:
+            store.update_memory(r.model_copy(update={"content": f"The heron stands, version {v + 1}."}), v)
+            v += 1
+        return v
+    with ThreadPoolExecutor(4) as ex:
+        writers = [ex.submit(write, r) for r in recs[:4]]
+        try:
+            for _ in range(3):
+                store.scrub(2**20, 0)
+        finally:
+            stop = True
+        versions = [w.result() for w in writers] + [1] * 4
+    got = store.get_memories(n, ["user"], [str(r.id) for r in recs])
+    assert min(versions[:4]) > 3 and [got[str(r.id)].record_version for r in recs] == versions
+    assert [got[str(r.id)].content for r in recs[:4]] == [f"The heron stands, version {v}." for v in versions[:4]]
+
+
 def test_word_search_never_fails_or_misses_while_its_index_is_rebuilt(store):
     n = ns()
     recs = [memory(n, content=f"The walrus number {i} sleeps.") for i in range(300)]

@@ -757,3 +757,11 @@ Decided: none.
 Open: tests/e2e, `tests/lifecycle/test_native_lifecycle.py` and `eval --fail-on-gate` not run. Backups made before a delete keep the text.
 Needs: none
 Next: the operator merges PR 14, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`). The first start runs migration 5 and clears what earlier deletes left; do not start older code on that data afterwards.
+
+## 2026-12-26 claude-opus-5-6 WP-34 in_progress (Linux done, Windows next)
+Did: PR 14 went live on the operator's PC after a verified backup (f3aea07, 51 memories before and after). Neo4j's text store there still held `doctor`'s test text 31 times, in no record. Cause and fix: decisions.md #79. `GraphStore.scrub` rewrites every record, `Purge.METHOD` makes older stores purge once more.
+Evidence (Linux, one run per folder, `pytest tests/<dir> -q -m "not live"`): graph -> 18 passed, and the test added after that run, `test_writes_during_a_scrub_are_kept`, 1 passed; capture -> 21 passed; entity -> 16 passed; extraction -> 64 passed; retention -> 23 passed; retrieval -> 19 passed; vector -> 16 passed, 1 skipped; daemon -> 18 passed with the real stack, 21 unit. `test_deleted_text_leaves_every_file_in_the_data_folder` failed once first: the files were clean before the purge had finished, so the test now waits for both. doctor --live on a disposable restored copy (no provider signed in) -> 34 pass, 0 fail, 2 warn. On that copy `scrub` took the matches from 34 to 0, with every record the same.
+Decided: see decisions.md #79.
+Open: Windows not run yet. `doctor` submits one test note per run and leaves its raw text until raw traces expire (30 days); SPEC 3.2 says it removes what it created. Not fixed here.
+Needs: none
+Next: the packet's exit command on Windows from a separate clone.

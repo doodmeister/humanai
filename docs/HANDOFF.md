@@ -725,3 +725,19 @@ Decided: none.
 Open: tests/e2e and `eval --fail-on-gate` not run.
 Needs: none
 Next: the operator merges PR 13, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).
+
+## 2026-12-26 claude-opus-5-6 WP-33 in_progress (Linux done, Windows next)
+Did: finding 8 of the 2026-12-23 review. New `src/humanai/purge` (when a purge is due, and its steps), `GraphStore.scrub` and `last_text_removal`, migration 5 (entity keys are hashes), `VectorIndex.purge`, `drop_old_generations`, small Neo4j log files with a 5-minute checkpoint, `secure_delete` and `drop_wal` in the ledger, `status.purge`, a live doctor check, MANUAL.
+Evidence (Linux, one run per folder, `pytest tests/<dir> -q -m "not live"`): contracts -> 39 passed; capture -> 21 passed; entity -> 16 passed; graph -> 17 passed; vector -> 16 passed, 1 skipped; retrieval -> 19 passed; retention -> 23 passed; extraction -> 64 passed; learning -> 14 passed; reflection -> 9 passed; cognition -> 32 passed; goals -> 12 passed; selfstate -> 14 passed; ui -> 13 passed; daemon -> 39 passed (18 with the real stack, 21 unit); lifecycle unit -> 48 passed, 4 skipped. doctor --live (no provider signed in) -> 34 pass, 0 fail, 2 warn. An older disposable install was upgraded in place: the first start cleared the text of an earlier delete from every file. Neo4j killed twice on a disposable install soon after a delete: all 14 notes there after the restart. 10,000 synthetic notes: `scrub` 4.4 s, longest word search meanwhile 1.0 s.
+Decided: see decisions.md #78.
+Open: Windows not run yet (removing files that are open is the risk there). `doctor --live` on Windows makes small paid model calls, so it waits for the operator's OK. tests/e2e, `tests/lifecycle/test_native_lifecycle.py` and `eval --fail-on-gate` not run. Backups made before a delete keep the text.
+Needs: none
+Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-26 claude-opus-5-6 WP-33 in_progress (Windows tests pass)
+Did: two tests now skip only named lock files that Windows refuses to read; any other unreadable file fails them. The Windows runs used a separate clone; the operator's running stack was left alone (same pids).
+Evidence (Windows PowerShell, one run per folder, `uv run pytest tests/<dir> -q -m "not live"`): at 86ea9cf: graph -> 17 passed; daemon -> 39 passed. At a148c50 (same `src`): contracts -> 39 passed; vector -> 17 passed; capture -> 21 passed; entity -> 16 passed; retrieval -> 19 passed; retention -> 23 passed; extraction -> 64 passed; ui -> 13 passed; mcp -> 22 passed; `tests/lifecycle/test_lifecycle_unit.py` -> 50 passed, 2 skipped. At a148c50 graph had 1 failure: the new test could not read Neo4j's held `store_lock`. Linux, also run: providers -> 51 passed; mcp -> 16 passed, 1 failed (`test_register.py[claude_code]`, which always fails in that container: folder not trusted).
+Decided: none.
+Open: `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.

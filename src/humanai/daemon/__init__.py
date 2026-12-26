@@ -145,7 +145,7 @@ class Daemon:
         self.port = 0
         self.graph = self.embedder = self.index = self.capture = self.retrieval = self.selfstate = None
         self.ledger = self.controller = self.scheduler = self.goals = self.retention = self.learning = self.reflection = None
-        self.extraction = None
+        self.extraction = self.purge = None
         self.provider_store = None
         self.providers: dict = {}  # WP-13: enabled, available adapters by name
         self.provider_diag: dict = {}
@@ -212,6 +212,8 @@ class Daemon:
         from humanai.extraction import ExtractionService  # WP-20: reviewable extraction of submitted notes
         self.extraction = ExtractionService(self.s, self.capture, self.ledger)
         self.controller.extraction = self.extraction
+        from humanai.purge import Purge
+        self.purge = Purge(self.s, self.layout, self.graph, self.ledger, lambda: self.index)  # WP-33
         self.last_reconcile = self.scheduler.startup()  # tasks cut off by a crash/kill; pending publications
         self.last_reconcile["extraction_enqueued"] = self.extraction.reconcile()  # crash between event and enqueue
         self.last_reconcile["extraction_scrubbed"] = self.extraction.sweep()  # sources that went while stopped
@@ -320,7 +322,13 @@ class Daemon:
             if out:
                 self.last_background = {"at": time.time(), **out}
 
+    def purge_pass(self) -> None:
+        """WP-33: clear the text of deleted records from the files, if any was deleted since the last time."""
+        with self.work.track("background", "clearing deleted text"):
+            self.purge.run()
+
     async def background_loop(self) -> None:
+        next_purge = self.clock()
         next_maint = self.clock() + self.s.daemon.maintain_interval_seconds
         retain_every = self.s.retention.interval_minutes * 60  # 0 = retention only on request
         next_retain = self.clock() + retain_every
@@ -339,6 +347,12 @@ class Daemon:
                 self.last_background = {"at": time.time(), "error": f"{type(e).__name__}: {e}"}
             if retain:  # a run in progress continues one batch per tick; a new run waits for the interval
                 next_retain = self.clock() + (0 if self.retention.state().get("run") else retain_every)
+            if self.clock() >= next_purge:
+                next_purge = self.clock() + self.s.purge.check_seconds
+                try:
+                    await asyncio.to_thread(self.purge_pass)
+                except Exception:  # kept in status; tried again at the next check
+                    log.exception("clearing deleted text from the stores failed")
             try:
                 await asyncio.to_thread(self.goals.tick)  # executive pass + due commitments; no model, no activity
             except Exception as e:
@@ -436,6 +450,7 @@ class Daemon:
             "cognition": {**self.scheduler.status(), "last_reconcile": self.last_reconcile} if self.scheduler else None,
             "goals": self.goals.summary() if self.goals else None,
             "retention": {k: v for k, v in self.retention.state().items() if k != "last_batch"} if self.retention else None,
+            "purge": self.purge.status() if self.purge else None,
             "learning": self.learning.summary() if self.learning else None,
             "budgets": self._budgets(),
             "reflection": self.reflection.summary() if self.reflection else None,

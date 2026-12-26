@@ -102,7 +102,7 @@ def render_health(st: dict, pending: list[dict], gate: str | None) -> str:
               "reasoner": cog.get("reasoner") or "none configured", "egress": {k: cog.get(k) for k in
                                                                               ("no_egress", "autonomous_model_calls")},
               "last background operation": st.get("last_background"), "last reconcile": cog.get("last_reconcile"),
-              "providers": st.get("providers"), "retention": st.get("retention"), "learning": st.get("learning"),
+              "providers": st.get("providers"), "retention": st.get("retention"), "deleted text on disk": st.get("purge"), "learning": st.get("learning"),
               "reflection": st.get("reflection"), "goals": st.get("goals"), "idle holds": st.get("holds") or "none"}
     reqs = "".join(f"<tr><td>{e(r['id'])}</td><td>{e(r['kind'])}</td><td>{e(r['target'])}</td>"
                    f"<td><code>{e(json.dumps(r.get('tool_input'), ensure_ascii=False)[:300])}</code></td>"

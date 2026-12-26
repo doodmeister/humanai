@@ -51,6 +51,9 @@ ready_poll_seconds = 1
 heap_initial = "512m"
 heap_max = "512m"
 pagecache = "512m"
+tx_log_rotation_size = "1m"               # WP-33: small log files, so one that holds deleted text is soon finished and dropped
+tx_log_retention = "keep_none"            # WP-33: only what crash recovery needs; backups are dumps, never log replays
+checkpoint_interval = "5m"                # WP-33: old log files and overwritten store pages go at a checkpoint
 
 [graph]                                   # WP-03 canonical graph store
 connection_timeout_seconds = 5            # Bolt connect timeout; unreachable -> GraphUnavailable
@@ -95,7 +98,8 @@ ann_num_sub_vectors = 48                  # PQ sub-vectors; must divide the embe
 nprobes = 8                               # IVF partitions probed per query (capped at the partition count; reported as probed_fraction)
 refine_factor = 5                         # re-rank refine_factor*k ANN candidates with exact distances
 overfetch = 4                             # chunk rows fetched per requested record (deduplicated by record)
-keep_generations = 2                      # reindex keeps the current and the previous directory
+keep_generations = 2                      # reindex keeps the current and the previous directory (until a purge)
+purge_drain_seconds = 1                   # WP-33: a purge waits this long for running searches before it removes old files
 validate_samples = 20                     # reindex self-retrieval probes before switching
 
 [projector]
@@ -255,6 +259,13 @@ saved_importance = 0.5                    # a saved note at/above this never age
 batch_size = 100                          # records/events examined per incremental batch (durable cursor between batches)
 stale_max_depth = 3                       # derivative staleness follows reverse DERIVED_FROM links at most this many hops
 interval_minutes = 60                     # daemon runs one bounded retention batch at most this often (0 = only on request)
+
+[purge]                                   # WP-33: text of deleted records is cleared from the files shortly after
+check_seconds = 300                       # the daemon looks this often (and right after it starts) for text to clear
+settle_seconds = 3                        # Neo4j reuses freed space only after a moment
+filler_min_mb = 2                         # dots written over Neo4j's freed space: at least this (more than one log file) ...
+filler_max_mb = 8                         # ... up to the size of its text store, and never more than this
+late_after_seconds = 1800                 # doctor fails when deleted text waits longer than this
 
 [backup]                                  # WP-12 (SPEC 4): offline native dump backup and isolated restore
 dir = ""                                  # "" = <root>/backups

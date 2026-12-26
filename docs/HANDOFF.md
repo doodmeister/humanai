@@ -717,3 +717,11 @@ Decided: none.
 Open: `doctor --live` not run on Windows: it makes small paid model calls, so it waits for the operator's OK.
 Needs: none
 Next: `uv run humanai doctor --live` on a started isolated root on Windows, then mark the packet verified.
+
+## 2026-12-26 claude-opus-5-6 WP-32 verified (Windows doctor --live)
+Did: docs only. Ran `doctor --live` once on the operator's PC with the operator's OK, on an isolated root from a separate clone at dba2018; the running stack was left alone (same pids before and after).
+Evidence (Windows PowerShell): `uv run humanai --root <isolated root> doctor --live` -> 34 pass, 0 fail, 1 warn (no gate run recorded); `memory store/retrieve/delete: ... conflict reported, then settled by a correction -> delete purged`. `off` -> owned processes remaining: 0, owned ports listening: 0. The Windows test folders passed in the entry above.
+Decided: none.
+Open: tests/e2e and `eval --fail-on-gate` not run.
+Needs: none
+Next: the operator merges PR 13, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`).

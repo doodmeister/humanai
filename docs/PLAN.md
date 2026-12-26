@@ -504,7 +504,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/lifec
 Non-goals: retrying reads elsewhere (self-state, retention, vector metadata); the other open findings of the review.
 
 ### WP-32 A correction replaces the stored value and settles its conflict
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-05, WP-24, WP-30
 Flags: serial

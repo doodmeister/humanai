@@ -528,7 +528,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: text in backups; superseded versions; the other open findings of the review.
 
 ### WP-34 Ends of deleted text behind shorter values
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-33
 Flags: serial

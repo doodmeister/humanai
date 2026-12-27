@@ -781,3 +781,11 @@ Decided: see decisions.md #79.
 Open: `doctor --live` on Windows for this packet. It makes one small paid call per signed-in provider, so the operator decides. Not run: tests/e2e, the eval gate, test_native_lifecycle.
 Needs: none
 Next: `uv run humanai doctor --live` on a started isolated root on Windows, then `off`.
+
+## 2026-12-27 claude-opus-5-6 WP-34 verified
+Did: ran `doctor --live` once on Windows on a started isolated root, with the operator's approval. Tested at 89011d0; its code is that of 9135fdc.
+Evidence: status about 4 minutes after start -> purge `complete: true`, no error, nothing pending; `uv run humanai doctor --live` -> 35 pass, 0 fail, 1 warn (gate: no run recorded yet), 7,418 tokens; `off` -> owned processes remaining: 0, nothing force-terminated; `python scripts/check_plan.py` -> OK. Test folders: see the entry above.
+Decided: see decisions.md #79.
+Open: that doctor run's own deletion was still waiting for the next purge when the root was turned off, so its line shows the wait, not the clearing; the clearing is covered by the graph and daemon tests. Not run: tests/e2e, the eval gate, test_native_lifecycle. `doctor` leaves its submitted test note for up to 30 days.
+Needs: none
+Next: after the merge, restart the operator's install and confirm that the old leftovers are gone from the Neo4j text store.

@@ -247,33 +247,57 @@ def test_a_purge_runs_once_per_removal_and_a_failed_one_stays_due(tmp_path):
     layout.data.mkdir(parents=True, exist_ok=True)
     st = FakeStores(None)
     p = Purge(s, layout, st, st, lambda: st)
-    assert p.run() is None and st.calls == [] and p.status() == {"last": None, "pending_since": None, "error": None}
+    assert p.run() is None and st.calls == [] and p.status() == {"last": None, "pending_since": None, "error": None, "complete": True}
     st.removed, st.broken = "2026-12-01T00:00:00+00:00", True
     with pytest.raises(RuntimeError):
         p.run()
-    assert p.status() == {"last": None, "pending_since": st.removed, "error": "RuntimeError: disk full"}
+    assert p.status() == {"last": None, "pending_since": st.removed, "error": "RuntimeError: disk full",
+                          "complete": True}
     st.broken = False
     done = p.run()
     assert st.calls == ["index", "ledger", "graph"] * 2 and done["started_at"] > st.removed
-    assert p.status() == {"last": done["started_at"], "pending_since": None, "error": None}
+    assert p.status() == {"last": done["started_at"], "pending_since": None, "error": None, "complete": True}
     assert p.run() is None
-    st.removed = "2099-01-01T00:00:00+00:00"  # deleted since
-    assert Purge(s, layout, st, st, lambda: st).run() is not None  # also after a restart
+    f = layout.purge_file
+    f.write_text(f.read_text(encoding="utf-8").replace('"method": 2', '"method": 1'), encoding="utf-8")
+    assert p.run() is not None and p.run() is None  # WP-34: an older method cleared less, so once more
+    f.write_text(f.read_text(encoding="utf-8").replace(p.last(), "2026-11-01T00:00:00+00:00"), encoding="utf-8")
+    assert Purge(s, layout, st, st, lambda: st).run() is not None  # deleted since the last one, seen after a restart
 
 
-def test_the_filler_grows_with_the_text_store_up_to_its_cap(tmp_path):
+def test_the_filler_covers_all_free_blocks_of_the_text_store(tmp_path):
     from humanai.lifecycle import neo4j
     from humanai.purge import Purge
     s, layout = load(tmp_path / "root")
     p = Purge(s, layout, None, None, lambda: None)
-    mb = 2**20
-    assert p.filler_bytes() == s.purge.filler_max_mb * mb  # the store's size is unknown: the most
+    mb, margin = 2**20, s.purge.filler_margin_kb * 2**10
+    lo, hi = s.purge.filler_min_mb * mb, s.purge.filler_max_mb * mb
+    assert p.filler_bytes() == (lo, True)  # no store yet: nothing in it
     f = neo4j.resolve_paths(s, layout).data / "databases" / "neo4j" / "neostore.propertystore.db.strings"
     f.parent.mkdir(parents=True)
-    for size, want in ((10, s.purge.filler_min_mb * mb), (3 * mb, 3 * mb), (30 * mb, s.purge.filler_max_mb * mb)):
-        with open(f, "wb") as out:
-            out.truncate(size)
-        assert p.filler_bytes() == want
+    used, free = b"\x90" + b"x" * 127, b"\x80" + b"x" * 127  # only the in-use bit tells them apart
+    f.write_bytes(used * 100 + free * 10)
+    assert p.filler_bytes() == (lo, True)
+    f.write_bytes((used + free) * (8 * mb // 128))
+    assert p.filler_bytes() == (8 * mb + margin, True)
+    with open(f, "wb") as out:
+        out.truncate(hi + mb)  # more free space than one purge may fill: said, not hidden
+    assert p.filler_bytes() == (hi, False)
+
+
+def test_a_purge_waits_until_the_removal_is_in_the_store_files(tmp_path):
+    """The free space is measured in the file, which a checkpoint brings up to date."""
+    from datetime import datetime, timedelta, timezone
+
+    from humanai.purge import Purge
+    s, layout = load(tmp_path / "root")
+    layout.data.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc)
+    st = FakeStores((now - timedelta(seconds=s.purge.min_age_seconds - 30)).isoformat())
+    p = Purge(s, layout, st, st, lambda: st)
+    assert p.run() is None and p.status()["pending_since"] == st.removed
+    st.removed = (now - timedelta(seconds=s.purge.min_age_seconds + 30)).isoformat()
+    assert p.run() is not None
 
 
 def test_a_cleared_preview_leaves_the_ledger_files(tmp_path):

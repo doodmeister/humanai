@@ -757,3 +757,35 @@ Decided: none.
 Open: tests/e2e, `tests/lifecycle/test_native_lifecycle.py` and `eval --fail-on-gate` not run. Backups made before a delete keep the text.
 Needs: none
 Next: the operator merges PR 14, then restarts the stack (`git pull`, `uv run humanai stop`, `uv run humanai start`). The first start runs migration 5 and clears what earlier deletes left; do not start older code on that data afterwards.
+
+## 2026-12-26 claude-opus-5-6 WP-34 in_progress (Linux done, Windows next)
+Did: PR 14 went live on the operator's PC after a verified backup (f3aea07, 51 memories before and after). Neo4j's text store there still held `doctor`'s test text 31 times, in no record. Cause and fix: decisions.md #79. `GraphStore.scrub` rewrites every record, `Purge.METHOD` makes older stores purge once more.
+Evidence (Linux, one run per folder, `pytest tests/<dir> -q -m "not live"`): graph -> 18 passed, and the test added after that run, `test_writes_during_a_scrub_are_kept`, 1 passed; capture -> 21 passed; entity -> 16 passed; extraction -> 64 passed; retention -> 23 passed; retrieval -> 19 passed; vector -> 16 passed, 1 skipped; daemon -> 18 passed with the real stack, 21 unit. `test_deleted_text_leaves_every_file_in_the_data_folder` failed once first: the files were clean before the purge had finished, so the test now waits for both. doctor --live on a disposable restored copy (no provider signed in) -> 34 pass, 0 fail, 2 warn. On that copy `scrub` took the matches from 34 to 0, with every record the same.
+Decided: see decisions.md #79.
+Open: Windows not run yet. `doctor` submits one test note per run and leaves its raw text until raw traces expire (30 days); SPEC 3.2 says it removes what it created. Not fixed here.
+Needs: none
+Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-26 claude-opus-5-6 WP-34 in_progress (filler sized by the free space)
+Did: repeated purges on the restored copy showed a second gap: with more free space than `filler_max_mb` (8) most deleted text survived. `Purge.filler_bytes` now counts the free blocks, a purge waits for `min_age_seconds`, checkpoints run every minute, and a partial purge is reported. See decisions.md #79.
+Evidence (Linux): graph -> 20 passed; daemon -> 18 passed with the real stack, 22 unit. On a fresh restored copy started the way the operator's PC will start: the first purge took 9.5 s, and after the next checkpoint no file in the data folder held the test text and no block of the text store held old bytes. doctor --live there (no provider signed in) -> 34 pass, 0 fail, 2 warn. The other folders passed before this change and were not rerun on Linux; it touches only the purge, its settings and the checkpoint interval.
+Decided: see decisions.md #79.
+Open: as in the entry above.
+Needs: none
+Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-26 claude-opus-5-6 WP-34 in_progress (Windows tests)
+Did: ran the free tests at 9135fdc on Windows and the remaining folders on Linux. No code changed.
+Evidence: Windows PowerShell, separate clone, `uv run pytest tests/<dir> -q -m "not live"` -> graph 20 passed; daemon 40 passed; mcp 22 passed, 2 deselected; retention 23 passed; capture 21 passed; vector 17 passed; ui 13 passed; lifecycle unit 50 passed, 2 skipped (Linux only). Linux -> retention 23, capture 21, ui 13, entity 16 passed. `python scripts/check_plan.py` -> OK.
+Decided: see decisions.md #79.
+Open: `doctor --live` on Windows for this packet. It makes one small paid call per signed-in provider, so the operator decides. Not run: tests/e2e, the eval gate, test_native_lifecycle.
+Needs: none
+Next: `uv run humanai doctor --live` on a started isolated root on Windows, then `off`.
+
+## 2026-12-27 claude-opus-5-6 WP-34 verified
+Did: ran `doctor --live` once on Windows on a started isolated root, with the operator's approval. Tested at 89011d0; its code is that of 9135fdc.
+Evidence: status about 4 minutes after start -> purge `complete: true`, no error, nothing pending; `uv run humanai doctor --live` -> 35 pass, 0 fail, 1 warn (gate: no run recorded yet), 7,418 tokens; `off` -> owned processes remaining: 0, nothing force-terminated; `python scripts/check_plan.py` -> OK. Test folders: see the entry above.
+Decided: see decisions.md #79.
+Open: that doctor run's own deletion was still waiting for the next purge when the root was turned off, so its line shows the wait, not the clearing; the clearing is covered by the graph and daemon tests. Not run: tests/e2e, the eval gate, test_native_lifecycle. `doctor` leaves its submitted test note for up to 30 days.
+Needs: none
+Next: after the merge, restart the operator's install and confirm that the old leftovers are gone from the Neo4j text store.

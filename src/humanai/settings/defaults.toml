@@ -53,7 +53,7 @@ heap_max = "512m"
 pagecache = "512m"
 tx_log_rotation_size = "1m"               # WP-33: small log files, so one that holds deleted text is soon finished and dropped
 tx_log_retention = "keep_none"            # WP-33: only what crash recovery needs; backups are dumps, never log replays
-checkpoint_interval = "5m"                # WP-33: old log files and overwritten store pages go at a checkpoint
+checkpoint_interval = "1m"                # WP-33: old log files and overwritten store pages go at a checkpoint
 
 [graph]                                   # WP-03 canonical graph store
 connection_timeout_seconds = 5            # Bolt connect timeout; unreachable -> GraphUnavailable
@@ -263,8 +263,10 @@ interval_minutes = 60                     # daemon runs one bounded retention ba
 [purge]                                   # WP-33: text of deleted records is cleared from the files shortly after
 check_seconds = 300                       # the daemon looks this often (and right after it starts) for text to clear
 settle_seconds = 3                        # Neo4j reuses freed space only after a moment
-filler_min_mb = 2                         # dots written over Neo4j's freed space: at least this (more than one log file) ...
-filler_max_mb = 8                         # ... up to the size of its text store, and never more than this
+min_age_seconds = 150                     # a purge waits until the removal is this old: two checkpoints, so the files show it
+filler_min_mb = 4                         # dots written over Neo4j's freed space: at least this, ...
+filler_margin_kb = 256                    # ... else all free space of its text store and this much more, ...
+filler_max_mb = 256                       # ... and never more than this (then `status` and doctor say it was partial)
 late_after_seconds = 1800                 # doctor fails when deleted text waits longer than this
 
 [backup]                                  # WP-12 (SPEC 4): offline native dump backup and isolated restore

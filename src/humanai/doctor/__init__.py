@@ -474,6 +474,9 @@ def _live_purge(ctx: Ctx) -> Result:  # WP-33
         if wait > ctx.s.purge.late_after_seconds:
             return FAIL, f"deleted text has waited {wait:.0f}s to be cleared from the data files; see daemon.log"
         return PASS, f"deleted {wait:.0f}s ago, cleared at the next check (every {ctx.s.purge.check_seconds:g}s)"
+    if not st["complete"]:
+        return WARN, (f"the last purge ({st['last']}) met more free space in Neo4j's text store than [purge] "
+                      f"filler_max_mb = {ctx.s.purge.filler_max_mb}; some deleted text may be left in it")
     return PASS, f"nothing waiting; last cleared {st['last'] or 'never (nothing was ever deleted)'}"
 
 

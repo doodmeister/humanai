@@ -41,7 +41,7 @@ with urllib.request.urlopen(req, timeout=120) as r:
 """
 
 
-FAST = "[daemon]\ntick_seconds = 1\n[purge]\ncheck_seconds = 2\n"
+FAST = "[daemon]\ntick_seconds = 1\n[purge]\ncheck_seconds = 2\nmin_age_seconds = 5\n"
 
 
 def free_port() -> int:
@@ -372,8 +372,10 @@ def test_deleted_text_leaves_every_file_in_the_data_folder(roots):
         wait_until(lambda: not files(), 60, "the deleted text to leave the files")
     except AssertionError:
         pytest.fail(f"still in {files()}; {status_json(root)['purge']}")
+    # the text can be gone from the files while the purge is still filling the space it freed last
+    wait_until(lambda: status_json(root)["purge"]["pending_since"] is None, 60, "the purge to finish")
     st = status_json(root)["purge"]
-    assert st["pending_since"] is None and st["error"] is None and st["last"], st
+    assert st["error"] is None and st["last"] and not files(), st
     rc, pkt = tool(root, "context_get", {"query": "what is Orion's build server called?"}, cwd=cwd1)
     assert rc == 0 and "Kestrel" in json.dumps(pkt["items"]), pkt
 

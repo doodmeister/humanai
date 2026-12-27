@@ -277,6 +277,8 @@ class PurgeS(_S):
     settle_seconds: float
     filler_min_mb: int
     filler_max_mb: int
+    filler_margin_kb: int
+    min_age_seconds: float
     late_after_seconds: float
 
 

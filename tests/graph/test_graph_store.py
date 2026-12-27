@@ -331,6 +331,78 @@ def test_deleted_text_leaves_every_database_file(root, store):
     assert store.driver.execute_query("MATCH (f:Filler) RETURN count(f) AS c").records[0]["c"] == 0
 
 
+def test_deleted_text_behind_a_shorter_value_goes_too(root, store):
+    """WP-34: a freed block taken over by a shorter value keeps the end of the old text behind it."""
+    import time
+    n, mark = ns(), f"ZEBRA{uuid.uuid4().hex}"
+    gone = memory(n, content=" ".join([mark] * 200))
+    store.create_memory(gone)
+    store.delete_memory(n, str(gone.id))
+    time.sleep(3)  # Neo4j hands freed space out again after a moment
+    kept = [memory(n, content=f"The kettle number {i} is a very blue one, so blue.") for i in range(60)]
+    for r in kept:
+        store.create_memory(r, idempotency_key=f"kettle-key-that-takes-a-block-{r.id}")
+    before = [r.model_dump_json() for r in store.get_memories(n, ["user"], [str(r.id) for r in kept]).values()]
+    data = root / "data" / "neo4j"
+    store.scrub(2 * 2**20, 3)
+    end = time.monotonic() + 40
+    while (left := files_with(data, mark)) and time.monotonic() < end:
+        time.sleep(1)
+    assert left == []
+    after = [r.model_dump_json() for r in store.get_memories(n, ["user"], [str(r.id) for r in kept]).values()]
+    assert after == before and len(after) == 60
+    assert len(store.fulltext([[n, "user"]], ["kettle"], ["active"], 100)) == 60
+
+
+def test_writes_during_a_scrub_are_kept(store):
+    n = ns()
+    recs = [memory(n, content=f"The heron number {i} stands.") for i in range(8)]
+    for r in recs:
+        store.create_memory(r)
+    stop = False
+
+    def write(r):
+        v = 1
+        while not stop:
+            store.update_memory(r.model_copy(update={"content": f"The heron stands, version {v + 1}."}), v)
+            v += 1
+        return v
+    with ThreadPoolExecutor(4) as ex:
+        writers = [ex.submit(write, r) for r in recs[:4]]
+        try:
+            for _ in range(3):
+                store.scrub(2**20, 0)
+        finally:
+            stop = True
+        versions = [w.result() for w in writers] + [1] * 4
+    got = store.get_memories(n, ["user"], [str(r.id) for r in recs])
+    assert min(versions[:4]) > 3 and [got[str(r.id)].record_version for r in recs] == versions
+    assert [got[str(r.id)].content for r in recs[:4]] == [f"The heron stands, version {v}." for v in versions[:4]]
+
+
+def test_repeated_purges_leave_nothing_and_the_store_stays_small(root, store):
+    """WP-34: the filler is as large as the free space, however often text is deleted."""
+    import time
+
+    from humanai.purge import Purge
+    s, layout = load(root)
+    p = Purge(s, layout, store, None, lambda: None)
+    text_store, q, mark = p.text_store(), store.driver.execute_query, f"SECRET{uuid.uuid4().hex}"
+    for _ in range(4):
+        q("UNWIND range(1, 400) AS i CREATE (:Junk {t: $t + i})", t=f"{mark} " * 150)
+        q("MATCH (j:Junk) DELETE j")
+        time.sleep(2)
+        q("UNWIND range(1, 100) AS i CREATE (:Small {t: 'a short value that takes a whole block for itself ' + i})")
+        time.sleep(4)  # a checkpoint
+        size, complete = p.filler_bytes()
+        assert complete
+        store.scrub(size, 3)
+        time.sleep(4)
+        assert files_with(root / "data" / "neo4j", mark) == []
+    assert text_store.stat().st_size < 16 * 2**20  # 2 MB was deleted each time
+    q("MATCH (n:Small) DELETE n")
+
+
 def test_word_search_never_fails_or_misses_while_its_index_is_rebuilt(store):
     n = ns()
     recs = [memory(n, content=f"The walrus number {i} sleeps.") for i in range(300)]

@@ -406,9 +406,16 @@ otherwise the kind is decided for you.
   both registered into `default`, which is why what one records the other can recall. `humanai demo` writes to
   `demo`, so it never mixes with your data.
 - A **scope** narrows visibility inside a namespace:
-  - `user`: your global preferences, visible across projects;
-  - `project`: facts that belong to one project;
+  - `user`: facts and preferences about you;
+  - `project`: facts about your work, and the default when a call names no scope;
   - `session`: short-lived context.
+
+**All your projects share one memory.** `project` is a label, not a wall: HumanAI does not record which project a
+memory came from, so a `project` memory saved while you work in one project can be recalled in every other one, by
+Claude Code and by Codex. That is deliberate (`docs/decisions.md` #80). Two things follow:
+
+- Name the project in the text of the memory ("Orion deploys on Fridays", not "we deploy on Fridays").
+- Do not record what one project must not see from another, such as a client's confidential details.
 
 A profile has a set of allowed scopes. A `scope` argument on a call can only **narrow** them, never widen them.
 Scope filters are applied before any result is returned and checked again after graph expansion. The evaluation
@@ -657,7 +664,7 @@ uv run humanai unregister claude_code   # removes only this application's entry,
 
 `register` creates a client profile (namespace `default`, scopes `user,project,session`, role `companion`) and
 adds one MCP server entry named `humanai` through the client's own `mcp add` command. Claude Code is registered at
-user scope, so the entry applies to all projects. Your other servers, instructions and hooks are left alone. An
+user scope, so the entry applies to all projects, and they all share one memory (§6.3). Your other servers, instructions and hooks are left alone. An
 existing entry named `humanai` that is not this bridge is reported and left in place. Re-running `register` is
 safe.
 

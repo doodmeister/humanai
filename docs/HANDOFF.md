@@ -789,3 +789,11 @@ Decided: see decisions.md #79.
 Open: that doctor run's own deletion was still waiting for the next purge when the root was turned off, so its line shows the wait, not the clearing; the clearing is covered by the graph and daemon tests. Not run: tests/e2e, the eval gate, test_native_lifecycle. `doctor` leaves its submitted test note for up to 30 days.
 Needs: none
 Next: after the merge, restart the operator's install and confirm that the old leftovers are gone from the Neo4j text store.
+
+## 2026-12-28 claude-opus-5-6 docs only (finding 9 of the deep review)
+Did: `docs/MANUAL.md` (6.3, registration) and `README.md` now say that all projects share one memory; decisions.md #80. No code changed, no packet. Also recorded: WP-34 is live on the operator's PC (4678f13); the old leftovers in the Neo4j text store went from 31 to 0, 51 memories before and after.
+Evidence: read against `src/humanai/mcp/register.py` (`_profile`, `_add`) and `src/humanai/api/__init__.py` (`View`); `python scripts/check_plan.py` -> OK. No tests or doctor run: nothing they cover changed.
+Decided: see decisions.md #80.
+Open: finding 10 of the review (tests use tidier data than the operator has).
+Needs: none
+Next: finding 10, if the operator asks for it.

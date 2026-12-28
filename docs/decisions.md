@@ -583,3 +583,11 @@ Found on the operator's store after #78 went live: no record held `doctor`'s tes
 - Cost: about 10 s on that copy; 42 s with 10,000 synthetic memories, in the background. A word search waited at most 1.3 s, and the slowest save took 1.4 s with four writers saving without a pause. The outbox counter is not rewritten: it holds no text, and every save waits for it. Rejected: rewriting only records changed since the delete, because nothing records which those are.
 - Four rounds on that copy of deleting 200 KB, writing short values over it and purging: no old byte in any block after each round. With the 8 MB rule scaled down to the same size, up to 10,553 pieces were left.
 - Tests in `tests/graph/test_graph_store.py`: `test_deleted_text_behind_a_shorter_value_goes_too` (failed before), `test_repeated_purges_leave_nothing_and_the_store_stays_small`, `test_writes_during_a_scrub_are_kept`.
+
+## 80. 2026-12-28 projects share one memory, on purpose
+
+Finding 9 of the 2026-12-23 deep review: every registered client uses the namespace `default` (`mcp/register.py`), and no record says which project it came from, so a `project` memory is visible in all projects. The manual described `project` as "facts that belong to one project", which is not what the code does.
+
+- **Decided by the operator (2026-12-28):** keep sharing, and correct the manual. The alternative was to store a project with each memory and filter on it, which also needs the existing memories sorted.
+- Changed: `docs/MANUAL.md` 6.3 and the registration section, `README.md`. No code: scopes, filters and the contract stay as they are. The text for `CLAUDE.md` / `AGENTS.md` (`mcp/snippet.md`) and the server's own instructions make no claim about projects.
+- Keeping projects apart remains possible later. Memories saved until then carry no project name, except where their text says it.

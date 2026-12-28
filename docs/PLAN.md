@@ -550,3 +550,15 @@ Scenarios: S2, S4
 Deliver: decisions.md #81: recall is tested on long notes without structured values or names, and the bugs planted by the review that matter are caught.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for graph, capture, entity, vector, retrieval and retention; on any OS `uv run humanai doctor --live` on a started isolated root 0 fail (no product code changes), `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: product code; the gate's fixtures and thresholds; new recall features.
+
+### WP-36 Saved questions and a session list
+Status: in_progress
+Agent: claude-opus-5-6
+Depends: WP-35
+Flags: serial
+Owns: `questions` in `src/humanai/contracts` (`MemoryRecord`, `ExperienceEvent`, `MemoryCorrectIn`), question rows in `src/humanai/vector` and `src/humanai/projector`, `set_questions` and `without_questions` in `src/humanai/capture`, the question and session lists in `src/humanai/retrieval`, `/v1/memory/questions` and `humanai questions`, their settings and tests, `docs/MANUAL.md`
+Spec: 5, 6, 9
+Scenarios: S4
+Deliver: decisions.md #82: a memory may carry up to three questions it answers, search compares a query with them, and session notes that are about as close as the best match are ranked separately.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for contracts, graph, vector, capture, retrieval, retention, extraction, ui, mcp and daemon; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: verifying WP-22 (its exit needs a held-out pass); the gate's fixtures and thresholds; another embedding model; questions for extracted or internally written memories.

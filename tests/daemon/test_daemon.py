@@ -234,6 +234,36 @@ def test_a_client_sees_a_conflict_and_settles_it(roots):
     assert [(r["lifecycle"], r["assertion"]["value"]) for r in got] == [("active", "9000")] * 2, got
 
 
+def test_questions_travel_through_the_tools_and_can_be_added_later(roots):
+    """WP-36 over the tool surface an MCP client has, and the CLI that fills the gap for older memories."""
+    root, cwd1, _ = roots
+
+    def record(k, **ev):
+        rc, w = tool(root, "experience_record", {"event": {"occurred_at": "2026-12-28T09:00:00Z", "source_actor": "user",
+                                                          "kind_hint": "semantic", **ev}, "idempotency_key": k}, cwd=cwd1)
+        assert rc == 0, w
+        return w["memory_ids"][0]
+
+    def stored(mid):
+        return tool(root, "memory_get", {"ids": [mid]})[1]["records"][0]
+    a = record("wp36-a", content="Vega keeps its general ledger in NetSuite.", questions=["What ERP do we use?"])
+    b = record("wp36-b", content="Vega payroll runs on the 15th.")
+    assert stored(a)["questions"] == ["What ERP do we use?"]
+    rc, c = tool(root, "memory_correct", {"memory_id": a, "correction": "Vega keeps its ledger in SAP.",
+                                          "expected_version": 1, "questions": ["Where is the ledger?"]}, cwd=cwd1)
+    assert rc == 0 and stored(c["memory_id"])["questions"] == ["Where is the ledger?"], c
+    rc, out = cli(root, "questions", "missing", "--limit", "500")
+    rows = json.loads(out)["memories"]
+    assert rc == 0 and b in [r["memory_id"] for r in rows] and not {a, c["memory_id"]} & {r["memory_id"] for r in rows}, out
+    row = next(r for r in rows if r["memory_id"] == b)
+    assert row["content"] == "Vega payroll runs on the 15th." and row["record_version"] == 1
+    rc, out = cli(root, "questions", "set", b, "When is payday?", "--version", "1")
+    assert rc == 0 and json.loads(out)["indexing_status"] == "indexed", out
+    assert stored(b)["questions"] == ["When is payday?"] and stored(b)["record_version"] == 2
+    rc, out = cli(root, "questions", "set", b, "When is payday, really?", "--version", "1")
+    assert rc == 1 and "version_conflict" in out, out
+
+
 def test_saved_notes_outlive_the_archive_age_and_archived_ones_can_be_listed(roots):
     """WP-28 over the tool surface and the CLI."""
     root, cwd1, _ = roots

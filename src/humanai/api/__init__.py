@@ -22,9 +22,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from humanai.auth import ScopeDenied, narrow
-from humanai.contracts import (MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestIn, CognitionRequestOut,
+from humanai.contracts import (MAX_QUESTIONS, MCP_TOOLS, ClientProfile, CognitionCancelOut, CognitionRequestIn, CognitionRequestOut,
                                CognitionStatusOut, ErrorEnvelope, ExperienceRecordOut, MemoryCorrectOut, MemoryGetOut, MemorySearchOut,
-                               GoalStatusOut, GoalUpsertOut, OutcomeRecordOut, Scope, SearchHit, SearchMode)
+                               GoalStatusOut, GoalUpsertOut, OutcomeRecordOut, Question, Scope, SearchHit, SearchMode)
 from humanai.lifecycle.state import update_state
 
 log = logging.getLogger(__name__)
@@ -96,6 +96,12 @@ class PinIn(BaseModel):
     memory_id: str
     expected_version: int
     pinned: bool = True
+
+
+class QuestionsIn(BaseModel):
+    memory_id: str
+    expected_version: int
+    questions: list[Question] = Field(max_length=MAX_QUESTIONS)
 
 
 class UnarchiveIn(BaseModel):
@@ -293,6 +299,30 @@ def create_app(d, ready_t0: float | None = None) -> FastAPI:
             return {"memory_id": body.memory_id, "pinned": body.pinned, "record_version": ack.version,
                     "committed": ack.committed, "resolution": ack.resolution}
         return await call("pin", _do)
+
+    @app.get("/v1/memory/questions")
+    async def missing_questions(req: Request, limit: int = 50):
+        """Memories in recall without a saved question (WP-36)."""
+        p = profile(req, "operator")
+
+        def _do():
+            return {"memories": [{"memory_id": str(r.id), "record_version": r.record_version, "content": r.content}
+                                 for r in d.capture.without_questions(p.namespace, p.allowed_scopes, max(1, limit))]}
+        return await call("missing_questions", _do)
+
+    @app.post("/v1/memory/questions")
+    async def set_questions(req: Request, body: QuestionsIn):
+        p = profile(req, "operator")
+
+        def _do():
+            key = hashlib.sha256("\n".join(body.questions).encode()).hexdigest()[:32]
+            ack = d.capture.set_questions(p.namespace, p.allowed_scopes, body.memory_id, body.questions,
+                                          body.expected_version,
+                                          f"{p.namespace}:{body.memory_id}:{body.expected_version}:{key}")
+            d.publish({"type": "memory", "op": "questions", "id": body.memory_id})
+            return {"memory_id": body.memory_id, "record_version": ack.version, "questions": body.questions,
+                    "resolution": ack.resolution, "indexing_status": ack.indexing.value}
+        return await call("set_questions", _do)
 
     @app.post("/v1/memory/unarchive")
     async def unarchive(req: Request, body: UnarchiveIn):
@@ -606,7 +636,7 @@ def t_experience_record(d, p, inp):
     st = Statement(content=ev.content, scope=scope, occurred_at=ev.occurred_at, kind=ev.kind_hint or MemoryKind.episodic,
                    source_actor=ev.source_actor, source_type=f"mcp:{p.client_kind.value}",
                    attribution=ev.attribution or Attribution(mode=AttributionMode.direct),
-                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags, valid_from=ev.due_at,
+                   assertion=ev.assertion, evidence=ev.evidence, tags=ev.tags, questions=ev.questions, valid_from=ev.due_at,
                    **({} if ev.importance is None else {"importance": ev.importance}))
     ack = d.capture.remember(p.namespace, st, f"{p.namespace}:{inp.idempotency_key}", client_key=True)
     return ExperienceRecordOut(event_id=ack.event_id, memory_ids=[ack.memory_id] if ack.committed and ack.memory_id else [],
@@ -621,11 +651,13 @@ def t_memory_correct(d, p, inp):
         raw += f"|{inp.close or ''}|{inp.due_at.isoformat() if inp.due_at else ''}"
     if inp.value is not None:
         raw += f"|value={inp.value}"
+    if inp.questions is not None:
+        raw += f"|questions={inp.questions}"
     key = hashlib.sha256(raw.encode()).hexdigest()[:32]
     ack = d.capture.correct(p.namespace, p.allowed_scopes, str(inp.memory_id), inp.correction, inp.expected_version,
                             idempotency_key=f"{p.namespace}:correct:{key}", evidence=inp.evidence,
                             occurred_at=datetime.now(timezone.utc), close=inp.close, due_at=inp.due_at,
-                            client=p.client_kind.value, value=inp.value)
+                            client=p.client_kind.value, value=inp.value, questions=inp.questions)
     if not ack.committed or not ack.memory_id:
         raise ApiError("unavailable", f"correction not committed: {ack.detail or ack.resolution}", True)
     return MemoryCorrectOut(memory_id=ack.memory_id, record_version=ack.version, indexing_status=ack.indexing,

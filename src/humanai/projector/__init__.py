@@ -43,8 +43,8 @@ def _parts(s: Settings, rec) -> tuple[list[str], bool]:
 
 
 def build_rows(s: Settings, rec, embedder) -> list[dict]:
-    parts, _ = _parts(s, rec)
-    return rows_for(rec, embedder.embed(parts), parts, embedder.version)
+    texts = _parts(s, rec)[0] + rec.questions
+    return rows_for(rec, embedder.embed(texts), texts, embedder.version, len(rec.questions))
 
 
 def project_once(s: Settings, store: GraphStore, index: VectorIndex, embedder,
@@ -78,10 +78,8 @@ def project_once(s: Settings, store: GraphStore, index: VectorIndex, embedder,
                     elif have.get(str(rec.id), 0) >= rec.record_version:
                         st.unchanged += 1
                     else:
-                        parts, cut = _parts(s, rec)
-                        upserts.append((rid, rec.record_version, rows_for(rec, embedder.embed(parts), parts,
-                                                                          embedder.version)))
-                        st.truncated += cut
+                        upserts.append((rid, rec.record_version, build_rows(s, rec, embedder)))
+                        st.truncated += _parts(s, rec)[1]
                     done.append((ns, rid))
                 except Exception as e:  # ponytail: no attempt counter; a poison record retries every pass
                     log.exception("projection: memory %s could not be embedded; retried next pass", rid)

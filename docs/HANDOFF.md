@@ -813,3 +813,11 @@ Decided: see decisions.md #81.
 Open: as in the entry above. All ten findings of the 2026-12-23 review are now settled.
 Needs: none
 Next: none for this packet.
+
+## 2026-12-28 claude-opus-5-6 WP-36 in_progress
+Did: a memory may carry up to three questions it answers (`questions` in `experience_record` and `memory_correct`, `src/humanai/contracts`, `capture`), stored as rows of their own in the vector table (`vector`, `projector`), and session notes get a list of their own; both count only when close (`retrieval`, four `[retrieval]` settings). `humanai questions missing|set` and `/v1/memory/questions` (operator) for memories that have none; the UI shows them; the context retrieval doctor check finds its probe by its question; snippet and MANUAL 6.3, 6.8, 6.9, 8 updated.
+Evidence (Linux, real stack, `uv run pytest tests/<dir> -q -m "not live"`): contracts 41, graph 25, vector 18 (1 skipped), capture 25, retrieval 34, retention 24, extraction 64, ui 13, daemon 41, entity 17, learning 14, reflection 9, selfstate 14, cognition 32, goals and providers 63 passed; mcp 16 passed, 1 failed (`test_register...[claude_code]`: this container's Claude Code reports "folder not trusted", as on earlier runs here). `doctor --live` on a throwaway root, no provider signed in -> 34 pass, 0 fail, 2 warn; `off` -> owned processes remaining: 0. `check_plan: OK`. Dev recall@5 at 10,000 memories: 0.821 -> 0.910 with a question on every note (table and limits in decisions.md #82).
+Decided: see decisions.md #82.
+Open: no held-out run at scale (two remain), so WP-22 stays `blocked`. The measured questions were written by the fixture's author, not by an assistant. Not run: tests/e2e, tests/lifecycle, the eval gate. Only the existing doctor check was extended, so the pass count is unchanged.
+Needs: contracts changed: `MemoryRecord` v3 (v2 stays readable), `ExperienceRecordIn` v5, `MemoryCorrectIn` v4; affected: WP-04, WP-06, WP-07, WP-12 and anything that reads records. One way: code from before this change cannot read records written with it, so back up before the first start.
+Next: the packet's exit command on Windows from a separate clone; `doctor --live` there makes paid calls and needs the operator's OK.

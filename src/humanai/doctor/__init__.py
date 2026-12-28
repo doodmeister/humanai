@@ -387,12 +387,13 @@ def _live_retrieval(ctx: Ctx) -> Result:
     """Hybrid packet through the daemon: scope narrowing, evidence and reasons, eviction on delete."""
     now = "2026-01-01T00:00:00Z"
     ctx.residue(lambda: [f"{n} graph memory node(s) left" for n in [g_count(ctx)] if n])
-    ids = []
+    ids, asked = [], "What does the diagnostic pour its coffee into?"  # shares no word with the probe (WP-36)
     try:
         for scope, text in (("project", "doctor probe: the retrieval check uses a teal mug"),
                             ("session", "doctor probe: the session scope hides a teal mug")):
             a = _api(ctx, "POST", "/v1/tools/experience_record",
-                     {"event": {"content": text, "occurred_at": now, "source_actor": "system", "scope": scope},
+                     {"event": {"content": text, "occurred_at": now, "source_actor": "system", "scope": scope,
+                                "questions": [asked] if scope == "project" else []},
                       "idempotency_key": f"doctor-retrieval-{scope}"})
             ids.append((a["memory_ids"][0], a["event_id"]))
         (vis, vis_ev), (hid, _) = ids
@@ -405,13 +406,16 @@ def _live_retrieval(ctx: Ctx) -> Result:
             return FAIL, f"probe memory not in packet with evidence and reason: {pkt}"
         if hid in got:
             return FAIL, "session-scoped memory leaked into a project-scoped packet"
+        hits = _api(ctx, "POST", "/v1/tools/memory_search", {"query": asked, "scope": "project"})["hits"]
+        if not hits or hits[0]["record"]["id"] != vis or "question #1" not in hits[0]["reason"]:
+            return FAIL, f"probe memory not found by its saved question: {hits[:1]}"
     finally:
         for mid, _ in ids:
             _api(ctx, "POST", "/v1/memory/delete", {"memory_id": mid})
     if _api(ctx, "POST", "/v1/tools/context_get", q)["items"]:
         return FAIL, "deleted memory still served"
     mode = _api(ctx, "POST", "/v1/tools/memory_search", {"query": "teal mug", "scope": "project"})["mode"]
-    return PASS, f"hybrid packet ({mode} dense + full-text + graph) via daemon, scope narrowing, delete eviction"
+    return PASS, f"hybrid packet ({mode} dense + full-text + graph) via daemon, scope narrowing, saved question, delete eviction"
 
 
 @check("working self", live=True)

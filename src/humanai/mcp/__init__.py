@@ -35,7 +35,8 @@ DESCRIPTIONS = {
     "experience_record": "Record an experience or statement (validated, idempotent by idempotency_key). Returns "
                          "event and memory ids and indexing status. Set kind_hint to semantic for a fact, "
                          "preference or decision that stays true; an episode says what happened. Rate a passing "
-                         "note's importance below 0.5 so it can be archived later. A key "
+                         "note's importance below 0.5 so it can be archived later. In questions, add one to "
+                         "three questions it answers, worded as someone would ask later without its own words. A key "
                          "already used for other text is refused. If disputed_with is not empty, a stored memory "
                          "says otherwise: ask the user the returned question, then correct the wrong one.",
     "memory_correct": "Correct a memory: writes a superseding version (history kept). Needs the current "

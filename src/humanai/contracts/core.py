@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 def _to_utc(v: datetime) -> datetime:
@@ -23,6 +23,9 @@ UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 Unit = Annotated[float, Field(ge=0.0, le=1.0)]
 Signed = Annotated[float, Field(ge=-1.0, le=1.0)]
 NonEmpty = Annotated[str, Field(min_length=1)]
+MAX_QUESTIONS = 3
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+"""A question a memory answers (WP-36): a search aid in other words than the content, never a claim."""
 EvidenceId = NonEmpty  # memory UUID, source event ID, receipt ID or artifact ref, as text
 
 
@@ -168,7 +171,7 @@ class Retention(Contract):
 
 
 class MemoryRecord(Contract):
-    contract_version: Literal[2] = 2
+    contract_version: Literal[2, 3] = 3  # v2 (before `questions`) stays readable: stored records are never rewritten
     id: UUID
     schema_version: Literal[1] = 1
     record_version: int = Field(ge=1)
@@ -177,6 +180,7 @@ class MemoryRecord(Contract):
     kind: MemoryKind
     content: str
     summary: str | None = None
+    questions: list[Question] = Field(default=[], max_length=MAX_QUESTIONS)
     entity_refs: list[str] = []
     tags: list[str] = []
     event_time: UtcDatetime

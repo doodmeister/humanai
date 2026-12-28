@@ -408,7 +408,8 @@ otherwise the kind is decided for you.
 - A **scope** narrows visibility inside a namespace:
   - `user`: facts and preferences about you;
   - `project`: facts about your work, and the default when a call names no scope;
-  - `session`: short-lived context.
+  - `session`: short-lived context. HumanAI does not record which session a note came from, so a `session` note can be
+    recalled in a later session too.
 
 **All your projects share one memory.** `project` is a label, not a wall: HumanAI does not record which project a
 memory came from, so a `project` memory saved while you work in one project can be recalled in every other one, by
@@ -512,12 +513,30 @@ uv run humanai entity unmerge <alias-id> [--apply]                # dry run unle
 1. Dense candidates from the vector index (top 30) and lexical candidates from Neo4j full-text (top 30), in
    parallel.
 2. Canonical records are loaded and validated, then expanded at most 2 graph hops (at most 100 records).
-3. Rankings are fused by reciprocal rank fusion. Raw scores are never added together.
+3. Rankings are fused by reciprocal rank fusion. Raw scores are never added together. Two short lists join them when
+   they are close enough to the query: the memory whose saved question ([§6.9](#69-questions-a-memory-answers)) matches
+   better than any text, and `session` notes about as close as the best match, so project notes cannot bury them.
 4. Results are reranked by relevance, task alignment, validity, confidence, importance and recency.
 5. A strict budget is filled: up to 12 items and 2,000 tokens. Due commitments may reserve 300 tokens.
 
 Each returned item carries a `reason` that explains why it was selected. Below 20,000 vectors the search is exact.
 Above that, an approximate (IVF-PQ) index is used and reported as such.
+
+### 6.9 Questions a memory answers
+
+A memory can carry up to three `questions`, in the words someone would ask with: "Vega keeps its general ledger in
+NetSuite" with "What ERP do we use?". Search compares a query with them as well as with the text, which finds notes
+that share no word with the query. The assistants are asked to write them when they save a note. They are a search
+aid only: a memory packet does not show them, and they are never treated as something you said.
+
+- `memory_correct` keeps the questions unless it sends its own `questions`. Deleting a memory deletes them.
+- Memories saved before this existed have none. List and fill them; Claude Code or Codex can do this for you if you
+  ask it to run these two commands:
+
+```powershell
+uv run humanai questions missing --limit 50                            # id, record_version and text, newest first
+uv run humanai questions set <memory-id> "What ERP do we use?" --version 1
+```
 
 ---
 
@@ -619,8 +638,8 @@ The same eleven tools are available through MCP, the `humanai tool` command, and
 | `context_get` | `query` | `scope`, `token_budget` | `items[]`, `conflicts[]`, `goals[]`, `continuity`, `evidence_ids[]`, `token_count`, `degraded[]` |
 | `memory_search` | `query` | `kinds[]`, `scope`, `time_range{start,end}`, `limit` | `hits[]` (record, score, reason), `mode`, `degraded[]` |
 | `memory_get` | `ids[]` | – | `records[]`, `not_found[]` |
-| `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at`, `importance` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed`, `disputed_with[]`, `question` |
-| `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence`; `value` for a memory with an assertion; for a commitment `close` (`completed`, `cancelled`) or `due_at` | new `memory_id`, `supersedes`, `record_version`, `indexing_status`, `cleared_value`, `disputed_with[]`, `question` |
+| `experience_record` | `event{content, occurred_at, source_actor}`, `idempotency_key` | `event.kind_hint`, `scope`, `evidence`, `tags[]`, `attribution`, `assertion`, `due_at`, `importance`, `questions[]` | `event_id`, `memory_ids[]`, `indexing_status`, `extraction_pending`, `replayed`, `disputed_with[]`, `question` |
+| `memory_correct` | `memory_id`, `correction`, `expected_version` | `evidence`; `value` for a memory with an assertion; for a commitment `close` (`completed`, `cancelled`) or `due_at`; `questions[]` | new `memory_id`, `supersedes`, `record_version`, `indexing_status`, `cleared_value`, `disputed_with[]`, `question` |
 | `goal_upsert` | `goal` (see [§11.4](#114-goals)) | `expected_version` (omit to create) | `goal_id`, `version` |
 | `goal_status` | `goal_id` | – | `goal`, `ready`, `blocked_reasons[]`, `unblock_hints[]` |
 | `outcome_record` | `run_id`, `result{outcome, summary}`, `idempotency_key` | `result.exit_status`, `evidence[]` | `outcome_id`, `episode_id`, `publication`, `replayed` |
@@ -705,7 +724,7 @@ Making the tools available does not make the agent call them. Paste this snippet
 This workspace has a local memory server (`humanai` MCP tools). Use it like a colleague's notebook:
 
 - At the start of a task, call `context_get` with a one-line description of the task.
-- When the user states a durable fact, preference or decision, call `experience_record` with `kind_hint` set to `semantic` and a stable `idempotency_key`.
+- When the user states a durable fact, preference or decision, call `experience_record` with `kind_hint` set to `semantic`, one to three `questions` it answers (in other words than the note), and a stable `idempotency_key`.
 - When a recalled memory is wrong, call `memory_correct` with its `memory_id` and current `record_version`.
 - At the end of a task, record the outcome (what was done, whether it worked) with `experience_record`.
 
@@ -1267,7 +1286,8 @@ From [`docs/status.md`](status.md) and [`docs/audit.md`](audit.md):
 - **Linux** is verified for install, lifecycle, daemon and MCP on Ubuntu 24.04. Claude and Codex provider runs, the UI
   in a browser and a real desktop login start have not been tested there.
 - **Retrieval quality at scale** drops: recall@5 is 0.931 at 117 memories, about 0.74 at 10k and about 0.69 at
-  100k. The diagnosis is in `docs/perf.md`. It is not fixed yet.
+  100k. The diagnosis is in `docs/perf.md`. Saved questions ([§6.9](#69-questions-a-memory-answers)) raise it on the
+  development questions; the held-out result with them is not measured, so it does not count as fixed.
 - **The live gate** (`eval --fail-on-gate --live`) has not been run on the reference install, because it needs an
   enabled provider. The live tests did pass in their own packets.
 - **Entity matching** merges only what you merge, with word-prefix suggestions; there are no nickname or spelling
@@ -1306,6 +1326,7 @@ Every command accepts `--root <dir>` before the subcommand. Run `uv run humanai 
 | `retention status\|dry-run\|run\|archived [--limit] [--days]` | Selective forgetting; `--days` forecasts a dry run |
 | `pin <id> --version N [--off]` | Protect a memory from automatic archive/expiry |
 | `unarchive <id> --version N` | Bring an archived memory back into recall |
+| `questions missing` / `questions set <id> "..." --version N` | List memories without a saved question / save up to three |
 | `backup [create\|list\|verify <dir>]` | Offline backup |
 | `restore <backup> [--deletions <file>]` | Restore into this (separate) root |
 | `reindex` | Rebuild the vector index safely |

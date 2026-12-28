@@ -258,3 +258,18 @@ def test_a_correction_closes_or_moves_a_commitment_not_both():
         c.MemoryCorrectIn(**base, close="completed", due_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
     with pytest.raises(ValidationError):
         c.MemoryCorrectIn(**base, close="forgotten")
+
+
+def test_a_record_written_before_questions_is_still_readable():
+    old = next(o.model_dump(mode="json") for o in [memory()])
+    old.pop("questions")
+    assert c.MemoryRecord.model_validate({**old, "contract_version": 2}).questions == []
+
+
+def test_questions_are_few_short_and_not_blank():
+    ev = {"content": "The ledger is in NetSuite.", "occurred_at": "2026-12-28T09:00:00Z", "source_actor": "user"}
+    assert c.ExperienceEvent.model_validate({**ev, "questions": [" What ERP do we use? "]}).questions == [
+        "What ERP do we use?"]
+    for bad in (["a?"] * 4, ["  "], ["x" * 301]):
+        with pytest.raises(ValidationError):
+            c.ExperienceEvent.model_validate({**ev, "questions": bad})

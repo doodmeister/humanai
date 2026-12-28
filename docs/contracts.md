@@ -8,7 +8,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 
 | Contract | Version |
 | --- | --- |
-| `MemoryRecord` | 2 |
+| `MemoryRecord` | 3 |
 | `Goal` | 2 |
 | `Stimulus` | 1 |
 | `CognitiveProposal` | 1 |
@@ -30,8 +30,8 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 | `context_get` | `ContextGetIn` (1) | `ContextGetOut` (2) |
 | `memory_search` | `MemorySearchIn` (1) | `MemorySearchOut` (1) |
 | `memory_get` | `MemoryGetIn` (1) | `MemoryGetOut` (1) |
-| `experience_record` | `ExperienceRecordIn` (4) | `ExperienceRecordOut` (2) |
-| `memory_correct` | `MemoryCorrectIn` (3) | `MemoryCorrectOut` (2) |
+| `experience_record` | `ExperienceRecordIn` (5) | `ExperienceRecordOut` (2) |
+| `memory_correct` | `MemoryCorrectIn` (4) | `MemoryCorrectOut` (2) |
 | `goal_upsert` | `GoalUpsertIn` (1) | `GoalUpsertOut` (1) |
 | `goal_status` | `GoalStatusIn` (1) | `GoalStatusOut` (1) |
 | `outcome_record` | `OutcomeRecordIn` (1) | `OutcomeRecordOut` (1) |
@@ -41,7 +41,7 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
 
 ## Core contracts
 
-### MemoryRecord (v2)
+### MemoryRecord (v3)
 
 ```json
 {
@@ -529,8 +529,11 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
       "type": "string"
     },
     "contract_version": {
-      "const": 2,
-      "default": 2,
+      "default": 3,
+      "enum": [
+        2,
+        3
+      ],
       "title": "Contract Version",
       "type": "integer"
     },
@@ -577,6 +580,17 @@ Datetimes must be timezone-aware and are normalized to UTC. Unknown fields are r
     },
     "provenance": {
       "$ref": "#/$defs/Provenance"
+    },
+    "questions": {
+      "default": [],
+      "items": {
+        "maxLength": 300,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Questions",
+      "type": "array"
     },
     "record_version": {
       "minimum": 1,
@@ -4059,8 +4073,11 @@ Output `MemorySearchOut`:
           "type": "string"
         },
         "contract_version": {
-          "const": 2,
-          "default": 2,
+          "default": 3,
+          "enum": [
+            2,
+            3
+          ],
           "title": "Contract Version",
           "type": "integer"
         },
@@ -4107,6 +4124,17 @@ Output `MemorySearchOut`:
         },
         "provenance": {
           "$ref": "#/$defs/Provenance"
+        },
+        "questions": {
+          "default": [],
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Questions",
+          "type": "array"
         },
         "record_version": {
           "minimum": 1,
@@ -4800,8 +4828,11 @@ Output `MemoryGetOut`:
           "type": "string"
         },
         "contract_version": {
-          "const": 2,
-          "default": 2,
+          "default": 3,
+          "enum": [
+            2,
+            3
+          ],
           "title": "Contract Version",
           "type": "integer"
         },
@@ -4848,6 +4879,17 @@ Output `MemoryGetOut`:
         },
         "provenance": {
           "$ref": "#/$defs/Provenance"
+        },
+        "questions": {
+          "default": [],
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Questions",
+          "type": "array"
         },
         "record_version": {
           "minimum": 1,
@@ -5366,6 +5408,18 @@ Input `ExperienceRecordIn`:
           "title": "Occurred At",
           "type": "string"
         },
+        "questions": {
+          "default": [],
+          "description": "One to three short questions this answers, in the words someone would later ask with, not the words of `content`. They help search find it.",
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Questions",
+          "type": "array"
+        },
         "scope": {
           "anyOf": [
             {
@@ -5436,8 +5490,8 @@ Input `ExperienceRecordIn`:
   "additionalProperties": false,
   "properties": {
     "contract_version": {
-      "const": 4,
-      "default": 4,
+      "const": 5,
+      "default": 5,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -5571,8 +5625,8 @@ Input `MemoryCorrectIn`:
       "default": null
     },
     "contract_version": {
-      "const": 3,
-      "default": 3,
+      "const": 4,
+      "default": 4,
       "title": "Contract Version",
       "type": "integer"
     },
@@ -5615,6 +5669,25 @@ Input `MemoryCorrectIn`:
       "format": "uuid",
       "title": "Memory Id",
       "type": "string"
+    },
+    "questions": {
+      "anyOf": [
+        {
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Questions the corrected memory answers. Left out, the old ones are kept.",
+      "title": "Questions"
     },
     "value": {
       "anyOf": [

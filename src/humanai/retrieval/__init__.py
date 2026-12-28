@@ -183,7 +183,10 @@ class RetrievalService:
 
     # ---------- candidate generators ----------
 
-    def _dense(self, q: Query, text: str, lifecycles: list[str]) -> tuple[list[tuple[MemoryRecord, float]], dict]:
+    def _dense(self, q: Query, text: str, lifecycles: list[str], k: int | None = None, only: Scope | None = None,
+               questions: bool = False) -> tuple[list[tuple[MemoryRecord, float]], dict]:
+        """The `k` closest records by text, or by the questions saved with them; `only` narrows to one scope."""
+        k = k or self.r.dense_k
         vec = self._embed_query(text)
         t0 = time.perf_counter()
         found, info = [], {"mode": "exact", "rejected": 0}
@@ -194,7 +197,9 @@ class RetrievalService:
             if len(window) > self.r.time_prefilter_max_ids:
                 window, info["time_filter"] = None, "after_cap"  # wide window: post-filter, reported in stats
         for ns, scopes in q.view.groups():
-            res = self.index.search(vec, ns, scopes, self.r.dense_k,
+            if only and not (scopes := [x for x in scopes if x == only]):
+                continue
+            res = self.index.search(vec, ns, scopes, k, questions=questions,
                                     kinds=[k.value for k in q.kinds] if q.kinds else None, ids=window,
                                     lifecycles=lifecycles)  # before the cap: dead rows must not use it up
             info["mode"] = res.mode if res.mode == "ann" else info["mode"]
@@ -204,7 +209,7 @@ class RetrievalService:
             found += [(rec, c.score) for c, rec in v.accepted]
         found.sort(key=lambda x: -x[1])
         self._timed("dense", t0)
-        return found[:self.r.dense_k], info
+        return found[:k], info
 
     def _lexical(self, q: Query, lifecycles: list[str]) -> list[tuple[MemoryRecord, float]]:
         t0 = time.perf_counter()
@@ -235,6 +240,11 @@ class RetrievalService:
                 degraded.append("semantic_search: no vector index/embedder configured")
             else:
                 jobs["dense"] = self.pool.submit(self._dense, q, q.text, lifecycles)
+                if q.mode == "hybrid":
+                    jobs["question"] = self.pool.submit(self._dense, q, q.text, lifecycles, 1, questions=True)
+                    if len(q.view.pairs()) > 1 and Scope.session in q.view.scopes:
+                        jobs["session"] = self.pool.submit(self._dense, q, q.text, lifecycles, self.r.session_k,
+                                                           Scope.session)
                 if q.task and q.mode == "hybrid":
                     jobs["task"] = self.pool.submit(self._dense, q, q.task, lifecycles)
         if q.mode in ("lexical", "hybrid"):
@@ -248,9 +258,10 @@ class RetrievalService:
                 if name == "lexical":
                     raise
                 log.warning("semantic search failed; answered from keywords only", exc_info=True)
-                degraded.append(f"semantic_search: {type(e).__name__}: {e}")
+                if (why := f"semantic_search: {type(e).__name__}: {e}") not in degraded:  # one store, several lists
+                    degraded.append(why)
                 continue
-            if name in ("dense", "task"):
+            if name != "lexical":
                 out, info = out
                 stats[f"{name}_rejected_stale"] = info["rejected"]
                 if "time_filter" in info:
@@ -267,7 +278,14 @@ class RetrievalService:
             hits = [Hit(r, s, [f"{q.mode} #{i + 1} ({s:.3f})"]) for i, (r, s) in enumerate(only)]
             return Result(self._label(hits), mode, degraded, history, stats)
 
-        weights = {"dense": self.r.weight_dense, "lexical": self.r.weight_lexical, "task": self.r.weight_task}
+        # A list of few candidates always has a first place to give: these two count only when they are really close.
+        best = max((s for _, s in lists.get("dense", [])), default=-1.0)
+        for name, floor in (("question", best), ("session", best - self.r.session_margin)):
+            if name in lists:
+                lists[name] = [(r, s) for r, s in lists[name] if s >= floor]
+                stats[name] = len(lists[name])
+        weights = {"dense": self.r.weight_dense, "lexical": self.r.weight_lexical, "task": self.r.weight_task,
+                   "question": self.r.weight_question, "session": self.r.weight_session}
         fused: dict[str, Hit] = {}
         for name, items in lists.items():
             for rank, (rec, raw) in enumerate(items):

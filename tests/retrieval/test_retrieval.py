@@ -370,3 +370,49 @@ def test_many_notes_about_one_name_are_all_reachable(env):
     over_graph = [h for h in res.hits if any(r.startswith("graph:") for r in h.reasons)]
     assert ids(res)[0] == first and linked <= set(ids(res)) and len(over_graph) > env.s.retrieval.rrf_k + 1
     assert all(h.score > 0 for h in res.hits)
+
+
+BUILDS = [f"Build {w} with `make build --target {t}`." for w in ("Kalomi", "Venrex", "Torsel", "Quidan", "Morzen", "Luparo")
+          for t in ("arm64", "prod")]
+
+
+def test_a_saved_question_finds_a_note_that_shares_no_words(env):
+    """WP-36: the query and the note have no word in common; the question saved with the note bridges them."""
+    n, text, q = ns(), "The iOS pipeline is blocked on an expired signing certificate.", "why does the build fail?"
+    for b in BUILDS:
+        remember(env, n, b)
+    view = View(n, ("project",))
+    plain = remember(env, n, text).memory_id
+    assert plain not in ids(env.svc.search(Query(q, view)))[:5]
+    env.cap.set_questions(n, ["project"], plain, ["What stops the app build from working?"], 1, uuid.uuid4().hex)
+    res = env.svc.search(Query(q, view))
+    assert ids(res)[0] == plain and any(r.startswith("question #1") for r in res.hits[0].reasons)
+
+
+def test_a_question_that_is_not_the_closest_match_changes_nothing(env):
+    """Few notes have questions at first: those must not climb over notes whose own text answers better."""
+    n = ns()
+    right = remember(env, n, "Orion's staging server is reset every Sunday at midnight.").memory_id
+    for i, x in enumerate(("The office closes early on Fridays.", "Payroll runs on the 15th.", "Lunch is at noon.")):
+        remember(env, n, x, questions=[("When does the office close?", "When is payday?", "When do we eat?")[i]])
+    res = env.svc.search(Query("when is the staging server reset?", View(n, ("project",))))
+    assert ids(res)[0] == right and not any("question #" in r for h in res.hits for r in h.reasons)
+
+
+def test_a_session_note_about_the_query_is_not_buried_by_project_notes(env):
+    n, q = ns(), "what test is broken right now?"
+    for m in ("June", "July", "May", "March", "April", "August"):
+        remember(env, n, f"On {m} 5 the Kalomi test suite failed with a flaky clock-dependent assertion.")
+    note = remember(env, n, "The failing test in this session is test_refresh_token_expiry.", scope="session").memory_id
+    assert note not in ids(env.svc.search(Query(q, View(n, ("project",)))))
+    res = env.svc.search(Query(q, View(n, ("project", "session"))))
+    assert note in ids(res)[:2] and any(r.startswith("session #1") for h in res.hits for r in h.reasons)
+
+
+def test_unrelated_session_notes_do_not_climb(env):
+    n = ns()
+    right = remember(env, n, "Orion's staging server is reset every Sunday at midnight.").memory_id
+    for x in ("The branch checked out is fix/login-timeout.", "We are debugging the login timeout."):
+        remember(env, n, x, scope="session")
+    res = env.svc.search(Query("when is the staging server reset?", View(n, ("project", "session"))))
+    assert ids(res)[0] == right and not any("session #" in r for h in res.hits for r in h.reasons)

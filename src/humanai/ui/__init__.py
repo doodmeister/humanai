@@ -164,7 +164,8 @@ def render_record(r: dict, related: dict[str, dict]) -> str:
                    "<p class='muted'>A correction supersedes this version; history is kept.</p></form>")
     actions += ("<h2>Delete</h2><p class='muted'>Removes the record from recall, vectors and caches; only a "
                 "content-free tombstone remains.</p>" + button(f"/memory/{r['id']}/delete", "Delete this memory"))
-    return (f"<blockquote>{e(r['content'])}</blockquote>" + "<h2>Provenance</h2>" + kv(prov)
+    asked = "".join(f"<li>{e(q)}</li>" for q in r.get("questions") or [])
+    return (f"<blockquote>{e(r['content'])}</blockquote>" + (f"<h2>Questions it answers</h2><ul>{asked}</ul>" if asked else "") + "<h2>Provenance</h2>" + kv(prov)
             + ("<h2>Revisions and links</h2><table>" + links + "</table>" if links else "")
             + "<h2>Record</h2>" + kv(meta) + actions)
 

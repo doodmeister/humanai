@@ -12,7 +12,7 @@ import pytest
 from conftest import open_env, run_cli
 from humanai.capture import Statement, SubmissionConflict, is_fact_about_user
 from humanai.contracts import AssertionKey, Attribution
-from humanai.graph import VersionConflict
+from humanai.graph import NotFound, VersionConflict
 from humanai.projector import project_once
 from humanai.vector import reject_stale
 
@@ -448,3 +448,52 @@ def test_closing_a_commitment_ends_it_and_keeps_its_history(env, close):
     for extra in ({"close": close}, {"due_at": NOW}):  # only a commitment can be closed or moved
         with pytest.raises(ValueError, match="commitment"):
             cap.correct(n, ["project"], b.memory_id, "x", 1, key(), **extra)
+
+
+def _by_question(env, n, text):
+    _, _, _, emb, i, _ = env
+    return [c.record_id for c in i.search(emb.embed([text], query=True)[0], n, ["project"], 5, questions=True).candidates]
+
+
+def test_questions_are_saved_indexed_and_deleted_with_their_memory(env):
+    s, layout, store, emb, i, cap = env
+    n, q = ns(), "What ERP do we use?"
+    a = cap.remember(n, st("Vega keeps its general ledger in NetSuite.", questions=[q]), key())
+    assert a.indexing == "indexed" and store.get_memory(n, ["project"], a.memory_id).questions == [q]
+    assert _by_question(env, n, q) == [a.memory_id]
+    cap.delete(n, a.memory_id, key())
+    assert _by_question(env, n, q) == [] and i.table.count_rows(f"namespace = '{n}'") == 0
+
+
+def test_a_correction_keeps_the_questions_unless_it_brings_its_own(env):
+    s, layout, store, emb, i, cap = env
+    n, q = ns(), "What ERP do we use?"
+    a = cap.remember(n, st("Vega keeps its general ledger in NetSuite.", questions=[q]), key())
+    b = cap.correct(n, ["project"], a.memory_id, "Vega keeps its general ledger in SAP.", 1, key())
+    assert store.get_memory(n, ["project"], b.memory_id).questions == [q]
+    c = cap.correct(n, ["project"], b.memory_id, "Vega closes its books in SAP.", 1, key(), questions=["How do we close?"])
+    assert store.get_memory(n, ["project"], c.memory_id).questions == ["How do we close?"]
+    d = cap.correct(n, ["project"], c.memory_id, "Vega closes its books by hand.", 1, key(), questions=[])
+    assert store.get_memory(n, ["project"], d.memory_id).questions == []
+
+
+def test_questions_can_be_added_to_an_existing_memory(env):
+    s, layout, store, emb, i, cap = env
+    n, q = ns(), "What ERP do we use?"
+    a = cap.remember(n, st("Vega keeps its general ledger in NetSuite."), key())
+    asked = cap.remember(n, st("Vega payroll runs on the 15th.", questions=["When is payday?"]), key())
+    gone = cap.remember(n, st("Vega used Xero."), key())
+    now = cap.correct(n, ["project"], gone.memory_id, "Vega never used Xero.", 1, key())
+    assert {str(r.id) for r in cap.without_questions(n, ["project"], 10)} == {a.memory_id, now.memory_id}
+    assert len(cap.without_questions(n, ["project"], 1)) == 1 and cap.without_questions(n, ["user"], 10) == []
+    k = key()
+    w = cap.set_questions(n, ["project"], a.memory_id, [q], 1, k)
+    assert (w.memory_id, w.version, w.indexing) == (a.memory_id, 2, "indexed")
+    assert cap.set_questions(n, ["project"], a.memory_id, [q], 1, k).resolution == "replayed"
+    rec = store.get_memory(n, ["project"], a.memory_id)
+    assert rec.questions == [q] and rec.content == "Vega keeps its general ledger in NetSuite."
+    assert _by_question(env, n, q)[0] == a.memory_id
+    with pytest.raises(VersionConflict):
+        cap.set_questions(n, ["project"], a.memory_id, ["other?"], 1, key())
+    with pytest.raises(NotFound):
+        cap.set_questions(n, ["user"], a.memory_id, ["other?"], 2, key())

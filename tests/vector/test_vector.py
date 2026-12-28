@@ -404,3 +404,21 @@ def test_purge_drops_the_generations_that_are_not_served(env, tmp_path):
     assert drop_old_generations(layout) == ["gen-0001"]
     assert [p.name for p in base_dir(layout).glob("gen-*")] == ["gen-0002"]
     assert drop_old_generations(layout) == []
+
+
+def test_question_rows_are_searched_apart_from_the_text(env):
+    """WP-36: a saved question is its own row, so it never changes how the text itself ranks."""
+    s, _, _, emb = env
+    n, i = f"q-{uuid.uuid4().hex[:8]}", idx(env)
+    asked = memory(n, "Vega keeps its general ledger in NetSuite.", questions=["What ERP do we use?", "Where are the books?"])
+    plain = memory(n, "Vega payroll runs on the 15th.")
+    i.upsert_many([(str(r.id), 1, build_rows(s, r, emb)) for r in (asked, plain)])
+    q = emb.embed(["What ERP do we use?"], query=True)[0]
+    by_text = i.search(q, n, ["user"], 5).candidates
+    assert {c.record_id for c in by_text} == {str(asked.id), str(plain.id)} and max(c.score for c in by_text) < 0.9
+    by_question = i.search(q, n, ["user"], 5, questions=True).candidates
+    assert [c.record_id for c in by_question] == [str(asked.id)] and by_question[0].score > 0.99
+    fewer = asked.model_copy(update={"questions": [], "record_version": 2})
+    i.upsert(str(asked.id), 2, build_rows(s, fewer, emb))
+    assert i.search(q, n, ["user"], 5, questions=True).candidates == []
+    assert len(i.search(q, n, ["user"], 5).candidates) == 2

@@ -601,3 +601,24 @@ Finding 10 of the 2026-12-23 deep review: findings 1 to 9 all existed while ever
 - **The same notes cover findings 1, 2, 3 and 5:** an open reminder heads packets without pushing an answer out and stops when it is closed; a corrected note answers with its new text; 61 unused days archive none of them. The tests that came with each fix stay.
 - **Planted bugs.** 22 of the 38 could change what a user sees or stores; the other 16 touch counters, labels, id lengths or cache sizes. Planted again in today's code: 19 of the 22 passed unnoticed, 18 of those are now caught, each by an assertion about behaviour. The last one changes only the size of a reindex batch, so there is nothing to catch.
 - Test code only. Product code did not change and no new defect was found.
+
+## 82. 2026-12-28 saved questions and a session list (WP-36)
+
+Recall at 10,000 memories misses questions that share no word with the note (#57). The operator asked for options and chose to build two of them.
+
+- **Questions.** A memory may carry up to three questions it answers, written by whoever saves it. They are rows of their own in the vector table (chunks -1, -2, -3), so there is no new table and no reindex, the text ranks as before, and deleting or replacing a record takes them along. They are a search aid, not a claim: packets do not show them. A correction keeps them unless it brings its own.
+- **Session list.** Session notes are also ranked by themselves, because thousands of project notes bury them.
+- **Both count only when close.** A separate list always has a first place to give away. Without a limit, a session list put an unrelated session note first for most ordinary questions (right note first: 73% -> 32% at 117 memories), and questions on half the notes pushed down notes without one (recall@5 at 1,000: 0.913 -> 0.750). So a question counts only if it is closer to the query than every memory text, and session notes only within `session_margin` (0.1) of the best text. The margin was picked on the dev split: all 8 session queries are at or inside it, 1 of 44 others is.
+- **Result, dev split only,** real stack, 78 dev queries; the other 26, one per target, were the saved questions. Every synthetic note had one question too, from its template:
+
+  | hybrid recall@5 / nDCG@10 | neither | session list | both |
+  | --- | --- | --- | --- |
+  | 117 memories | 0.962 / 0.884 | 0.962 / 0.884 | 0.974 / 0.937 |
+  | 10,000, no question saved | 0.821 / 0.765 | 0.846 / 0.790 | 0.846 / 0.790 |
+  | 10,000, one on every note | 0.821 / 0.765 | 0.846 / 0.791 | 0.910 / 0.866 |
+
+  Search p95 at 10,000 was 94 to 122 ms on a 4-core Linux container (target 250 ms). With a question on every note the table passes `ann_min_rows` and search is approximate; the last row was measured that way.
+- **Not claimed.** The saved questions were written by the fixture's author, not by an assistant at save time. No held-out run at scale was made (two remain, #57). The gate's fixtures carry no questions, so `retrieval_scale` can only show the session list. WP-22 stays `blocked` and `miss_status` stays `degraded`.
+- **Contracts:** `MemoryRecord` v3 (v2 records stay readable), `ExperienceRecordIn` v5, `MemoryCorrectIn` v4. Code from before this change cannot read records it writes.
+- `humanai questions missing` and `questions set` add questions to memories that have none. There is no MCP tool for it, and nothing calls a model.
+- PROPOSED, for the operator: whether the gate's scale corpus should carry questions. That changes what the gate measures (SPEC 11.2), so it was not done here.

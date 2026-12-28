@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 
 from .cognition import PendingRequest, PublicationState, TaskState
 from .core import (AssertionKey, Attribution, Contract, EvidenceId, Goal, GoalStatus, IndexingStatus, MemoryKind,
-                   MemoryRecord, NonEmpty, Scope, SourceActor, Unit, UtcDatetime)
+                   MAX_QUESTIONS, MemoryRecord, NonEmpty, Question, Scope, SourceActor, Unit, UtcDatetime)
 
 
 class TimeRange(Contract):
@@ -120,6 +120,9 @@ class ExperienceEvent(Contract):
     due_at: UtcDatetime | None = None  # prospective (commitment) only: when it comes due
     importance: Unit | None = Field(default=None, description="0 to 1. Leave out for an ordinary note, which is kept. "
                                     "Below 0.5: a passing note that may be archived after about two unused months.")
+    questions: list[Question] = Field(default=[], max_length=MAX_QUESTIONS, description="One to three short questions "
+                                      "this answers, in the words someone would later ask with, not the words of "
+                                      "`content`. They help search find it.")
 
     @model_validator(mode="after")
     def _due(self) -> ExperienceEvent:
@@ -129,7 +132,7 @@ class ExperienceEvent(Contract):
 
 
 class ExperienceRecordIn(Contract):
-    contract_version: Literal[4] = 4
+    contract_version: Literal[5] = 5
     event: ExperienceEvent
     idempotency_key: NonEmpty
 
@@ -151,7 +154,7 @@ class CommitmentClose(StrEnum):
 
 
 class MemoryCorrectIn(Contract):
-    contract_version: Literal[3] = 3
+    contract_version: Literal[4] = 4
     memory_id: UUID
     correction: NonEmpty
     evidence: str | None = None
@@ -160,6 +163,8 @@ class MemoryCorrectIn(Contract):
     expected_version: int = Field(ge=1)
     close: CommitmentClose | None = None  # commitment only: it is done or dropped; `correction` says how it ended
     due_at: UtcDatetime | None = None  # commitment only: move it; None keeps the current due time
+    questions: list[Question] | None = Field(default=None, max_length=MAX_QUESTIONS, description="Questions the "
+                                             "corrected memory answers. Left out, the old ones are kept.")
 
     @model_validator(mode="after")
     def _close_or_move(self) -> MemoryCorrectIn:

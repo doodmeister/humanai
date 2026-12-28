@@ -695,6 +695,15 @@ class GraphStore:
             ns=namespace, sc=[Scope(x).value for x in scopes], n=limit).data(), write=False)
         return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
 
+    def without_questions(self, namespace: str, scopes: Collection[Scope], limit: int) -> list[MemoryRecord]:
+        """Memories in ordinary recall that carry no saved question (WP-36), newest first. Matches the stored JSON:
+        inside a string value its quotes would be escaped, so note text cannot look like the field."""
+        rows = self._tx(lambda tx: tx.run(
+            "MATCH (m:Memory {namespace: $ns}) WHERE m.scope IN $sc AND m.lifecycle IN ['active', 'disputed'] "
+            "AND NOT m.doc CONTAINS $has RETURN m.doc AS doc ORDER BY m.event_time DESC, m.id LIMIT $n",
+            ns=namespace, sc=[Scope(x).value for x in scopes], has='"questions":["', n=limit).data(), write=False)
+        return [MemoryRecord.model_validate_json(r["doc"]) for r in rows]
+
     def touch_access(self, namespaces: Collection[str], ids: Collection[str], at: datetime) -> int:
         """Recall metadata only (last access, count): no version, no outbox, never confidence or support (SPEC 5.1).
         ponytail: a concurrent full-record write may drop one increment; access is metadata, not canonical truth."""

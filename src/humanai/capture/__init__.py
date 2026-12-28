@@ -22,8 +22,8 @@ from pathlib import Path
 from pydantic import Field
 
 from humanai.contracts import (AssertionKey, Attribution, AttributionMode, CommitmentClose, Contract, EntityAlias,
-                               EpistemicStatus, IndexingStatus, Lifecycle, MemoryKind, MemoryRecord, MergeConflict,
-                               MergePreview, RevisionKind, Scope, SourceActor, UtcDatetime, norm_name)
+                               EpistemicStatus, IndexingStatus, Lifecycle, MAX_QUESTIONS, MemoryKind, MemoryRecord,
+                               MergeConflict, MergePreview, Question, RevisionKind, Scope, SourceActor, UtcDatetime, norm_name)
 from humanai.graph import GraphStore, Resurrection, VersionConflict
 from humanai.settings import Settings
 
@@ -51,6 +51,7 @@ class Statement(Contract):
     importance: float = Field(default=0.5, ge=0, le=1)
     entities: list[str] = []
     tags: list[str] = []
+    questions: list[Question] = Field(default=[], max_length=MAX_QUESTIONS)
     evidence: str | None = None
     valid_from: UtcDatetime | None = None
     sources: list[str] = []  # memory ids this record is derived from (WP-15): a corrected/deleted source makes it stale
@@ -232,7 +233,7 @@ class CaptureService:
         now = datetime.now(timezone.utc)
         return MemoryRecord(
             id=uuid.uuid5(_ID_NS, f"{namespace}|{event_id}|{n}"), record_version=1, namespace=namespace,
-            scope=st.scope, kind=st.kind, content=st.content, entity_refs=st.entities, tags=st.tags,
+            scope=st.scope, kind=st.kind, content=st.content, questions=st.questions, entity_refs=st.entities, tags=st.tags,
             event_time=st.occurred_at, recorded_time=now, valid_from=st.valid_from,
             provenance={"source_actor": st.source_actor, "source_type": st.source_type,
                         "source_event_ids": [event_id], "source_memory_ids": st.sources,
@@ -330,12 +331,14 @@ class CaptureService:
                 source_actor: SourceActor = SourceActor.user, evidence: str | None = None,
                 occurred_at: datetime | None = None, tags: list[str] | None = None,
                 sources: list[str] | None = None, close: CommitmentClose | None = None,
-                due_at: datetime | None = None, client: str | None = None, keep_value: bool = False) -> Ack:
+                due_at: datetime | None = None, client: str | None = None, keep_value: bool = False,
+                questions: list[str] | None = None) -> Ack:
         """Supersede `memory_id` at `expected_version` (VersionConflict if stale). Never edits history in place.
         `tags`/`sources` replace the old record's for the new version (WP-15 derived records: a new state or a
         rebuilt chapter cites its current sources).
         A reworded commitment keeps its due time unless `due_at` moves it. `close` ends it: the new version is an
         ordinary episode saying how it ended, so nothing is due or delivered any more.
+        `questions` replaces the saved questions; None keeps them, since a corrected answer mostly answers the same ones.
         `client` is the authenticated client that sent it: `source_actor` alone cannot tell the user's own
         correction from one an assistant relayed (WP-30).
         The structured value (WP-32): `value` is what holds now; `keep_value` says the new text states the same
@@ -364,7 +367,8 @@ class CaptureService:
         st = Statement(content=content, scope=old.scope, occurred_at=when, kind=kind_, source_actor=source_actor,
                        source_type=source_type, attribution=old.attribution, assertion=assertion, change=kind,
                        evidence=evidence, entities=old.entity_refs, tags=tags_, valid_from=due,
-                       importance=old.importance, sources=[] if sources is None else sources)
+                       importance=old.importance, sources=[] if sources is None else sources,
+                       questions=old.questions if questions is None else questions)
         with self._lock((namespace, old.scope) if old.assertion else None):
             if cleared and not close and old.lifecycle in (Lifecycle.active, Lifecycle.disputed) \
                     and self._contradicted(namespace, old):
@@ -653,6 +657,22 @@ class CaptureService:
         w = self.store.update_memory(new, expected_version, idempotency_key=f"pin:{idempotency_key}")
         self._invalidate(namespace, str(memory_id))
         return Ack(True, "replayed" if w.replayed else ("pinned" if pinned else "unpinned"), w.record_id, w.version)
+
+    def set_questions(self, namespace: str, scopes: list[Scope], memory_id: str, questions: list[str],
+                      expected_version: int, idempotency_key: str) -> Ack:
+        """Replace the questions saved with a memory (WP-36). Its content and history stay as they are."""
+        from humanai.graph import NotFound
+        rec = self.store.get_memory(namespace, scopes, memory_id)
+        if rec is None:
+            raise NotFound(str(memory_id))
+        new = rec.model_copy(update={"questions": questions, "contract_version": 3})  # the store validates it
+        w = self.store.update_memory(new, expected_version, idempotency_key=f"questions:{idempotency_key}")
+        self._invalidate(namespace, str(memory_id))
+        return Ack(True, "replayed" if w.replayed else "questions_set", w.record_id, w.version,
+                   indexing=self._index_now([str(memory_id)], namespace))
+
+    def without_questions(self, namespace: str, scopes: list[Scope], limit: int) -> list[MemoryRecord]:
+        return self.store.without_questions(namespace, scopes, limit)
 
     def record_access(self, namespaces: list[str], memory_ids: list[str], at: datetime | None = None) -> int:
         """A useful recall updates access metadata only; it never raises confidence or adds support (SPEC 5.1)."""

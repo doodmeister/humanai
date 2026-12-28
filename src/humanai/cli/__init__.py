@@ -58,6 +58,14 @@ def main(argv: list[str] | None = None) -> int:
     pn.add_argument("memory_id")
     pn.add_argument("--version", type=int, required=True, help="the record version you are pinning")
     pn.add_argument("--off", action="store_true", help="unpin")
+    qs = sub.add_parser("questions", help="questions saved with memories help search find them: list what lacks one, or set")
+    qx = qs.add_subparsers(dest="action", required=True)
+    qm = qx.add_parser("missing", help="memories without a question, newest first, with id, version and text")
+    qm.add_argument("--limit", type=int, default=50)
+    qa = qx.add_parser("set", help="replace a memory's questions (up to three, in the words someone would ask with)")
+    qa.add_argument("memory_id")
+    qa.add_argument("questions", nargs="+")
+    qa.add_argument("--version", type=int, required=True, help="the record version you are changing")
     ua = sub.add_parser("unarchive", help="bring an archived memory back into recall (`retention archived` lists them)")
     ua.add_argument("memory_id")
     ua.add_argument("--version", type=int, required=True, help="the record version you are bringing back")
@@ -247,6 +255,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "pin":
         return _client(s, layout, "POST", "/v1/memory/pin", {"memory_id": args.memory_id,
                                                              "expected_version": args.version, "pinned": not args.off})
+    if args.cmd == "questions":
+        if args.action == "missing":
+            return _client(s, layout, "GET", f"/v1/memory/questions?limit={args.limit}")
+        return _client(s, layout, "POST", "/v1/memory/questions", {"memory_id": args.memory_id, "questions": args.questions,
+                                                                   "expected_version": args.version})
     if args.cmd == "unarchive":
         return _client(s, layout, "POST", "/v1/memory/unarchive", {"memory_id": args.memory_id,
                                                                    "expected_version": args.version})

@@ -140,6 +140,10 @@ class RetrievalS(_S):
     weight_lexical: float
     weight_graph: float
     weight_task: float
+    weight_question: float
+    weight_session: float
+    session_k: int
+    session_margin: float
     rerank_confidence: float
     rerank_importance: float
     rerank_recency: float

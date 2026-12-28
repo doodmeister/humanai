@@ -1,7 +1,8 @@
 """Derived vector index over embedded LanceDB (SPEC 4, 10). Never authoritative: rebuildable from Neo4j.
 
 Layout: `<root>/data/vector/CURRENT` names the serving generation directory (`gen-0001`, ...); inside it
-one table per embedding version. Rows are keyed `<record_id>:<chunk>` with typed filter columns.
+one table per embedding version. Rows are keyed `<record_id>:<chunk>` with typed filter columns. Chunks 0, 1, ... are
+the text; -1, -2, ... are the questions saved with the record (WP-36), which only `search(questions=True)` compares.
 An upsert is one LanceDB commit (`merge_insert` that also deletes the record's surplus chunks) and is
 version-guarded: an older record_version never replaces a newer indexed one.
 Search reports `exact` (flat scan) until an IVF_PQ index exists, then `ann`; rows written after the
@@ -198,11 +199,13 @@ class VectorIndex:
 
     def search(self, vector, namespace: str, scopes: Collection[str], limit: int,
                kinds: Collection[str] | None = None, lifecycles: Collection[str] | None = None,
-               exact: bool = False, ids: Collection[str] | None = None) -> SearchResult:
-        """Prefiltered cosine search, deduplicated to the best chunk per record. `ids` restricts it to those records."""
+               exact: bool = False, ids: Collection[str] | None = None, questions: bool = False) -> SearchResult:
+        """Prefiltered cosine search, deduplicated to the best chunk per record. `ids` restricts it to those records;
+        `questions` compares the saved questions instead of the text."""
         if ids is not None and not ids:
             return SearchResult([], "exact", 0, 1.0)
-        where = [f"namespace = {_lit(namespace)}", f"scope IN ({', '.join(_lit(x) for x in scopes)})"]
+        where = [f"namespace = {_lit(namespace)}", f"scope IN ({', '.join(_lit(x) for x in scopes)})",
+                 "chunk < 0" if questions else "chunk >= 0"]
         if ids is not None:
             where.append(f"record_id IN ({', '.join(_lit(_uuid(i)) for i in ids)})")
         if kinds:
@@ -302,12 +305,15 @@ class VectorIndex:
 
 # ---------- rows from canonical records ----------
 
-def rows_for(rec, vectors, texts: list[str], embedding_version: str) -> list[dict]:
-    return [{"row_id": f"{rec.id}:{i}", "record_id": str(rec.id), "chunk": i, "record_version": rec.record_version,
+def rows_for(rec, vectors, texts: list[str], embedding_version: str, questions: int = 0) -> list[dict]:
+    """One row per text: the content's chunks, the last `questions` of them being the record's questions."""
+    first = len(texts) - questions
+    return [{"row_id": f"{rec.id}:{n}", "record_id": str(rec.id), "chunk": n, "record_version": rec.record_version,
              "content_version": rec.indexing.content_version, "namespace": rec.namespace, "scope": rec.scope.value,
              "kind": rec.kind.value, "lifecycle": rec.lifecycle.value, "valid_from": rec.valid_from,
              "valid_to": rec.valid_to, "embedding_version": embedding_version, "text": text,
-             "vector": v.tolist()} for i, (text, v) in enumerate(zip(texts, vectors))]
+             "vector": v.tolist()} for i, (text, v) in enumerate(zip(texts, vectors))
+            for n in [i if i < first else first - 1 - i]]
 
 
 # ---------- stale-candidate rejection (SPEC 4) ----------

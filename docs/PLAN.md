@@ -540,7 +540,7 @@ Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir>
 Non-goals: text in backups; superseded versions; the note `doctor` submits and leaves for 30 days.
 
 ### WP-35 Tests with data like the operator's
-Status: in_progress
+Status: verified
 Agent: claude-opus-5-6
 Depends: WP-34
 Flags: serial

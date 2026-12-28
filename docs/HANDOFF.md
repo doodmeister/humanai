@@ -805,3 +805,11 @@ Decided: see decisions.md #81.
 Open: the invented notes are easier than the operator's (23 of 26 first, against 11 of 18). The planted bugs were run without the tests that restart the stack or purge files. Not run: tests/e2e, the eval gate.
 Needs: none
 Next: the packet's exit command on Windows from a separate clone.
+
+## 2026-12-28 claude-opus-5-6 WP-35 verified
+Did: ran the exit command on Windows at 59af755, in a separate clone. Only these notes changed since.
+Evidence: Windows PowerShell, `uv run pytest tests/<dir> -q -m "not live"` -> graph 25, vector 18, retention 24, capture 22, entity 17, retrieval 30 passed; `check_plan: OK`. `doctor --live` -> 34 pass, 0 fail, 2 warn (Linux, no provider signed in, entry above); not run on Windows, because it makes paid calls and no product code changed.
+Decided: see decisions.md #81.
+Open: as in the entry above. All ten findings of the 2026-12-23 review are now settled.
+Needs: none
+Next: none for this packet.

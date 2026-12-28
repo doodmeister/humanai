@@ -538,3 +538,15 @@ Scenarios: S15
 Deliver: decisions.md #79: a purge also clears what a reused block keeps behind a shorter value, and stores purged by the older method get one more purge.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for graph and daemon; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: text in backups; superseded versions; the note `doctor` submits and leaves for 30 days.
+
+### WP-35 Tests with data like the operator's
+Status: verified
+Agent: claude-opus-5-6
+Depends: WP-34
+Flags: serial
+Owns: `tests/retrieval/work_notes.py`, `tests/retrieval/test_work_notes.py`, the WP-35 tests in `tests/graph`, `tests/capture`, `tests/entity`, `tests/vector`, `tests/retrieval` and `tests/retention`
+Spec: 6, 11
+Scenarios: S2, S4
+Deliver: decisions.md #81: recall is tested on long notes without structured values or names, and the bugs planted by the review that matter are caught.
+Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for graph, capture, entity, vector, retrieval and retention; on any OS `uv run humanai doctor --live` on a started isolated root 0 fail (no product code changes), `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
+Non-goals: product code; the gate's fixtures and thresholds; new recall features.

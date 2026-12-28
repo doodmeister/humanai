@@ -210,6 +210,9 @@ def test_ann_mode_recall_and_rows_before_refresh(env, tmp_path):
         e = i.search(q, "ann", ["user"], 10, exact=True)
         assert a.mode == "ann" and e.mode == "exact" and e.probed_fraction == 1.0
         assert a.probed_fraction < 0.5  # a real partial probe, not a full scan labeled ANN
+        some = [str(r.id) for r in recs[::60]]  # a time window's ids (WP-35): all compared, none missed
+        w = i.search(q, "ann", ["user"], 40, ids=some)
+        assert w.mode == "exact" and {c.record_id for c in w.candidates} == set(some)
         overlap.append(len({c.record_id for c in a.candidates} & {c.record_id for c in e.candidates}) / 10)
     recall = sum(overlap) / len(overlap)
     print(f"ANN recall@10 vs exact over 50 queries, 2400 rows, {i.ann_partitions()} partitions, "
@@ -223,6 +226,14 @@ def test_ann_mode_recall_and_rows_before_refresh(env, tmp_path):
     assert res.mode == "ann" and res.unindexed_rows == 30 and res.candidates[0].record_id == str(new[3].id)
     assert "optimized" in i.maintain()
     assert i.search(nv[3], "ann", ["user"], 1).unindexed_rows == 0
+
+
+def test_a_record_without_content_is_indexed_by_its_summary(env):
+    """WP-35 (decisions.md #81)."""
+    s, _, _, emb = env
+    rows = build_rows(s, memory("sum", " ", summary="the boiler was serviced in May"), emb)
+    [want] = emb.embed(["the boiler was serviced in May"])
+    assert len(rows) == 1 and np.allclose(rows[0]["vector"], want, atol=1e-5)
 
 
 def test_exact_regime_compacts_one_fragment_per_write(env, tmp_path):

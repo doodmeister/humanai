@@ -2,6 +2,7 @@
 
 Real components only: isolated native Neo4j, pinned MiniLM via ONNX Runtime, embedded LanceDB (see conftest).
 """
+import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -289,6 +290,23 @@ def test_delete_hides_purges_and_cannot_resurrect(env):
     reindex(s, env[1], g, emb, say=lambda *_: None)
     rebuilt = VectorIndex.open_current(s, env[1], emb.version, emb.dim)
     assert rebuilt.generation != idx.generation and rebuilt._t().count_rows(f"record_id = '{a.memory_id}'") == 0
+
+
+def test_the_deletion_ledger_names_the_last_version_that_existed(env, tmp_path):
+    """WP-35 (decisions.md #81): a restore re-creates tombstones from this line."""
+    cap = env[5]
+    n = ns()
+    a = cap.remember(n, st("The bike lock code is 7731."), key())
+    r = env[2].get_memory(n, ["project"], a.memory_id)
+    assert (r.record_version, r.indexing.content_version) == (1, 1)
+    before, cap.deletion_ledger = cap.deletion_ledger, tmp_path / "deletions.jsonl"
+    try:
+        cap.delete(n, a.memory_id, key())
+    finally:
+        cap.deletion_ledger = before
+    [line] = (tmp_path / "deletions.jsonl").read_text(encoding="utf-8").splitlines()
+    entry = json.loads(line)
+    assert (entry["id"], entry["last_version"]) == (a.memory_id, 1) and "7731" not in line
 
 
 def test_delete_hides_immediately_even_before_vector_purge(env):

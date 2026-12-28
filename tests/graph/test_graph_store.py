@@ -3,6 +3,7 @@
 The instance lives under a temp root containing a space and runs on a free loopback port; it is
 installed and started through the real CLI and stopped with `off` at the end. No mocks.
 """
+import hashlib
 import os
 import socket
 import subprocess
@@ -16,7 +17,7 @@ import pytest
 
 from humanai.contracts import Goal, MemoryRecord
 from humanai.graph import (LATEST, GraphError, GraphStore, GraphUnavailable, NotFound, Resurrection,
-                           VersionConflict, migrate, schema_report)
+                           SourceUnavailable, VersionConflict, migrate, schema_report)
 from humanai.settings import load
 
 pytestmark = pytest.mark.integration
@@ -282,6 +283,78 @@ def test_batch_and_iteration_reads(store):
     seen = [r.id for r in store.iter_memories(page=2)]
     assert len(seen) == len(set(seen)) == store.memory_count() and {r.id for r in recs} <= set(seen)
     assert store.outbox_pending_count() == len(store.pending_outbox(1_000_000))
+
+
+# ---------- WP-35 (decisions.md #81): bugs planted by the 2026-12 review that no test caught ----------
+
+def test_a_memory_is_refused_when_its_source_text_is_gone_or_changed(store):
+    n, eid = ns(), uuid.uuid4()
+    store.record_event(n, "user", eid, NOW, "user", "chat", "I moved to Lisbon.")
+    said, other = (hashlib.sha256(x).hexdigest() for x in (b"I moved to Lisbon.", b"I moved to Porto."))
+    src = {"source_actor": "user", "source_type": "chat", "source_event_ids": [eid]}
+    changed, good, late = (memory(n, provenance=src) for _ in range(3))
+    with pytest.raises(SourceUnavailable):
+        store.create_memory(changed, source_sha256=other)
+    assert store.create_memory(good, source_sha256=said).version == 1
+    store.expire_event(n, str(eid), "test", idempotency_key=f"x{eid}")
+    with pytest.raises(SourceUnavailable):
+        store.create_memory(late, source_sha256=said)
+    assert set(store.get_memories(n, ["user"], [r.id for r in (changed, good, late)])) == {str(good.id)}
+
+
+def test_a_new_version_is_linked_to_the_one_it_replaces(store):
+    n = ns()
+    old = memory(n)
+    store.create_memory(old)
+    new = memory(n, content="User prefers spaces.", revision={"supersedes": [old.id], "kind": "correction"})
+    closed = MemoryRecord(**{**old.model_dump(), "lifecycle": "superseded",
+                             "revision": {"superseded_by": new.id, "kind": "correction"}})
+    store.commit_memories(n, [new], [(closed, 1)])
+    assert count(store, "MATCH (:Memory {id: $a})-[:SUPERSEDES]->(:Memory {id: $b}) RETURN count(*)",
+                 a=str(new.id), b=str(old.id)) == 1
+
+
+def test_only_events_acknowledged_before_the_cutoff_are_compacted(store):
+    n = ns()
+    first, second, waiting = memory(n), memory(n), memory(n)
+    for r in (first, second):
+        store.create_memory(r)
+        store.ack_outbox([e.seq for e in store.pending_outbox(100_000) if e.record_id == str(r.id)])
+    store.create_memory(waiting)
+    cutoff = datetime.fromisoformat(store.driver.execute_query(
+        "MATCH (o:Outbox {record_id: $id}) RETURN o.acked_at AS t", {"id": str(second.id)},
+        database_=store.database).records[0]["t"])
+    store.compact_outbox(cutoff, 100_000)
+    left = {r["id"] for r in store.driver.execute_query(
+        "MATCH (o:Outbox {namespace: $n}) RETURN o.record_id AS id", {"n": n}, database_=store.database).records}
+    assert left == {str(second.id), str(waiting.id)}
+
+
+def test_records_of_a_name_are_open_direct_and_about_that_name(store):
+    n = ns()
+
+    def about(who, **kw):
+        r = memory(n, content=f"{who} lives in Lima.", assertion={"subject": who, "predicate": "lives_in",
+                                                                  "value": "Lima"}, **kw)
+        store.create_memory(r)
+        return r.id
+    ana = about("person:ana")
+    about("person:ben")
+    about("person:ana", lifecycle="superseded", revision={"superseded_by": ana, "kind": "correction"})
+    about("person:ana", attribution={"mode": "quoted", "speaker": "Ben", "about": "person:ana"})
+    store.create_memory(memory(n))  # most real notes: no structured value at all
+    assert [r.id for r in store.subject_records(n, "user", ["Person:Ana"])] == [ana]
+
+
+def test_an_import_writes_an_event_once_and_never_a_deleted_one(store):
+    n = ns()
+    kept, deleted = str(uuid.uuid4()), str(uuid.uuid4())
+    store.ensure_tombstone({"id": deleted, "namespace": n, "record_type": "event"})
+    events = [{"id": i, "scope": "user", "occurred_at": NOW.isoformat(), "recorded_at": NOW.isoformat(),
+               "source_actor": "user", "source_type": "chat", "content": "hello"} for i in (kept, deleted)]
+    assert store.import_records(n, [], events, [], [])["event"] == [kept]
+    assert not store.import_records(n, [], events, [], []).get("event")  # the same import again
+    assert count(store, "MATCH (e:Event {namespace: $n}) RETURN count(e)", n=n) == 1
 
 
 # ---------- WP-33: the text of a deleted memory leaves the database files ----------

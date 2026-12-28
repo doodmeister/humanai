@@ -591,3 +591,13 @@ Finding 9 of the 2026-12-23 deep review: every registered client uses the namesp
 - **Decided by the operator (2026-12-28):** keep sharing, and correct the manual. The alternative was to store a project with each memory and filter on it, which also needs the existing memories sorted.
 - Changed: `docs/MANUAL.md` 6.3 and the registration section, `README.md`. No code: scopes, filters and the contract stay as they are. The text for `CLAUDE.md` / `AGENTS.md` (`mcp/snippet.md`) and the server's own instructions make no claim about projects.
 - Keeping projects apart remains possible later. Memories saved until then carry no project name, except where their text says it.
+
+## 81. 2026-12-28 tests with data like the operator's (WP-35)
+
+Finding 10 of the 2026-12-23 deep review: findings 1 to 9 all existed while every check passed. The recall fixtures are short single facts, many with a structured value or linked names. The operator's notes are longer, and almost none has either. The review also planted 130 small bugs in the storage and recall code; 38 went unnoticed.
+
+- **Work notes.** `tests/retrieval/work_notes.py` holds 43 invented notes and 26 questions. Only the proportions come from a real install: long overlapping notes, mostly episodic, one rating, no value, no names, end-of-session summaries that touch many topics. This repository is public, so no text or question of the operator is in it. The invented notes are still somewhat shorter than the real ones, and easier: 23 of 26 right notes come first, against 11 of 18 on the operator's own questions.
+- **The bar.** Search must have the right note in the top 5 and the packet must contain it, for every question. That was the operator's result too (18 of 18). The measured worst place is 3. The gate's fixtures and thresholds are unchanged.
+- **The same notes cover findings 1, 2, 3 and 5:** an open reminder heads packets without pushing an answer out and stops when it is closed; a corrected note answers with its new text; 61 unused days archive none of them. The tests that came with each fix stay.
+- **Planted bugs.** 22 of the 38 could change what a user sees or stores; the other 16 touch counters, labels, id lengths or cache sizes. Planted again in today's code: 19 of the 22 passed unnoticed, 18 of those are now caught, each by an assertion about behaviour. The last one changes only the size of a reindex batch, so there is nothing to catch.
+- Test code only. Product code did not change and no new defect was found.

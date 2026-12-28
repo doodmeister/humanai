@@ -53,6 +53,12 @@ def test_decide_gives_a_reason_for_every_outcome():
         assert d.action == "keep" and d.reason == f"protected: {rule}"
 
 
+def test_a_note_exactly_at_the_limit_is_kept():
+    """WP-35 (decisions.md #81)."""
+    d = decide(S, rec(days=2 * S.retention.episode_half_life_days), NOW, [])
+    assert d.activation == S.retention.archive_activation == 0.25 and d.action == "keep"
+
+
 def test_age_counts_from_the_recording_date_of_a_backdated_note():
     d = decide(S, rec(days=400, recorded=1), NOW, [])
     assert d.action == "keep" and d.activation > 0.9, d

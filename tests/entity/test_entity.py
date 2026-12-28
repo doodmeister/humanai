@@ -117,6 +117,28 @@ def test_merge_disputes_with_a_question_and_unmerge_restores(env):
     assert cap.unmerge(n, str(m.alias.id), apply=True).replayed  # already revoked: reported, not an error
 
 
+def test_an_unmerge_reaches_search_caches_and_links(env):
+    """WP-35 (decisions.md #81): bugs planted by the 2026-12 review that no test caught."""
+    s, store, cap = env
+    n = ns()
+    sam, lee = two_names(cap, n)
+    m = cap.merge(n, P, "person:sam", "person:sam lee", apply=True)
+    links = lambda: store.driver.execute_query(  # noqa: E731
+        "MATCH (a:Memory {namespace: $n})-[r:CONTRADICTS]->() RETURN count(r) AS c", {"n": n},
+        database_=store.database).records[0]["c"]
+    assert links() == 2 and cap.index.indexed_versions([sam, lee]) == {sam: 2, lee: 2}
+    dropped = []
+    hook = lambda namespace, mid: dropped.append(mid)  # noqa: E731
+    cap.invalidators.append(hook)
+    try:
+        cap.unmerge(n, str(m.alias.id), apply=True)
+    finally:
+        cap.invalidators.remove(hook)
+    assert ids(dropped) == ids([sam, lee])  # cached packets that still say "disputed" go
+    assert cap.index.indexed_versions([sam, lee]) == {sam: 3, lee: 3}  # search at once, not at the next pass
+    assert links() == 0
+
+
 def test_a_weaker_source_never_disputes_a_stronger_one(env):
     _, store, cap = env
     n = ns()

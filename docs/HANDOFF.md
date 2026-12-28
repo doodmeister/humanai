@@ -797,3 +797,11 @@ Decided: see decisions.md #80.
 Open: finding 10 of the review (tests use tidier data than the operator has).
 Needs: none
 Next: finding 10, if the operator asks for it.
+
+## 2026-12-28 claude-opus-5-6 WP-35 in_progress (Windows run left)
+Did: `tests/retrieval/work_notes.py` and `test_work_notes.py` (43 invented notes shaped like real ones, 26 questions), and tests for the planted bugs that nothing caught, in `tests/graph`, `capture`, `entity`, `vector`, `retrieval` and `retention`. No product code. Also: PR #15 and #16 are merged and live on the operator's PC where they apply.
+Evidence (Linux, real stack): graph 25, capture 22, entity 17, vector 17 (1 skipped), retrieval 30, retention 24 passed. Planted bugs on today's code: before, 3 of 22 caught; now 21 of 22, each by a named test; the last changes only a batch size. `doctor --live` on a throwaway root with no provider signed in -> 34 pass, 0 fail, 2 warn; `off` -> owned processes remaining: 0.
+Decided: see decisions.md #81.
+Open: the invented notes are easier than the operator's (23 of 26 first, against 11 of 18). The planted bugs were run without the tests that restart the stack or purge files. Not run: tests/e2e, the eval gate.
+Needs: none
+Next: the packet's exit command on Windows from a separate clone.

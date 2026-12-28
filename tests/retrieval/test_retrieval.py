@@ -1,6 +1,7 @@
 """WP-06 behavior (SPEC 6; S3, S17, S1/S2 pieces): scope isolation incl. graph expansion, injected instructions,
 token-budgeted packet, conflicts, history, attribution labels, caches, degraded vector store. Real stores only.
 """
+import dataclasses
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ import pytest
 from humanai.capture import Statement
 from humanai.contracts import AssertionKey, Attribution
 from humanai.projector import project_once
-from humanai.retrieval import MODES, Query, RetrievalService, View
+from humanai.retrieval import MODES, Hit, Query, RetrievalService, View
 from humanai.vector import VectorIndex
 
 pytestmark = pytest.mark.integration
@@ -303,3 +304,69 @@ def test_stage_latency_is_reported(env):
     for _ in range(window + 5):
         env.svc.search(Query("Kestrel", view, mode="lexical"))
     assert count("lexical") == window
+
+
+# ---------- WP-35 (decisions.md #81): bugs planted by the 2026-12 review that no test caught ----------
+
+def test_global_notes_join_a_view_only_through_the_user_scope(env):
+    n, me = ns(), ns()
+    tea = remember(env, me, "I drink rooibos tea after lunch.", scope="user").memory_id
+    diary = remember(env, me, "Project diary: we drink rooibos tea after lunch.").memory_id
+    q = "what tea is drunk after lunch?"
+    assert ids(env.svc.search(Query(q, View(n, ("project", "user"), me)))) == [tea]
+    assert ids(env.svc.search(Query(q, View(n, ("project",), me)))) == []
+    assert ids(env.svc.search(Query(q, View(n, ("project", "user"))))) == []
+    assert View(me, ("user",), me).groups() == [(me, ["user"])]  # the same namespace is not searched twice
+    assert diary not in ids(env.svc.search(Query(q, View(me, ("user",), me))))
+
+
+def test_a_time_range_may_be_open_on_either_side(env, crowded_window):
+    n, inside = crowded_window
+    cut, view = datetime(2026, 1, 1, tzinfo=timezone.utc), View(n, ("project",))
+    late = env.svc.search(Query("deploy freeze checklist", view, time_range=(cut, None)))
+    early = env.svc.search(Query("deploy freeze checklist", view, time_range=(None, cut)))
+    assert ids(late) == [inside] and early.hits and inside not in ids(early)
+
+
+def test_a_window_of_exactly_the_limit_is_still_filtered_first(env, crowded_window, monkeypatch):
+    n, _ = crowded_window
+    window = (datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2027, 1, 1, tzinfo=timezone.utc))  # 36 notes
+    q = Query("deploy freeze checklist", View(n, ("project",)), mode="dense", time_range=window)
+    for limit, degraded in ((36, []), (35, ["time_filter_after_cap"])):
+        monkeypatch.setattr(env.svc, "r", env.svc.r.model_copy(update={"time_prefilter_max_ids": limit}))
+        assert env.svc.search(q).degraded == degraded
+
+
+def test_at_equal_relevance_the_more_important_note_comes_first(env):
+    n = ns()
+    low, high = (remember(env, n, f"The shed key hangs on hook {i}.", importance=x).memory_id
+                 for i, x in ((1, 0.1), (2, 0.9)))
+    recs = env.store.get_memories(n, ["project"], [low, high])
+    for order in ((low, high), (high, low)):
+        ranked = env.svc._rerank([Hit(recs[i], 1.0) for i in order])
+        assert [str(h.record.id) for h in ranked] == [high, low]
+
+
+def test_a_packet_may_use_its_whole_budget_and_no_more(env):
+    n = ns()
+    for j in range(3):
+        remember(env, n, f"The compost heap was turned in week {j + 10} and smelled fine.")
+    q = Query("when was the compost heap turned?", View(n, ("project",)))
+    full = env.svc.context(q)
+    assert len(full.items) == 3
+    exact = env.svc.context(dataclasses.replace(q, token_budget=full.token_count))
+    less = env.svc.context(dataclasses.replace(q, token_budget=full.token_count - 1))
+    assert (len(exact.items), len(less.items)) == (3, 2)
+
+
+def test_many_notes_about_one_name_are_all_reachable(env):
+    """More linked notes than `rrf_k`: each one found over the graph still scores above zero."""
+    n = ns()
+    first = remember(env, n, "Kestrel compiles the nightly build.", entities=["Kestrel"]).memory_id
+    linked = {remember(env, n, f"{word} was discussed.", entities=["Kestrel"]).memory_id
+              for word in ("Paint", "Lunch", "Parking", "Carpets", "Plants", "Lamps", "Doors", "Chairs", "Coffee",
+                           "Badges", "Windows", "Fridges", "Posters", "Stairs", "Heating", "Phones")}
+    res = env.svc.search(Query("which machine compiles the nightly build?", View(n, ("project",)), mode="hybrid"))
+    over_graph = [h for h in res.hits if any(r.startswith("graph:") for r in h.reasons)]
+    assert ids(res)[0] == first and linked <= set(ids(res)) and len(over_graph) > env.s.retrieval.rrf_k + 1
+    assert all(h.score > 0 for h in res.hits)

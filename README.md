@@ -142,6 +142,7 @@ uv run humanai unregister claude_code   # removes only this application's entry
 
 Registration adds one MCP server entry through the client's own `mcp add` command and leaves your other servers
 and settings alone. Both clients share the namespace `default`, so what one records the other can recall.
+All your projects share that memory too: a note saved in one project can be recalled in the others.
 MCP availability does not make a client call the tools: paste `src/humanai/mcp/snippet.md` into your
 `CLAUDE.md` / `AGENTS.md`. Client-specific notes (headless approval settings) are in `docs/integrations.md`.
 

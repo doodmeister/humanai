@@ -114,7 +114,7 @@ DIRS: list[tuple[str, str]] = [
     ("mcp", "invariants"), ("lifecycle", "invariants"), ("goals", "executive"), ("retention", "invariants"),
     ("learning", "procedure"), ("reflection", "invariants"), ("providers/claude", "invariants"),
     ("providers/codex", "invariants"), ("ui", "invariants"), ("extraction", "invariants"),
-    ("entity", "invariants"), ("e2e", "invariants"),
+    ("entity", "invariants"), ("outcome", "invariants"), ("e2e", "invariants"),
 ]
 SKIP = {"e2e"}  # the gate's own tests start the gate: running them inside it would recurse
 

@@ -622,3 +622,15 @@ Recall at 10,000 memories misses questions that share no word with the note (#57
 - **Contracts:** `MemoryRecord` v3 (v2 records stay readable), `ExperienceRecordIn` v5, `MemoryCorrectIn` v4. Code from before this change cannot read records it writes.
 - `humanai questions missing` and `questions set` add questions to memories that have none. There is no MCP tool for it, and nothing calls a model.
 - PROPOSED, for the operator: whether the gate's scale corpus should carry questions. That changes what the gate measures (SPEC 11.2), so it was not done here.
+
+## 83. 2026-12-31 a test of whether HumanAI helps (WP-37)
+
+The gate shows that the parts work. Nobody has measured whether an assistant does better work with HumanAI than with something simpler. The operator chose to build a test of that before any new cognitive feature, and to be asked before each paid run.
+
+- **Method.** The same assistant lives through the same past sessions and then does the same tasks with no memory, a plain notes file, Claude Code's own memory, and HumanAI. It has to save and look up by itself, because a note that was never saved is a real failure. Hidden checks score the work; no model does.
+- **Rules, fixed before any result.** The number is HumanAI's pass rate minus the notes file's on memory tasks, averaged over projects, with a 95% interval over projects. All above zero: it helps more. All below zero: it does worse. Includes zero and stays under 15 points: too small to justify its upkeep. Otherwise the test cannot tell. The operator may change the 15 points, but only before the main run.
+- **Practice projects are never counted.** They find faults and measure the cost. `given` puts the fact in the prompt, so a task that fails even then, or passes without any memory, is fixed or dropped.
+- **Not `claude --restricted`.** Tried against a stand-in model: it also turns off CLAUDE.md and automatic memory, which three of the conditions need. The runner uses `--setting-sources project`, only the file tools and `--strict-mcp-config` instead, and a test reads what is sent to the model.
+- **Automatic memory** needs an ordinary terminal. The runner removes the markers of a nested session and gives each project its own `autoMemoryDirectory`.
+- **HumanAI is stopped and its data folder put back before every task,** so no task sees what another one saved.
+- **Limits.** The tasks favour memory, their author knows HumanAI, all past sessions happen on one day, and one assistant and model are tested. The notes instructions are modelled on HumanAI's snippet so that neither gets better coaching.

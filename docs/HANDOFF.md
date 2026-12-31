@@ -821,3 +821,11 @@ Decided: see decisions.md #82.
 Open: no held-out run at scale (two remain), so WP-22 stays `blocked`. The measured questions were written by the fixture's author, not by an assistant. Not run: tests/e2e, tests/lifecycle, the eval gate. Only the existing doctor check was extended, so the pass count is unchanged.
 Needs: contracts changed: `MemoryRecord` v3 (v2 stays readable), `ExperienceRecordIn` v5, `MemoryCorrectIn` v4; affected: WP-04, WP-06, WP-07, WP-12 and anything that reads records. One way: code from before this change cannot read records written with it, so back up before the first start.
 Next: the packet's exit command on Windows from a separate clone; `doctor --live` there makes paid calls and needs the operator's OK.
+
+## 2026-12-31 claude-opus-5-6 WP-37 unverified-external
+Did: `scripts/outcome` (runner, four conditions, report, two invented practice projects with 24 tasks and hidden checks) and `tests/outcome`; `tests/outcome` added to `suites.DIRS`. No product code. Started at the operator's request while WP-36, which is serial, waits for its Windows run; the paths do not overlap, and it was not set `in_progress` for that reason.
+Evidence (Linux, Claude Code 2.1.358 against a stand-in model on the same computer, nothing paid): `uv run pytest tests/outcome -q -m "not integration"` -> 42 passed; `-m integration` (real Neo4j, daemon and MCP bridge) -> 1 passed; `uv run pytest tests/e2e/test_e2e_unit.py -q` -> 12 passed; `check_plan: OK`.
+Decided: see decisions.md #83.
+Open: no model has done a task yet, so it is unknown which tasks are too easy or too hard and what a session costs. Not run: Windows, `doctor --live` (no product code changed), the eval gate, the rest of tests/e2e.
+Needs: none
+Next: `uv run pytest tests/outcome -q` on Windows, then the pilot in `scripts/outcome/README.md` once the operator approves its cost.

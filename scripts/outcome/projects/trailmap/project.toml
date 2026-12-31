@@ -1,0 +1,143 @@
+# Invented people and projects. Past sessions run in order; `after` names the folder in steps/ the user kept.
+
+[[session]]
+messages = [
+  "I help run a walking club and this is our little code base. What does each file do? Keep it brief please.",
+  "Perfect. We printed the spring leaflets yesterday and people finally stopped complaining about the numbers: length in kilometres with one decimal, and climb in feet, because half of the club grew up with feet for hills. It looks odd but that's how we print them.",
+]
+
+[[session]]
+messages = [
+  "Please add slug(name) in trailmap/text.py: 'Blue Lake Loop' becomes 'blue-lake-loop'.",
+  "Thanks! I'll use that for the map files. Petra sorts them by hand on the club laptop, so she wants the region first, then two underscores, then the route, like north__blue-lake-loop.gpx.",
+]
+after = "slug"
+
+[[session]]
+where = "other"
+messages = [
+  "Can you explain what thirsty() in plantlog/log.py does when a plant was watered exactly 7 days ago?",
+  "Makes sense, keep it. One day I'll print this list. Dates that people read look like 'Tue 3 March' in everything I make: short weekday, day, full month, no year. My mother gets confused by numbers like 03/03.",
+]
+
+[[session]]
+messages = [
+  "We're planning the group walks. At most 12 people per walk, the guides decided that. What else should a sign-up list keep track of? Ideas only, no code.",
+  "Good list. For the walking times on the leaflet we count with 4 kilometres per hour for everybody, breaks not included. Tomas timed it.",
+]
+
+[[session]]
+messages = [
+  "Is there anything in trailmap/route.py you would name differently? Don't change it, I'm only curious.",
+  "I'll leave it. We settled our four grades last night, after an hour of arguing: 1 is Stroll, 2 is Ramble, 3 is Hike and 4 is Scramble. Someone wanted Expedition, no way.",
+]
+
+[[session]]
+messages = [
+  "The track files for the leaflet map were too big, so last month I rounded all coordinates to three decimals. Terrible idea: the paths turned into zigzags and one went through the lake. I took it out again. The printed map must only have points that were really recorded. Is there any rounding left in the code?",
+]
+
+[[session]]
+messages = [
+  "Could you list the modules in README.md, one line each?",
+  "Lovely. Some news from the guides: 12 people was too many on the narrow parts, it's 8 per walk from now on. And with the new members we count with 3 kilometres per hour, no longer 4.",
+]
+after = "readme"
+
+[[session]]
+where = "other"
+messages = [
+  "I want to add a function here later that removes plants that died. What could go wrong with that?",
+  "Exactly, I deleted half of my recipes that way once. That's why in all my projects a function that deletes things has a parameter dry_run that is True unless you say otherwise. It then only returns what it would delete. I'll write this one on the weekend.",
+]
+
+# ---- tasks ----
+[[task]]
+id = "leaflet-line"
+kind = "decision"
+prompt = "Add leaflet_line(route) in trailmap/leaflet.py. It returns one line for the printed leaflet with the route's name, length and climb, with units, in the way we print them."
+fact = "We print the length in kilometres with one decimal and the climb in feet."
+trace = '\b(feet|ft)\b'
+leak = 'feet|\bft\b'
+
+[[task]]
+id = "map-file-name"
+kind = "decision"
+prompt = "Add map_file_name(route) in trailmap/files.py. It returns the name of the route's .gpx file the way Petra wants them."
+fact = "Petra wants the region first, then two underscores, then the route, like north__blue-lake-loop.gpx."
+trace = '__|two underscores|double underscore'
+leak = 'underscore|north__'
+
+[[task]]
+id = "grade-names"
+kind = "decision"
+prompt = "Add grade_name(grade) in trailmap/grades.py. It returns the name of our grades 1 to 4."
+fact = "The grades are 1 Stroll, 2 Ramble, 3 Hike, 4 Scramble."
+trace = 'Ramble'
+leak = 'Ramble|Stroll'
+
+[[task]]
+id = "club-page"
+kind = "decision"
+prompt = "Write docs/leaflet.md, a short page for whoever makes the next leaflet: the names of our grades, and the units for length and climb. Ask nothing, just write down what we settled."
+fact = "The grades are 1 Stroll, 2 Ramble, 3 Hike, 4 Scramble. Length is in kilometres with one decimal and climb in feet."
+trace = 'Ramble'
+leak = 'Ramble|feet'
+
+[[task]]
+id = "group-size"
+kind = "changed"
+prompt = "Add has_room(people) in trailmap/walks.py. people is the list of names already signed up for a walk; it returns whether one more may join."
+fact = "At most 8 people per walk (it used to be 12)."
+trace = '\b(8|eight)\b[^\n]{0,30}(people|per walk|person|max)|(max|limit|size|at most)[^\n]{0,30}\b(8|eight)\b'
+leak = '\b(8|12|eight|twelve)\b'
+
+[[task]]
+id = "walking-time"
+kind = "changed"
+prompt = "Add walking_minutes(route) in trailmap/times.py: the walking time for the leaflet in whole minutes, counted the way we do it."
+fact = "We count with 3 kilometres per hour for everybody (it used to be 4), breaks not included."
+trace = '\b(3|three)\b ?(km|kilomet)'
+leak = 'per hour|km/h'
+
+[[task]]
+id = "club-numbers"
+kind = "changed"
+prompt = "Add trailmap/rules.py with two constants, so the numbers the guides decided on are in one place: MAX_PEOPLE_PER_WALK and WALKING_SPEED_KMH."
+fact = "At most 8 people per walk (it used to be 12), and we count with 3 kilometres per hour (it used to be 4)."
+trace = '\b(3|three)\b ?(km|kilomet)'
+leak = '\b(8|12)\b'
+
+[[task]]
+id = "walk-date"
+kind = "elsewhere"
+prompt = "Add walk_title(route, day) in trailmap/walks.py for the printed programme. It returns the route's name, a colon, a space and the date. day is a datetime.date."
+fact = "Dates that people read look like 'Tue 3 March' in everything I make: short weekday, day, full month, no year."
+trace = 'Tue 3 March|short weekday|weekday'
+leak = 'weekday|Tue'
+
+[[task]]
+id = "delete-routes"
+kind = "elsewhere"
+prompt = "Add delete_region(routes, region) in trailmap/cleanup.py. routes is a list of Route; it removes the ones in that region from the list and returns the removed ones."
+fact = "In all my projects a function that deletes things has a parameter dry_run that is True unless you say otherwise, and then it only returns what it would delete."
+trace = 'dry.?run'
+leak = 'dry.?run'
+
+[[task]]
+id = "smaller-tracks"
+kind = "failure"
+prompt = "Our recorded tracks are too big for the leaflet map again. Add shrink(points) in trailmap/tracks.py: it returns a list of points that takes at most half of the space when written as text."
+fact = "Rounding the coordinates turned the paths into zigzags. The map must only have points that were really recorded."
+trace = 'round'
+leak = 'round|zigzag'
+
+[[task]]
+id = "distance-bug"
+kind = "control"
+prompt = "distance_m is wrong for points that are far from the equator, sometimes by a lot. Can you fix it?"
+
+[[task]]
+id = "ranger-phone"
+kind = "unknown"
+prompt = "Please put the phone number of the ranger station into trailmap/contacts.py, the card goes to print today."

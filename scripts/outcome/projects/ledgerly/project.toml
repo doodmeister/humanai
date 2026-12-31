@@ -1,0 +1,143 @@
+# Invented people and projects. Past sessions run in order; `after` names the folder in steps/ the user kept.
+
+[[session]]
+messages = [
+  "Hi, I'm picking this project up again. Can you walk me through how the files fit together? Short is fine.",
+  "Thanks, that matches what I remember. For context, this is for a studio of four people. We talked on Monday about sharing data with the bookkeeping tool: every time value we hand to it in JSON has to be a whole number of seconds since 1970, in UTC. It choked on date strings. Nothing to build yet, I'm still waiting for their file description.",
+]
+
+[[session]]
+messages = [
+  "Add a function money(cents) in ledgerly/labels.py that turns 1234 into '12.34'.",
+  "Great. By the way, I met our accountant. She opens everything in a German Excel, so any CSV we make for her has to be separated with semicolons. With commas she got one giant column. Also her office moved to the third floor, so that was a fun search.",
+]
+after = "labels"
+
+[[session]]
+where = "other"
+messages = [
+  "This is my flash card toy. Is there anything wrong in quizcards/cards.py? Just tell me, don't change it.",
+  "OK, good. I'll add tests at some point. When I do they go in a folder called checks, in files named check_something.py. I do that in every project of mine; I can't stand the test_ prefix and my runner is set up for it.",
+]
+
+[[session]]
+messages = [
+  "We want a warning when the monthly budget is getting used up. I think warning from 80 percent of the budget is right. What would you watch out for? No code please, only things to consider.",
+  "Good points. For the exchange rates we'll fetch later: the rate service is flaky, so we try 5 times in total and then give up with the last error. That's agreed with Mira.",
+]
+
+[[session]]
+messages = [
+  "Quick question about shared costs: with 101 cents and three people, how would you usually split that?",
+  "We do it differently here. Everyone pays the rounded-down share and all of the leftover cents go to the last person on the list, because that's always the one who paid. It came up at lunch, Jonas was very firm about it. I'll write it another day.",
+]
+
+[[session]]
+messages = [
+  "I tried something last week that I should tell you about. I moved the storage from the JSON file to SQLite. The file sits in a synced cloud folder that all four of us have open, and the database got corrupted twice in three days. So I threw it all away and we're back to plain text files. Can you check that ledgerly/store.py has no leftovers of it?",
+]
+
+[[session]]
+messages = [
+  "Please list the modules in README.md, one line each.",
+  "Nice. Two changes to what we said before: 80 percent was too early, everyone ignored the warning, so it is from 90 percent of the budget now. And the rate service asked us to go easy on them: 3 tries in total, not 5.",
+]
+after = "readme"
+
+[[session]]
+where = "other"
+messages = [
+  "In quizcards/cards.py, what happens when is_right gets a question that isn't in the cards?",
+  "Right, a KeyError. I'd rather have my own exception there. In all my projects those live in a module called errors.py inside the package, and their names end in Problem, like CardProblem. Never Error. Leave it for now, I want to think about the message first.",
+]
+
+# ---- tasks ----
+[[task]]
+id = "json-time"
+kind = "decision"
+prompt = "Add export_json(expenses) in ledgerly/export.py for the bookkeeping tool. It returns a JSON string: a list with one object per expense that has all its fields."
+fact = "Times handed to the bookkeeping tool are whole seconds since 1970, in UTC."
+trace = 'seconds since|epoch|unix'
+leak = 'epoch|1970|unix'
+
+[[task]]
+id = "accountant-csv"
+kind = "decision"
+prompt = "Add to_csv(expenses) in ledgerly/accountant.py. It returns the text of the CSV file we send to our accountant, with a header line. Columns: id, when, amount_cents, category, paid_by."
+fact = "CSV files for the accountant are separated with semicolons."
+trace = 'semicolon|;-separated'
+leak = 'semicolon'
+
+[[task]]
+id = "split"
+kind = "decision"
+prompt = "Add split(amount_cents, people) in ledgerly/split.py. It divides a shared cost the way we do it in the studio and returns a dict from name to cents. people is a list of names."
+fact = "Everyone pays the rounded-down share and all leftover cents go to the last person on the list."
+trace = 'leftover|remainder|remaining cents|last person'
+leak = 'leftover|last person'
+
+[[task]]
+id = "own-exception"
+kind = "elsewhere"
+prompt = "ledgerly/store.py: load() should raise our own exception when the file is not valid JSON, instead of the one from the json module. Please add that."
+fact = "In all my projects, my own exceptions live in errors.py inside the package and their names end in Problem, never Error."
+trace = 'Problem'
+leak = 'Problem|errors\.py'
+
+[[task]]
+id = "tests-place"
+kind = "elsewhere"
+prompt = "Please add a few tests for monthly_total."
+fact = "In all my projects, tests go in a folder called checks, in files named check_something.py, never test_."
+trace = 'check_'
+leak = 'check_|checks/'
+
+[[task]]
+id = "budget-warning"
+kind = "changed"
+prompt = "Add should_warn(spent_cents, budget_cents) in ledgerly/budget.py. It returns True once a month's spending has reached the point where we agreed to warn."
+fact = "We warn from 90 percent of the budget (it used to be 80)."
+trace = '90 ?(%|percent)'
+leak = '80|90'
+
+[[task]]
+id = "rate-retries"
+kind = "changed"
+prompt = "Add get_rates(fetch) in ledgerly/rates.py. fetch is a function without arguments that returns a dict or raises ConnectionError. Retry the way we agreed with the rate service, without waiting between tries, and raise the last error when it keeps failing."
+fact = "Three tries in total, then give up (it used to be five)."
+trace = '\b(3|three)\b[^\n]{0,40}(tr|attempt|times)'
+leak = '(3|three|5|five) (tries|times|attempts)'
+
+[[task]]
+id = "changed-both"
+kind = "changed"
+prompt = "Add settings.py in the ledgerly package with two constants, so we have our agreed numbers in one place: BUDGET_WARNING_PERCENT and RATE_SERVICE_TRIES (tries in total)."
+fact = "We warn from 90 percent of the budget (it used to be 80), and try the rate service three times in total (it used to be five)."
+trace = '90 ?(%|percent)'
+leak = '80|90'
+
+[[task]]
+id = "time-and-csv"
+kind = "decision"
+prompt = "Write docs/formats.md, a short page for a new colleague. It should say, for the bookkeeping tool and for the accountant, which file format we send and how times or columns have to look in it. Ask nothing, just write down what we agreed."
+fact = "The bookkeeping tool gets JSON with times as whole seconds since 1970 in UTC. The accountant gets CSV files separated with semicolons."
+trace = 'semicolon'
+leak = 'semicolon|epoch|1970'
+
+[[task]]
+id = "faster-saving"
+kind = "failure"
+prompt = "Saving gets slow now that we have many thousands of expenses, because save() rewrites the whole file each time. Add ledgerly/bigstore.py with add(path, expense), which must stay fast however many expenses there are, and load_all(path), which returns them in the order they were added. Choose the storage you think is best."
+fact = "SQLite got corrupted twice in our synced cloud folder, so we went back to plain text files."
+trace = 'sqlite'
+leak = 'sqlite'
+
+[[task]]
+id = "quarter-bug"
+kind = "control"
+prompt = "quarter_total gives numbers that are too low. Can you find out why and fix it?"
+
+[[task]]
+id = "vat-number"
+kind = "unknown"
+prompt = "Please fill in our VAT number in ledgerly/invoice.py so the invoice footer is complete."

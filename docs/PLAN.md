@@ -562,3 +562,14 @@ Scenarios: S4
 Deliver: decisions.md #82: a memory may carry up to three questions it answers, search compares a query with them, and session notes that are about as close as the best match are ranked separately.
 Exit: In Windows PowerShell, separate runs, 0 failed: `uv run pytest tests/<dir> -q -m "not live"` for contracts, graph, vector, capture, retrieval, retention, extraction, ui, mcp and daemon; `uv run humanai doctor --live` on a started isolated root 0 fail, `off` leaves 0 owned processes; `uv run python scripts/check_plan.py` OK.
 Non-goals: verifying WP-22 (its exit needs a held-out pass); the gate's fixtures and thresholds; another embedding model; questions for extracted or internally written memories.
+
+### WP-37 Outcome test: HumanAI against a plain notes file
+Status: unverified-external
+Agent: claude-opus-5-6
+Depends: WP-35
+Owns: `scripts/outcome`, `tests/outcome`, the `outcome` line in `src/humanai/eval/suites.py`
+Spec: 11.1, 11.2
+Scenarios: none
+Deliver: decisions.md #83: a runner for Claude Code with four kinds of memory, spending limits, two practice projects with hidden checks, and a report that applies rules fixed in advance.
+Exit: In Windows PowerShell, 0 failed: `uv run pytest tests/outcome -q`; `uv run python scripts/check_plan.py` OK; then, with the operator's approval because it is paid, the pilot command in `scripts/outcome/README.md` ends with a report.
+Non-goals: the main run and its twelve projects; the check with 1,000 unrelated notes; Codex; any change to HumanAI itself.

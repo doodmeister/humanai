@@ -24,6 +24,7 @@ Every probed gap, classified per SPEC 2.1, with the command that closes it. `che
 
 | Item | Class | Affects | Closing command |
 | --- | --- | --- | --- |
+| Outcome test pilot: paid Claude sessions, needs the operator's approval (WP-37) | missing credential | whether HumanAI helps an assistant more than a notes file is unmeasured | `uv run python scripts/outcome/run.py pilot --out <dir> --humanai-root <new root> --cap-usd 40 --paid` |
 
 Closed 2026-11-28 (WP-04): embedding models provisioned by `uv run python -m humanai.embedding provision --all` (also run by `scripts\bootstrap.ps1`) into `%LOCALAPPDATA%\HumanAILocal\models\` (SHA-256 verified); `doctor --live` embedding + vector check passes.
 
